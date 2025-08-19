@@ -1,3 +1,5 @@
+import os
+import sys
 import warnings
 from collections import defaultdict
 from typing import Dict, List, Optional, Union
@@ -8,45 +10,15 @@ import pandas as pd
 import seaborn as sns
 import torch
 import torch.nn as nn
+from autoencoder import *
 from scipy import fft
 from scipy.stats import skew
 from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.cluster import KMeans
-from sklearn.feature_selection import (mutual_info_classif,
-                                       mutual_info_regression)
-from sklearn.preprocessing import (KBinsDiscretizer, OneHotEncoder,
-                                   QuantileTransformer)
+from sklearn.preprocessing import KBinsDiscretizer, OneHotEncoder, QuantileTransformer
 from sklearn.utils.validation import check_is_fitted
 
-
-class AutoencoderWrapper(nn.Module):
-    def __init__(self, input_dim: int, hidden_dims: List[int], output_dim: int = None):
-        super().__init__()
-        self.encoder = nn.Sequential()
-        last_dim = input_dim
-        for i, h in enumerate(hidden_dims):
-            self.encoder.add_module(f"enc_{i}", nn.Linear(last_dim, h))
-            self.encoder.add_module(f"enc_relu_{i}", nn.ReLU())
-            last_dim = h
-
-        self.latent_dim = last_dim
-        self.decoder = nn.Sequential()
-        rev_dims = hidden_dims[::-1] + [input_dim]
-        for i, h in enumerate(rev_dims[:-1]):
-            self.decoder.add_module(f"dec_{i}", nn.Linear(rev_dims[i], rev_dims[i + 1]))
-            self.decoder.add_module(f"dec_relu_{i}", nn.ReLU())
-
-        self.output_layer = nn.Linear(rev_dims[-2], rev_dims[-1])
-        self.is_supervised = output_dim is not None
-        if self.is_supervised:
-            self.supervised_head = nn.Linear(self.latent_dim, output_dim)
-
-    def forward(self, x):
-        z = self.encoder(x)
-        if self.is_supervised:
-            y_hat = self.supervised_head(z)
-            return self.decoder(z), y_hat
-        return self.decoder(z), z
+from foretools import AdaptiveMI
 
 
 class FeatureEngineer(BaseEstimator, TransformerMixin):
@@ -100,10 +72,15 @@ class FeatureEngineer(BaseEstimator, TransformerMixin):
         max_selected_interactions: int = 20,
         use_autoencoder: bool = True,
         autoencoder_hidden_dims: Optional[List[int]] = None,
-        autoencoder_epochs: int = 10,
+        autoencoder_epochs: int = 50,
         autoencoder_batch_size: int = 64,
         autoencoder_lr: float = 1e-3,
         autoencoder_device: str = "cuda",
+        autoencoder_complexity: str = "medium",  # 'light', 'medium', 'heavy'
+        autoencoder_latent_ratio: float = 0.25,  # latent_dim = input_dim * ratio
+        autoencoder_use_attention: bool = True,
+        autoencoder_use_variational: bool = False,
+        autoencoder_use_adversarial: bool = False,
     ):
         self.task = task
         self.corr_threshold = corr_threshold
@@ -141,6 +118,11 @@ class FeatureEngineer(BaseEstimator, TransformerMixin):
 
         self.autoencoder_model_ = None
         self.autoencoder_feature_names_ = []
+        self.autoencoder_complexity = autoencoder_complexity
+        self.autoencoder_latent_ratio = autoencoder_latent_ratio
+        self.autoencoder_use_attention = autoencoder_use_attention
+        self.autoencoder_use_variational = autoencoder_use_variational
+        self.autoencoder_use_adversarial = autoencoder_use_adversarial
 
     def _infer_column_types(self, X: pd.DataFrame) -> Dict[str, List[str]]:
         """Enhanced column type inference with better dtype handling."""
@@ -790,65 +772,162 @@ class FeatureEngineer(BaseEstimator, TransformerMixin):
 
         # Autoencoder
         if self.use_autoencoder and len(self.final_numerical_) > 2:
+            print(f"[SOTA Autoencoder] Training autoencoder on {len(self.final_numerical_)} features...")
             try:
-                X_ae = (
-                    X[self.final_numerical_].fillna(pd.Series(self.num_imputer_)).copy()
-                )
-                X_tensor = torch.tensor(X_ae.values, dtype=torch.float32)
-                y_tensor = (
-                    torch.tensor(y.values, dtype=torch.float32)
-                    if y is not None
-                    else None
-                )
+                # -------- Preprocess & scale (same as yours) --------
+                X_ae = X[self.final_numerical_].fillna(pd.Series(self.num_imputer_)).copy()
 
-                dataset = (
-                    TensorDataset(X_tensor)
-                    if y is None
-                    else TensorDataset(X_tensor, y_tensor)
-                )
-                loader = DataLoader(
-                    dataset, batch_size=self.autoencoder_batch_size, shuffle=True
-                )
+                if self.use_quantile_transform:
+                    ae_scaler = QuantileTransformer(
+                        n_quantiles=min(1000, max(10, len(X_ae) // 2)),
+                        output_distribution="normal",
+                        random_state=self.random_state,
+                        subsample=min(100000, len(X_ae))
+                    )
+                    X_ae_scaled = ae_scaler.fit_transform(X_ae)
+                    X_ae_scaled = pd.DataFrame(X_ae_scaled, columns=X_ae.columns, index=X_ae.index)
+                else:
+                    ae_means = X_ae.mean()
+                    ae_stds = X_ae.std().replace(0, 1.0)
+                    X_ae_scaled = (X_ae - ae_means) / ae_stds
+                    ae_scaler = {'means': ae_means, 'stds': ae_stds, 'type': 'standard'}
 
-                self.autoencoder_model_ = AutoencoderWrapper(
-                    input_dim=X_tensor.shape[1],
-                    hidden_dims=self.autoencoder_hidden_dims,
-                    output_dim=1 if y is not None else None,
+                self.autoencoder_scaler_ = ae_scaler
+                print(f"[SOTA Autoencoder] Data scaled. Range: [{X_ae_scaled.min().min():.3f}, {X_ae_scaled.max().max():.3f}]")
+
+                # -------- Model hyperparams --------
+                n_features = X_ae_scaled.shape[1]
+                latent_dim = max(8, int(n_features * self.autoencoder_latent_ratio))
+                # Reasonable defaults; you can expose these as attributes if you like
+                d_token = min(128, max(64, ((n_features + 7) // 8) * 8))   # multiple of 8
+                depth = {'light': 2, 'medium': 3, 'heavy': 4}.get(self.autoencoder_complexity, 3)
+                n_heads = min(8, max(2, d_token // 32))                    # keep d_token % n_heads == 0
+                # adjust d_token so it's divisible by n_heads
+                d_token = (d_token // n_heads) * n_heads
+
+                print(f"[SOTA Autoencoder] n_features={n_features}, d_token={d_token}, heads={n_heads}, depth={depth}, latent={latent_dim}")
+
+                # -------- Create MaskedTabAE (new) --------
+                # from your module where MaskedTabAE is defined:
+                # from your_pkg.masked_tabae import MaskedTabAE
+                self.autoencoder_model_ = MaskedTabAE(
+                    n_features=n_features,
+                    d_token=d_token,
+                    depth=depth,
+                    n_heads=n_heads,
+                    mlp_ratio=2.0,
+                    mask_ratio=getattr(self, "autoencoder_mask_ratio", 0.2),
+                    dropout=getattr(self, "autoencoder_dropout", 0.0),
+                    droppath=getattr(self, "autoencoder_droppath", 0.0),
+                    latent_dim=latent_dim,
                 ).to(self.autoencoder_device)
 
-                criterion = (
-                    nn.MSELoss()
-                    if y is None
-                    else nn.BCEWithLogitsLoss()
-                    if self.task == "classification"
-                    else nn.MSELoss()
-                )
-                optimizer = optim.Adam(
-                    self.autoencoder_model_.parameters(), lr=self.autoencoder_lr
-                )
+                # -------- Data tensors & loaders --------
+                X_tensor = torch.tensor(X_ae_scaled.values, dtype=torch.float32, device=self.autoencoder_device)
+                n = len(X_tensor)
+                n_val = max(10, n // 5)
+                val_indices = np.random.choice(n, n_val, replace=False)
+                train_indices = np.setdiff1d(np.arange(n), val_indices)
 
-                self.autoencoder_model_.train()
-                for epoch in range(self.autoencoder_epochs):
-                    for batch in loader:
-                        optimizer.zero_grad()
-                        if y is None:
-                            x = batch[0].to(self.autoencoder_device)
-                            x_hat, _ = self.autoencoder_model_(x)
-                            loss = criterion(x_hat, x)
-                        else:
-                            x, yb = batch
-                            x = x.to(self.autoencoder_device)
-                            yb = yb.to(self.autoencoder_device)
-                            x_hat, y_hat = self.autoencoder_model_(x)
-                            loss = criterion(y_hat.view(-1), yb.view(-1))
-                        loss.backward()
-                        optimizer.step()
+                X_train_ae = X_tensor[train_indices]
+                X_val_ae = X_tensor[val_indices]
+
+                # Adaptive batch size but at least 32
+                bs_train = max(32, min(self.autoencoder_batch_size, max(1, len(train_indices) // 4)))
+                bs_val = max(32, min(self.autoencoder_batch_size, len(val_indices)))
+
+                train_loader = DataLoader(TensorDataset(X_train_ae), batch_size=bs_train, shuffle=True, drop_last=False)
+                val_loader = DataLoader(TensorDataset(X_val_ae), batch_size=bs_val, shuffle=False, drop_last=False)
+
+                # -------- Optimizer & scheduler --------
+                optimizer = optim.AdamW(
+                    self.autoencoder_model_.parameters(),
+                    lr=getattr(self, "autoencoder_lr", 1e-3 if self.autoencoder_complexity == "light" else 5e-4),
+                    weight_decay=getattr(self, "autoencoder_weight_decay", 1e-5)
+                )
+                # Cosine with warmup: simple linear warmup for first ~5 epochs
+                total_epochs = self.autoencoder_epochs
+                warmup_epochs = max(1, min(5, total_epochs // 10))
+                scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max(1, total_epochs - warmup_epochs))
+
+                scaler = torch.cuda.amp.GradScaler(enabled=(self.autoencoder_device.startswith("cuda")))
+                patience = max(5, total_epochs // 4)
+                best_val = float('inf')
+                best_state = None
+                bad_epochs = 0
+
+                print(f"[SOTA Autoencoder] Training for {total_epochs} epochs with validation...")
+
+                for epoch in range(total_epochs):
+                    # --- Train ---
+                    self.autoencoder_model_.train()
+                    train_losses = []
+                    for (bx,) in train_loader:
+                        optimizer.zero_grad(set_to_none=True)
+                        with torch.cuda.amp.autocast(enabled=(self.autoencoder_device.startswith("cuda"))):
+                            total, loss_dict = self.autoencoder_model_.loss(bx, y=None,
+                                                                            l1_z=getattr(self, "autoencoder_l1_z", 0.0),
+                                                                            contractive=getattr(self, "autoencoder_contractive", 0.0))
+                        scaler.scale(total).backward()
+                        if getattr(self, "autoencoder_grad_clip", True):
+                            torch.nn.utils.clip_grad_norm_(self.autoencoder_model_.parameters(), getattr(self, "autoencoder_max_grad_norm", 1.0))
+                        scaler.step(optimizer)
+                        scaler.update()
+                        train_losses.append(float(loss_dict["total"].detach().cpu()))
+
+                    # warmup step: keep LR small in first warmup_epochs
+                    if epoch >= warmup_epochs:
+                        scheduler.step()
+
+                    avg_train = float(np.mean(train_losses)) if train_losses else float('inf')
+
+                    # --- Validate ---
+                    self.autoencoder_model_.eval()
+                    val_losses = []
+                    with torch.no_grad(), torch.cuda.amp.autocast(enabled=(self.autoencoder_device.startswith("cuda"))):
+                        for (bx,) in val_loader:
+                            total, _ = self.autoencoder_model_.loss(bx, y=None,
+                                                                    l1_z=getattr(self, "autoencoder_l1_z", 0.0),
+                                                                    contractive=0.0)  # no contractive in eval
+                            val_losses.append(float(total.detach().cpu()))
+                    avg_val = float(np.mean(val_losses)) if val_losses else avg_train
+
+                    if (epoch + 1) % 10 == 0 or epoch == 0:
+                        print(f"  [Epoch {epoch+1}/{total_epochs}] train={avg_train:.6f}  val={avg_val:.6f}")
+
+                    # --- Early stopping ---
+                    if avg_val < best_val - 1e-6:
+                        best_val = avg_val
+                        best_state = {k: v.detach().cpu().clone() for k, v in self.autoencoder_model_.state_dict().items()}
+                        bad_epochs = 0
+                    else:
+                        bad_epochs += 1
+                        if bad_epochs >= patience:
+                            print(f"[SOTA Autoencoder] Early stopping at epoch {epoch+1}")
+                            break
+
+                # Load best weights
+                if best_state is not None:
+                    self.autoencoder_model_.load_state_dict(best_state)
+                print(f"[SOTA Autoencoder] Training completed. Best val loss: {best_val:.6f}")
+
+                # (Optional) fallback check like you had; usually not needed with MaskedTabAE
+                if best_val > 10:
+                    warnings.warn(f"[SOTA Autoencoder] High loss detected ({best_val:.3f}). Consider increasing depth or adjusting scaling.")
+
+                # Store feature names for latent features
+                self.autoencoder_feature_names_ = [f"ae_latent_{i}" for i in range(latent_dim)]
 
             except Exception as e:
-                warnings.warn(f"[Autoencoder] Training failed: {e}")
+                warnings.warn(f"[SOTA Autoencoder] Training failed: {e}")
+                import traceback
+                traceback.print_exc()
                 self.autoencoder_model_ = None
+                self.autoencoder_feature_names_ = []
+                self.autoencoder_scaler_ = None
 
-        # MI and SHAP
+      
+        # MI and SHAP - UPDATED TO USE AdaptiveMI
         self.mi_scores_ = None
         self.selected_features_ = self.final_numerical_.copy()
         self.shap_values_ = None
@@ -857,28 +936,55 @@ class FeatureEngineer(BaseEstimator, TransformerMixin):
 
         if y is not None and len(X) >= 20 and len(self.final_numerical_) > 0:
             try:
+                # Prepare data for AdaptiveMI
                 X_for_mi = X[self.final_numerical_].copy()
                 for col in X_for_mi.columns:
                     X_for_mi[col] = X_for_mi[col].fillna(self.num_imputer_[col])
-                mask = y.notna() & X_for_mi.notna().all(axis=1)
-                if mask.sum() >= 10:
-                    mi_func = (
-                        mutual_info_classif
-                        if self.task == "classification"
-                        else mutual_info_regression
+
+                # Add target as a column for matrix computation
+                X_with_target = X_for_mi.copy()
+                X_with_target["__target__"] = y
+
+                # Remove rows where target is missing
+                valid_mask = X_with_target["__target__"].notna()
+                X_with_target = X_with_target[valid_mask]
+
+                if len(X_with_target) >= 10:
+                    # Initialize AdaptiveMI
+                    ami = AdaptiveMI(
+                        subsample=min(2000, len(X_with_target)),
+                        spearman_gate=0.05,
+                        min_overlap=max(10, len(X_with_target) // 20),
+                        random_state=self.random_state,
                     )
-                    mi_scores = mi_func(
-                        X_for_mi.loc[mask], y.loc[mask], random_state=self.random_state
-                    )
-                    self.mi_scores_ = pd.Series(
-                        mi_scores, index=self.final_numerical_
-                    ).sort_values(ascending=False)
+
+                    # Compute MI matrix
+                    mi_matrix = ami.matrix(X_with_target)
+
+                    # Extract MI scores for features vs target
+                    target_mi_scores = mi_matrix.loc[
+                        self.final_numerical_, "__target__"
+                    ]
+
+                    # Store results
+                    self.mi_scores_ = target_mi_scores.sort_values(ascending=False)
+
+                    # Select features with MI > threshold
                     self.selected_features_ = self.mi_scores_[
                         self.mi_scores_ > 0.001
                     ].index.tolist()
-            except Exception as e:
-                warnings.warn(f"Mutual information computation failed: {e}")
 
+                    print(
+                        f"AdaptiveMI computed for {len(self.final_numerical_)} features"
+                    )
+                    print(
+                        f"Selected {len(self.selected_features_)} features with MI > 0.001"
+                    )
+
+            except Exception as e:
+                # raise error
+                warnings.warn(f"[AdaptiveMI] Failed to compute MI: {e}")
+                raise e
             # SHAP pruning section (replacement for the fit method)
             if self.use_shap and len(self.selected_features_) > 1:
                 try:
@@ -959,9 +1065,11 @@ class FeatureEngineer(BaseEstimator, TransformerMixin):
                         # Create the Explanation object
                         self.shap_explanation_ = shap.Explanation(
                             values=shap_values_for_plot,
-                            base_values=explainer.expected_value
-                            if not isinstance(explainer.expected_value, np.ndarray)
-                            else explainer.expected_value[0],
+                            base_values=(
+                                explainer.expected_value
+                                if not isinstance(explainer.expected_value, np.ndarray)
+                                else explainer.expected_value[0]
+                            ),
                             data=X_shap.values,
                             feature_names=list(X_shap.columns),
                         )
@@ -1280,24 +1388,55 @@ class FeatureEngineer(BaseEstimator, TransformerMixin):
                 ]
         else:
             X_num = pd.DataFrame(index=X.index)
-
-        if self.use_autoencoder and self.autoencoder_model_ is not None:
+            
+        if self.use_autoencoder and self.autoencoder_model_ is not None and hasattr(self, 'autoencoder_scaler_'):
             try:
+                print("[SOTA Autoencoder] Extracting latent features...")
                 self.autoencoder_model_.eval()
-                X_ae = (
-                    X[self.final_numerical_].fillna(pd.Series(self.num_imputer_)).copy()
-                )
-                X_tensor = torch.tensor(X_ae.values, dtype=torch.float32, device=self.autoencoder_device)
+                
+                # Prepare and scale data same way as during training
+                X_ae = X[self.final_numerical_].fillna(pd.Series(self.num_imputer_)).copy()
+                
+                # Apply the same scaling used during training
+                if hasattr(self.autoencoder_scaler_, 'transform'):
+                    # QuantileTransformer case
+                    X_ae_scaled = self.autoencoder_scaler_.transform(X_ae)
+                    X_ae_scaled = pd.DataFrame(X_ae_scaled, columns=X_ae.columns, index=X_ae.index)
+                else:
+                    # Standard scaling case
+                    means = self.autoencoder_scaler_['means']
+                    stds = self.autoencoder_scaler_['stds']
+                    X_ae_scaled = (X_ae - means) / stds
+                
+                X_tensor = torch.tensor(X_ae_scaled.values, dtype=torch.float32)
+                X_tensor = X_tensor.to(self.autoencoder_device)
+                
                 with torch.no_grad():
-                    _, z = self.autoencoder_model_(X_tensor)
-                ae_df = pd.DataFrame(
-                    z.cpu().numpy(),
-                    columns=[f"ae_{i}" for i in range(z.shape[1])],
-                    index=X.index,
-                )
-                result_dfs.append(ae_df)
+                    # Extract latent features
+                    if self.autoencoder_model_.use_variational:
+                        z, mu, logvar = self.autoencoder_model_.encode(X_tensor)
+                        latent_features = mu.cpu().numpy()
+                    else:
+                        z = self.autoencoder_model_.encode(X_tensor)
+                        latent_features = z.cpu().numpy()
+                    
+                    # Check for reasonable values
+                    if np.any(np.isnan(latent_features)) or np.any(np.isinf(latent_features)):
+                        warnings.warn("[SOTA Autoencoder] Invalid values in latent features, skipping...")
+                        return result_dfs  # Skip autoencoder features
+                    
+                    # Create DataFrame with proper feature names
+                    ae_df = pd.DataFrame(
+                        latent_features,
+                        columns=self.autoencoder_feature_names_,
+                        index=X.index,
+                    )
+                    result_dfs.append(ae_df)
+                    print(f"[SOTA Autoencoder] Extracted {ae_df.shape[1]} latent features")
+                    print(f"[SOTA Autoencoder] Latent feature range: [{latent_features.min():.3f}, {latent_features.max():.3f}]")
+                    
             except Exception as e:
-                warnings.warn(f"[Autoencoder] Embedding transform failed: {e}")
+                warnings.warn(f"[SOTA Autoencoder] Feature extraction failed: {e}")
 
         # Categorical preprocessing
         cat_dfs = []
