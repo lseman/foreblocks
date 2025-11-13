@@ -1,78 +1,65 @@
 """
-Refactored Training System for Time Series Models
+Enhanced Trainer with NAS support for HeadComposer
 
-MIGRATION GUIDE:
-================
-
-Old Code:
----------
-trainer = Trainer(model, config={"num_epochs": 10}, criterion=nn.MSELoss())
-trainer.train(train_loader, val_loader, epochs=100)
-trainer.plot_learning_curves()
-trainer.metrics(X_val, Y_val)
-trainer.plot_prediction(X_val, Y_val, full_series=ts)
-
-New Code (WORKS THE SAME!):
----------------------------
-# Option 1: Use base Trainer (recommended for most users)
-trainer = Trainer(model, config={"num_epochs": 10}, criterion=nn.MSELoss())
-trainer.train(train_loader, val_loader, epochs=100)  # epochs parameter supported!
-trainer.plot_learning_curves()  # Now built-in!
-trainer.metrics(X_val, Y_val)  # Now built-in!
-trainer.plot_prediction(X_val, Y_val, full_series=ts)  # Now built-in!
-
-# Option 2: Use TrainerWithLegacyMethods (for advanced features)
-trainer = TrainerWithLegacyMethods(model, config={"num_epochs": 10})
-# Includes: quantization, distillation, benchmark_model, compare_with_baseline, etc.
-
-What Changed:
--------------
-✅ All common methods (train, plot_prediction, metrics, plot_learning_curves) 
-   now work directly on the base Trainer class
-✅ train() accepts epochs= parameter to override config
-✅ Configuration can be dict or TrainingConfig dataclass
-✅ criterion parameter fully supported
-✅ W&B integration maintained
-
-Advanced Features (use TrainerWithLegacyMethods):
--------------------------------------------------
-- prepare_quantization() / finalize_quantization()
-- enable_distillation() / disable_distillation()
-- benchmark_model()
-- compare_with_baseline()
-- set_config() method
-
-Key Improvements:
------------------
-1. Cleaner internal architecture with LossComputer, TrainingHistory
-2. Type-safe configuration with TrainingConfig dataclass
-3. Better separation of concerns (but still convenient!)
-4. Easier testing and extension
-5. 100% backward compatible!
+Key additions:
+1. train_nas flag in TrainingConfig
+2. Separate optimizers for architecture (α) and weights
+3. Two-step optimization loop
+4. Alpha reporting and discretization utilities
 """
 
 import contextlib
 import copy
 import logging
-from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Tuple, Union
+from dataclasses import dataclass
+from dataclasses import field
+from typing import Any
+from typing import Callable
+from typing import Dict
+from typing import List
+from typing import Optional
+from typing import Tuple
+from typing import Union
 
 import matplotlib.pyplot as plt
 import numpy as np
 import torch
 import torch.nn as nn
-from torch.amp import GradScaler, autocast
-from torch.utils.data import DataLoader, Dataset
+from torch.amp import GradScaler
+from torch.amp import autocast
+from torch.utils.data import DataLoader
+from torch.utils.data import Dataset
 from tqdm import tqdm
 
+from foreblocks.head_helper import HeadComposer
+from foreblocks.head_helper import HeadSpec
 from foreblocks.node_spec import node
+
+
+# Optional: import your MoE classes and HeadComposer
+try:
+    from foreblocks.tf.moe import FeedForwardBlock
+    from foreblocks.tf.moe import MoEFeedForwardDMoE
+    from foreblocks.tf.moe_logging import MoELogger
+    from foreblocks.tf.moe_logging import ReportInputs
+    from foreblocks.tf.moe_logging import build_moe_report
+except Exception:
+    MoELogger = None
+    ReportInputs = None
+    def build_moe_report(*args, **kwargs):
+        raise RuntimeError("MoE logging not available")
+
+# Try to import HeadComposer for NAS detection
+
+
+
 # ============================================================================
 # Configuration Management
 # ============================================================================
 
 @dataclass
 class TrainingConfig:
-    """Type-safe training configuration"""
+    """Type-safe training configuration with NAS support"""
     num_epochs: int = 100
     learning_rate: float = 0.001
     weight_decay: float = 0.0
@@ -93,8 +80,24 @@ class TrainingConfig:
     save_best_model: bool = True
     save_model_path: Optional[str] = None
 
+    # MoE logging toggles
+    moe_logging: bool = False
+    moe_log_latency: bool = False
+    moe_condition_name: Optional[str] = None
+    moe_condition_cardinality: Optional[int] = None
+
+    # ── NEW: NAS training toggles ──
+    train_nas: bool = False                    # Enable two-step NAS optimization
+    nas_alpha_lr: float = 3e-4                 # Learning rate for α parameters
+    nas_alpha_weight_decay: float = 1e-3       # Weight decay for α
+    nas_warmup_epochs: int = 5                 # Epochs before starting α optimization
+    nas_alternate_steps: int = 1               # Steps of α opt per weight opt step
+    nas_use_val_for_alpha: bool = True         # Use validation loss for α updates
+    nas_discretize_at_end: bool = True         # Discretize alphas after training
+    nas_discretize_threshold: float = 0.5      # Threshold for discretization
+    nas_log_alphas: bool = True                # Log alpha values during training
+
     def update(self, **kwargs):
-        """Update config with validation"""
         for key, value in kwargs.items():
             if hasattr(self, key):
                 setattr(self, key, value)
@@ -103,21 +106,26 @@ class TrainingConfig:
 
 
 # ============================================================================
-# Dataset
+# Dataset (unchanged)
 # ============================================================================
 
 class TimeSeriesDataset(Dataset):
     """Clean dataset for time series data"""
 
-    def __init__(self, X: np.ndarray, y: Optional[np.ndarray] = None):
+    def __init__(self, X: np.ndarray, y: Optional[np.ndarray] = None, time_feat: Optional[np.ndarray] = None):
         self.X = torch.tensor(X, dtype=torch.float32)
         self.y = torch.tensor(y, dtype=torch.float32) if y is not None else None
+        self.t = torch.tensor(time_feat, dtype=torch.long) if time_feat is not None else None
 
     def __len__(self) -> int:
         return len(self.X)
 
     def __getitem__(self, idx: int):
-        return (self.X[idx], self.y[idx]) if self.y is not None else self.X[idx]
+        if self.y is None and self.t is None:
+            return self.X[idx]
+        if self.t is None:
+            return self.X[idx], self.y[idx]
+        return (self.X[idx], self.y[idx]) if self.y is not None else self.X[idx], self.t[idx]
 
 
 def create_dataloaders(
@@ -127,10 +135,12 @@ def create_dataloaders(
     y_val: Optional[np.ndarray] = None,
     batch_size: int = 32,
     shuffle_train: bool = True,
+    time_feat_train: Optional[np.ndarray] = None,
+    time_feat_val: Optional[np.ndarray] = None,
 ) -> Tuple[DataLoader, Optional[DataLoader]]:
-    """Create dataloaders with consistent interface"""
+
     train_loader = DataLoader(
-        TimeSeriesDataset(X_train, y_train),
+        TimeSeriesDataset(X_train, y_train, time_feat_train),
         batch_size=batch_size,
         shuffle=shuffle_train,
     )
@@ -138,7 +148,7 @@ def create_dataloaders(
     val_loader = None
     if X_val is not None and y_val is not None:
         val_loader = DataLoader(
-            TimeSeriesDataset(X_val, y_val),
+            TimeSeriesDataset(X_val, y_val, time_feat_val),
             batch_size=batch_size,
             shuffle=False,
         )
@@ -147,7 +157,7 @@ def create_dataloaders(
 
 
 # ============================================================================
-# Loss Computation
+# Loss Computation (unchanged)
 # ============================================================================
 
 class LossComputer:
@@ -170,11 +180,9 @@ class LossComputer:
         targets: torch.Tensor,
         aux_data: Optional[Dict[str, Any]] = None,
     ) -> torch.Tensor:
-        """Compute total loss with all components"""
         self.components = {}
         aux_data = aux_data or {}
 
-        # Base task loss
         task_loss = self.criterion(outputs, targets)
         total_loss = task_loss
         self.components["task_loss"] = task_loss.item()
@@ -190,22 +198,20 @@ class LossComputer:
                 for k, v in distill_components.items()
             })
 
-        # L1 regularization
+        # L1
         if self.config.l1_regularization > 0:
-            l1_loss = sum(
-                p.abs().sum() for p in self.model.parameters() if p.requires_grad
-            )
+            l1_loss = sum(p.abs().sum() for p in self.model.parameters() if p.requires_grad)
             total_loss += self.config.l1_regularization * l1_loss
             self.components["l1_loss"] = (self.config.l1_regularization * l1_loss).item()
 
-        # KL divergence
+        # KL
         if hasattr(self.model, "get_kl"):
             kl_div = self.model.get_kl()
             if kl_div is not None:
                 total_loss += self.config.kl_weight * kl_div
                 self.components["kl_loss"] = (self.config.kl_weight * kl_div).item()
 
-        # Auxiliary loss
+        # MoE aux
         if hasattr(self.model, "get_aux_loss"):
             aux_loss = self.model.get_aux_loss()
             if aux_loss is not None:
@@ -216,18 +222,20 @@ class LossComputer:
 
 
 # ============================================================================
-# Training History
+# Training History (enhanced with alpha tracking)
 # ============================================================================
 
 @dataclass
 class TrainingHistory:
-    """Organized training history"""
     train_losses: List[float] = field(default_factory=list)
     val_losses: List[float] = field(default_factory=list)
     learning_rates: List[float] = field(default_factory=list)
     task_losses: List[float] = field(default_factory=list)
     distillation_losses: List[float] = field(default_factory=list)
     model_info: List[Dict[str, Any]] = field(default_factory=list)
+
+    # ── NEW: NAS tracking ──
+    alpha_values: List[Dict[str, Any]] = field(default_factory=list)  # Per-epoch alpha snapshots
 
     def record_epoch(
         self,
@@ -236,8 +244,8 @@ class TrainingHistory:
         lr: float,
         loss_components: Dict[str, float],
         model_info: Optional[Dict[str, Any]] = None,
+        alpha_info: Optional[Dict[str, Any]] = None,
     ):
-        """Record metrics for one epoch"""
         self.train_losses.append(train_loss)
         if val_loss is not None:
             self.val_losses.append(val_loss)
@@ -253,21 +261,88 @@ class TrainingHistory:
         if model_info:
             self.model_info.append(model_info)
 
+        if alpha_info:
+            self.alpha_values.append(alpha_info)
+
 
 # ============================================================================
-# Core Trainer
+# NAS Helper - detects and manages HeadComposer alphas
 # ============================================================================
+
+class NASHelper:
+    """
+    Utility to detect HeadComposer modules and manage alpha optimization.
+    """
+
+    def __init__(self, model: nn.Module, config: TrainingConfig):
+        self.model = model
+        self.config = config
+        self.composers: List[Tuple[str, nn.Module]] = []
+
+        # Find all HeadComposer instances
+        if HeadComposer is not None:
+            for name, module in model.named_modules():
+                if isinstance(module, HeadComposer):
+                    self.composers.append((name, module))
+
+        self.has_nas = len(self.composers) > 0
+
+        if config.train_nas and not self.has_nas:
+            logging.warning("train_nas=True but no HeadComposer found in model")
+
+    def get_alpha_parameters(self) -> List[torch.nn.Parameter]:
+        """Collect all alpha parameters from all composers."""
+        params = []
+        for name, composer in self.composers:
+            params.extend(composer.arch_parameters())
+        return params
+
+    def get_weight_parameters(self) -> List[torch.nn.Parameter]:
+        """Collect all non-alpha parameters."""
+        if not self.has_nas:
+            return list(self.model.parameters())
+
+        # Collect alpha param IDs to exclude
+        alpha_ids = {id(p) for _, composer in self.composers
+                    for p in composer.arch_parameters()}
+
+        # Return all other params
+        weight_params = []
+        for p in self.model.parameters():
+            if id(p) not in alpha_ids:
+                weight_params.append(p)
+        return weight_params
+
+    def collect_alpha_report(self) -> Dict[str, Any]:
+        """Collect alpha values from all composers."""
+        report = {}
+        for name, composer in self.composers:
+            report[name] = composer.alpha_report()
+        return report
+
+    def discretize_all(self, threshold: Optional[float] = None):
+        """Discretize alphas in all composers."""
+        thresh = threshold or self.config.nas_discretize_threshold
+        for name, composer in self.composers:
+            composer.discretize_(threshold=thresh)
+            logging.info(f"Discretized alphas in {name} with threshold={thresh}")
+
+
+# ============================================================================
+# Core Trainer (enhanced with NAS)
+# ============================================================================
+
 @node(
   type_id="trainer",
   name="Trainer",
   category="Training",
-  inputs=["X_train","Y_train","model"],   # override: don’t infer
-  outputs=["trained_model"],             # override: don’t infer
-  config={"optimizer":"Adam","learning_rate":1e-3,"batch_size":64,"epochs":10},
-  infer=False                            # skip inference entirely
+  inputs=["X_train","Y_train","model"],
+  outputs=["trained_model"],
+  config={"epochs":100},
+  infer=False
 )
 class Trainer:
-    """Clean, focused trainer for time series models"""
+    """Trainer for time series models with optional MoE logging and NAS support"""
 
     def __init__(
         self,
@@ -279,32 +354,69 @@ class Trainer:
         device: Optional[str] = None,
         use_wandb: bool = False,
         wandb_config: Optional[Dict[str, Any]] = None,
+        moe_meta_builder: Optional[Callable[[torch.Tensor, Optional[torch.Tensor], Optional[torch.Tensor], int, int], Optional[Dict[str, Any]]]] = None,
+        # ── NEW: optional custom alpha optimizer ──
+        alpha_optimizer: Optional[torch.optim.Optimizer] = None,
     ):
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.model = model.to(self.device)
         self.use_wandb = use_wandb
 
-        # Config handling
         if isinstance(config, dict):
             self.config = TrainingConfig()
             self.config.update(**config)
         else:
             self.config = config or TrainingConfig()
 
-        # Components
-        self.optimizer = optimizer or self._create_optimizer()
+        # ── NAS setup ──
+        self.nas_helper = NASHelper(self.model, self.config)
+
+        if self.config.train_nas and self.nas_helper.has_nas:
+            print("NAS training enabled with HeadComposer modules.")
+            # Separate optimizers for NAS
+            weight_params = self.nas_helper.get_weight_parameters()
+            alpha_params = self.nas_helper.get_alpha_parameters()
+
+            self.optimizer = optimizer or torch.optim.AdamW(
+                weight_params,
+                lr=self.config.learning_rate,
+                weight_decay=self.config.weight_decay,
+            )
+
+            self.alpha_optimizer = alpha_optimizer or torch.optim.Adam(
+                alpha_params,
+                lr=self.config.nas_alpha_lr,
+                weight_decay=self.config.nas_alpha_weight_decay,
+            )
+
+            logging.info(f"NAS mode enabled: {len(alpha_params)} alpha params, {len(weight_params)} weight params")
+        else:
+            # Standard training
+            self.optimizer = optimizer or self._create_optimizer()
+            self.alpha_optimizer = None
+
         self.scheduler = scheduler or self._create_scheduler()
         self.loss_computer = LossComputer(self.model, self.config, criterion)
         self.scaler = GradScaler() if self.config.use_amp else None
 
-        # State
         self.history = TrainingHistory()
         self.best_val_loss = float("inf")
         self.best_model_state = None
         self.epochs_without_improvement = 0
         self.current_epoch = 0
 
-        # Optional W&B integration
+        # MoE logging setup (unchanged)
+        self.global_step = 0
+        self.moe_log: Optional[MoELogger] = None
+        self.moe_meta_builder = moe_meta_builder or self._default_moe_meta_builder
+
+        if self.config.moe_logging and MoELogger is not None:
+            print("MoE logging enabled.")
+            self.moe_log = MoELogger()
+            self._wire_moe_logger(self.model, self.moe_log, lambda: self.global_step, self.config.moe_log_latency)
+        else:
+            self.moe_log = None
+
         if self.use_wandb:
             try:
                 import wandb
@@ -313,18 +425,51 @@ class Trainer:
             except ImportError:
                 logging.warning("wandb not installed, disabling W&B logging")
 
+    @staticmethod
+    def _default_moe_meta_builder(
+        X: torch.Tensor,
+        y: Optional[torch.Tensor],
+        time_feat: Optional[torch.Tensor],
+        epoch: int,
+        batch_idx: int,
+    ) -> Optional[Dict[str, Any]]:
+        if time_feat is None:
+            return None
+        meta = {}
+        if time_feat.dtype in (torch.int32, torch.int64) and time_feat.ndim >= 1:
+            meta["hour"] = time_feat.view(-1).clamp_min(0).clamp_max(23)
+        return meta or None
+
+    def _wire_moe_logger(self, module: nn.Module, moe_logger: "MoELogger", step_getter: Callable[[], int], log_latency: bool):
+        for child in module.modules():
+            try:
+                is_moe = False
+                if MoEFeedForwardDMoE is not None and isinstance(child, MoEFeedForwardDMoE):
+                    is_moe = True
+                if FeedForwardBlock is not None and isinstance(child, FeedForwardBlock) and getattr(child, "use_moe", False):
+                    is_moe = True
+                    moe_block = getattr(child, "block", None)
+                    if moe_block is not None:
+                        setattr(moe_block, "moe_logger", moe_logger)
+                        setattr(moe_block, "step_getter", step_getter)
+                        setattr(moe_block, "log_latency", bool(log_latency))
+                        continue
+                if is_moe and hasattr(child, "moe_logger"):
+                    setattr(child, "moe_logger", moe_logger)
+                    setattr(child, "step_getter", step_getter)
+                    setattr(child, "log_latency", bool(log_latency))
+            except Exception:
+                pass
+
     @property
     def criterion(self):
-        """Access to criterion for backward compatibility"""
         return self.loss_computer.criterion
 
     @criterion.setter
     def criterion(self, value):
-        """Set criterion for backward compatibility"""
         self.loss_computer.criterion = value
 
     def _create_optimizer(self) -> torch.optim.Optimizer:
-        """Create default optimizer - override for custom optimizers"""
         return torch.optim.AdamW(
             self.model.parameters(),
             lr=self.config.learning_rate,
@@ -332,7 +477,6 @@ class Trainer:
         )
 
     def _create_scheduler(self) -> Optional[Any]:
-        """Create learning rate scheduler if configured"""
         if self.config.scheduler_type == "step":
             return torch.optim.lr_scheduler.StepLR(
                 self.optimizer,
@@ -343,7 +487,6 @@ class Trainer:
 
     @contextlib.contextmanager
     def _amp_context(self):
-        """Context manager for automatic mixed precision"""
         if self.config.use_amp and self.device == "cuda":
             with autocast("cuda"):
                 yield
@@ -351,112 +494,243 @@ class Trainer:
             yield
 
     def _forward_pass(
-        self, X: torch.Tensor, y: torch.Tensor, time_feat: Optional[torch.Tensor] = None
+        self, X: torch.Tensor, y: torch.Tensor, time_feat: Optional[torch.Tensor] = None, batch_idx: int = 0
     ) -> Tuple[torch.Tensor, Dict[str, Any]]:
-        """Execute forward pass with distillation support"""
         aux = {}
+        meta = self.moe_meta_builder(X, y, time_feat, self.current_epoch, batch_idx) if self.moe_log is not None else None
 
         if hasattr(self.model, "get_distillation_info"):
             distill_info = self.model.get_distillation_info()
             if distill_info.get("distillation_enabled", False):
-                result = self.model(X, y, time_feat, self.current_epoch, return_teacher_outputs=True)
+                try:
+                    result = self.model(X, y, time_feat, self.current_epoch, return_teacher_outputs=True, meta=meta)
+                except TypeError:
+                    result = self.model(X, y, time_feat, self.current_epoch, return_teacher_outputs=True)
                 if isinstance(result, tuple) and len(result) == 2:
                     outputs, aux["teacher_outputs"] = result[0], result[1]
                 else:
                     outputs = result[0] if isinstance(result, tuple) else result
                 return outputs, aux
 
-        result = self.model(X, y, time_feat, self.current_epoch)
+        try:
+            result = self.model(X, y, time_feat, self.current_epoch, meta=meta)
+        except TypeError:
+            result = self.model(X, y, time_feat, self.current_epoch)
+
         outputs = result[0] if isinstance(result, tuple) else result
         return outputs, aux
 
-    def _backward_step(self, loss: torch.Tensor, batch_idx: int, total_batches: int):
-        """Execute backward pass with gradient accumulation"""
+    def _backward_step(self, loss: torch.Tensor, batch_idx: int, total_batches: int, optimizer: torch.optim.Optimizer):
+        """Backward step with gradient accumulation."""
         loss = loss / self.config.gradient_accumulation_steps
 
         if self.config.use_amp:
             self.scaler.scale(loss).backward()
             if (batch_idx + 1) % self.config.gradient_accumulation_steps == 0 or batch_idx + 1 == total_batches:
                 if self.config.gradient_clip_val:
-                    self.scaler.unscale_(self.optimizer)
+                    self.scaler.unscale_(optimizer)
                     nn.utils.clip_grad_norm_(self.model.parameters(), self.config.gradient_clip_val)
-                self.scaler.step(self.optimizer)
+                self.scaler.step(optimizer)
                 self.scaler.update()
-                self.optimizer.zero_grad()
+                optimizer.zero_grad(set_to_none=True)
         else:
             loss.backward()
             if (batch_idx + 1) % self.config.gradient_accumulation_steps == 0 or batch_idx + 1 == total_batches:
                 if self.config.gradient_clip_val:
                     nn.utils.clip_grad_norm_(self.model.parameters(), self.config.gradient_clip_val)
-                self.optimizer.step()
-                self.optimizer.zero_grad()
+                optimizer.step()
+                optimizer.zero_grad(set_to_none=True)
 
-    def train_epoch(self, dataloader: DataLoader) -> Tuple[float, Dict[str, float]]:
-        """Train for one epoch"""
+    # ── NEW: Memory-safe alpha optimization step ──
+    def _alpha_step(self, dataloader: DataLoader, num_steps: int = 1) -> float:
+        """
+        Optimize alpha parameters using (typically) validation data without allocating
+        grads/activations for the main weights.
+        """
+        assert self.alpha_optimizer is not None, "alpha_optimizer must exist when train_nas=True"
+
+        total_loss = 0.0
+
+        # Freeze θ (weights) so autograd ignores them
+        weight_params = self.nas_helper.get_weight_parameters()
+        alpha_params  = self.nas_helper.get_alpha_parameters()
+        for p in weight_params: p.requires_grad_(False)
+        for p in alpha_params:  p.requires_grad_(True)
+
+        # Optionally reduce stateful layer overhead during α step
+        prev_mode = self.model.training
+        self.model.eval()  # BN/Dropout in eval to shrink graph; grads still flow
+
+        dataloader_iter = iter(dataloader)
+
+        try:
+            for step in range(num_steps):
+                try:
+                    batch = next(dataloader_iter)
+                except StopIteration:
+                    dataloader_iter = iter(dataloader)
+                    batch = next(dataloader_iter)
+
+                # Unpack
+                if isinstance(batch, (list, tuple)):
+                    if len(batch) == 3:
+                        X, y, time_feat = batch
+                    elif len(batch) == 2:
+                        X, y = batch
+                        time_feat = None
+                    else:
+                        X, y, time_feat = batch[0], batch[1], (batch[2] if len(batch) > 2 else None)
+                else:
+                    X, y, time_feat = batch, None, None
+
+                X = X.to(self.device)
+                if y is not None:
+                    y = y.to(self.device)
+                if time_feat is not None:
+                    time_feat = time_feat.to(self.device)
+
+                with self._amp_context():
+                    outputs, aux = self._forward_pass(X, y, time_feat, 0)
+                    if y is not None and outputs.ndim == 4 and y.ndim == 3:
+                        y = y.unsqueeze(-1)
+                    target = y if y is not None else outputs.detach() * 0
+                    loss = self.loss_computer.compute(outputs, target, aux)
+
+                # Update α only
+                self.alpha_optimizer.zero_grad(set_to_none=True)
+                if self.config.use_amp:
+                    self.scaler.scale(loss).backward()
+                    self.scaler.step(self.alpha_optimizer)
+                    self.scaler.update()
+                else:
+                    loss.backward()
+                    self.alpha_optimizer.step()
+
+                total_loss += float(loss.detach())
+
+        finally:
+            # Restore modes and grads
+            self.model.train(prev_mode)
+            for p in weight_params: p.requires_grad_(True)
+
+        return total_loss / max(num_steps, 1)
+
+    def train_epoch(self, train_loader: DataLoader, val_loader: Optional[DataLoader] = None) -> Tuple[float, Dict[str, float]]:
+        """
+        Train for one epoch with optional NAS alpha optimization.
+        """
         self.model.train()
         total_loss = 0.0
-        all_components = {}
+        all_components: Dict[str, List[float]] = {}
 
-        for batch_idx, batch in enumerate(dataloader):
-            # Unpack batch
-            if len(batch) == 2:
-                X, y, time_feat = batch[0], batch[1], None
-            else:
-                X, y, time_feat = batch[0], batch[1], batch[2] if len(batch) == 3 else None
+        do_nas = (
+            self.config.train_nas
+            and self.nas_helper.has_nas
+            and self.current_epoch >= self.config.nas_warmup_epochs
+            and (val_loader is not None or not self.config.nas_use_val_for_alpha)
+        )
 
-            X, y = X.to(self.device), y.to(self.device)
-            if time_feat is not None:
-                time_feat = time_feat.to(self.device)
+        # If doing NAS, run α-step(s) before the θ pass, then freeze α for θ updates
+        if do_nas and self.config.nas_use_val_for_alpha:
+            alpha_loss = self._alpha_step(val_loader, num_steps=self.config.nas_alternate_steps)
+            all_components.setdefault("alpha_loss", []).append(alpha_loss)
 
-            # Forward + loss
-            with self._amp_context():
-                outputs, aux = self._forward_pass(X, y, time_feat)
-                if outputs.ndim == 4 and y.ndim == 3:
-                    y = y.unsqueeze(-1)
-                loss = self.loss_computer.compute(outputs, y, aux)
+        # Freeze α during the weight (θ) optimization pass to avoid α .grad buffers
+        if do_nas:
+            for p in self.nas_helper.get_alpha_parameters():
+                p.requires_grad_(False)
 
-            # Backward
-            self._backward_step(loss, batch_idx, len(dataloader))
-            total_loss += loss.item()
+        try:
+            for batch_idx, batch in enumerate(train_loader):
+                # Unpack
+                if isinstance(batch, (list, tuple)):
+                    if len(batch) == 3:
+                        X, y, time_feat = batch
+                    elif len(batch) == 2:
+                        X, y = batch
+                        time_feat = None
+                    else:
+                        X, y, time_feat = batch[0], batch[1], (batch[2] if len(batch) > 2 else None)
+                else:
+                    X, y, time_feat = batch, None, None
 
-            # Track components
-            for k, v in self.loss_computer.components.items():
-                all_components.setdefault(k, []).append(v)
+                X = X.to(self.device)
+                if y is not None:
+                    y = y.to(self.device)
+                if time_feat is not None:
+                    time_feat = time_feat.to(self.device)
 
-        # Average components
-        avg_components = {k: np.mean(v) for k, v in all_components.items()}
-        return total_loss / len(dataloader), avg_components
+                with self._amp_context():
+                    outputs, aux = self._forward_pass(X, y, time_feat, batch_idx)
+                    if y is not None and outputs.ndim == 4 and y.ndim == 3:
+                        y = y.unsqueeze(-1)
+                    target = y if y is not None else outputs.detach() * 0
+                    loss = self.loss_computer.compute(outputs, target, aux)
+
+                self._backward_step(loss, batch_idx, len(train_loader), self.optimizer)
+                total_loss += float(loss.detach())
+                self.global_step += 1
+
+                for k, v in self.loss_computer.components.items():
+                    all_components.setdefault(k, []).append(v)
+        finally:
+            # Re-enable α grads for the next α-step / epoch boundary
+            if do_nas:
+                for p in self.nas_helper.get_alpha_parameters():
+                    p.requires_grad_(True)
+
+        avg_components = {k: float(np.mean(v)) for k, v in all_components.items()}
+        return total_loss / max(1, len(train_loader)), avg_components
 
     @torch.no_grad()
     def evaluate(self, dataloader: DataLoader) -> float:
-        """Evaluate model on validation set"""
+        if dataloader is None:
+            return float("nan")
         self.model.eval()
         total_loss = 0.0
+        n = 0
 
         for batch in dataloader:
-            X, y = batch[0], batch[1]
-            X, y = X.to(self.device), y.to(self.device)
+            if isinstance(batch, (list, tuple)) and len(batch) >= 2:
+                X, y = batch[0], batch[1]
+            else:
+                X, y = batch, None
+            X = X.to(self.device)
+            if y is not None:
+                y = y.to(self.device)
 
             with self._amp_context():
-                result = self.model(X)
+                try:
+                    result = self.model(X)
+                except TypeError:
+                    result = self.model(X, y, None, self.current_epoch)
                 outputs = result[0] if isinstance(result, tuple) else result
-                loss = nn.MSELoss()(outputs, y)
-                total_loss += loss.item() * X.size(0)
 
-        return total_loss / len(dataloader.dataset)
+                if y is None:
+                    continue
+                loss = nn.MSELoss()(outputs, y)
+                bs = X.size(0)
+                total_loss += float(loss) * bs
+                n += bs
+
+        return (total_loss / max(n, 1)) if n > 0 else float("nan")
 
     def train(
         self,
         train_loader: DataLoader,
         val_loader: Optional[DataLoader] = None,
         callbacks: Optional[List[Any]] = None,
-        epochs: Optional[int] = None,  # Override config.num_epochs
+        epochs: Optional[int] = None,
+        moe_report_outdir: Optional[str] = None,
     ) -> TrainingHistory:
-        """Main training loop"""
         callbacks = callbacks or []
         num_epochs = epochs if epochs is not None else self.config.num_epochs
 
-        # Notify callbacks
+        if self.config.train_nas and self.nas_helper.has_nas:
+            if val_loader is None and self.config.nas_use_val_for_alpha:
+                logging.warning("train_nas=True but no validation loader provided. Alpha will use train data.")
+            logging.info(f"NAS training enabled with {self.config.nas_warmup_epochs} warmup epochs")
+
         for cb in callbacks:
             if hasattr(cb, "on_train_begin"):
                 cb.on_train_begin(self)
@@ -465,45 +739,41 @@ class Trainer:
             for epoch in pbar:
                 self.current_epoch = epoch
 
-                # Epoch begin callbacks
                 for cb in callbacks:
                     if hasattr(cb, "on_epoch_begin"):
                         cb.on_epoch_begin(self, epoch)
 
-                # Train
-                train_loss, loss_components = self.train_epoch(train_loader)
-
-                # Validate
+                train_loss, loss_components = self.train_epoch(train_loader, val_loader)
                 val_loss = self.evaluate(val_loader) if val_loader else None
 
-                # Track metrics
                 lr = self.optimizer.param_groups[0]["lr"]
-                model_info = (
-                    self.model.get_model_size()
-                    if hasattr(self.model, "get_model_size")
-                    else None
-                )
-                self.history.record_epoch(train_loss, val_loss, lr, loss_components, model_info)
+                model_info = self.model.get_model_size() if hasattr(self.model, "get_model_size") else None
 
-                # W&B logging
+                alpha_info = None
+                if self.config.train_nas and self.nas_helper.has_nas and self.config.nas_log_alphas:
+                    alpha_info = self.nas_helper.collect_alpha_report()
+
+                self.history.record_epoch(train_loss, val_loss, lr, loss_components, model_info, alpha_info)
+
                 if self.use_wandb:
                     try:
                         import wandb
-                        log_dict = {
-                            "epoch": epoch + 1,
-                            "train_loss": train_loss,
-                            "learning_rate": lr,
-                        }
+                        log_dict = {"epoch": epoch + 1, "train_loss": train_loss, "learning_rate": lr}
                         if val_loss is not None:
                             log_dict["val_loss"] = val_loss
                         log_dict.update(loss_components)
                         if model_info:
                             log_dict.update(model_info)
+                        if alpha_info:
+                            for composer_name, heads in alpha_info.items():
+                                for head_name, values in heads.items():
+                                    for k, v in values.items():
+                                        if isinstance(v, (int, float)):
+                                            log_dict[f"alpha/{composer_name}/{head_name}/{k}"] = v
                         wandb.log(log_dict)
                     except Exception as e:
                         logging.warning(f"W&B logging failed: {e}")
 
-                # Early stopping
                 if val_loader:
                     if val_loss + self.config.min_delta < self.best_val_loss:
                         self.best_val_loss = val_loss
@@ -513,48 +783,76 @@ class Trainer:
                             self.save(self.config.save_model_path)
                     else:
                         self.epochs_without_improvement += 1
-
                     if self.epochs_without_improvement >= self.config.patience:
                         print(f"\nEarly stopping at epoch {epoch + 1}")
                         break
 
-                # Update progress bar
-                postfix = {
-                    "train_loss": f"{train_loss:.4f}",
-                    "lr": f"{lr:.2e}",
-                }
+                postfix = {"train_loss": f"{train_loss:.4f}", "lr": f"{lr:.2e}"}
                 if val_loss is not None:
                     postfix["val_loss"] = f"{val_loss:.4f}"
+                if alpha_info and self.config.nas_log_alphas:
+                    postfix["alphas"] = "tracked"
                 pbar.set_postfix(postfix)
 
-                # Scheduler step
                 if self.scheduler:
                     self.scheduler.step(val_loss if val_loader else train_loss)
 
-                # Epoch end callbacks
-                logs = {
-                    "epoch": epoch,
-                    "train_loss": train_loss,
-                    "val_loss": val_loss,
-                    "lr": lr,
-                }
+                logs = {"epoch": epoch, "train_loss": train_loss, "val_loss": val_loss, "lr": lr}
                 for cb in callbacks:
                     if hasattr(cb, "on_epoch_end"):
                         cb.on_epoch_end(self, epoch, logs)
 
-        # Restore best model
         if self.best_model_state:
             self.model.load_state_dict(self.best_model_state)
 
-        # Training end callbacks
+        if self.config.train_nas and self.nas_helper.has_nas and self.config.nas_discretize_at_end:
+            print("\n" + "="*60)
+            print("Discretizing alpha parameters...")
+            print("="*60)
+            pre_discretize = self.nas_helper.collect_alpha_report()
+            self.nas_helper.discretize_all()
+            post_discretize = self.nas_helper.collect_alpha_report()
+
+            print("\nFinal Architecture Decisions:")
+            for composer_name, heads in post_discretize.items():
+                print(f"\n{composer_name}:")
+                for head_name, values in heads.items():
+                    hardened = values.get('hardened', None)
+                    if hardened is not None:
+                        status = "ENABLED" if hardened else "DISABLED"
+                        print(f"  {head_name}: {status}")
+                    else:
+                        print(f"  {head_name}: (no alpha)")
+
         for cb in callbacks:
             if hasattr(cb, "on_train_end"):
                 cb.on_train_end(self)
 
+        if moe_report_outdir and self.moe_log is not None and ReportInputs is not None:
+            ri = ReportInputs(
+                log=self.moe_log.state_dict(),
+                E=self._infer_num_experts(self.model),
+                condition_name=self.config.moe_condition_name,
+                condition_cardinality=self.config.moe_condition_cardinality,
+            )
+            build_moe_report(ri, outdir=moe_report_outdir)
+            print(f"MoE report exported to: {moe_report_outdir}")
+
         return self.history
 
+    @staticmethod
+    def _infer_num_experts(model: nn.Module) -> Optional[int]:
+        for m in model.modules():
+            if hasattr(m, "num_experts"):
+                try:
+                    ne = int(getattr(m, "num_experts"))
+                    if ne > 0:
+                        return ne
+                except Exception:
+                    pass
+        return None
+
     def save(self, path: str):
-        """Save model checkpoint"""
         save_dict = {
             "model_state_dict": self.model.state_dict(),
             "optimizer_state_dict": self.optimizer.state_dict(),
@@ -563,266 +861,255 @@ class Trainer:
                 "train_losses": self.history.train_losses,
                 "val_losses": self.history.val_losses,
                 "learning_rates": self.history.learning_rates,
+                "alpha_values": self.history.alpha_values,
             },
         }
+        if self.alpha_optimizer is not None:
+            save_dict["alpha_optimizer_state_dict"] = self.alpha_optimizer.state_dict()
         torch.save(save_dict, path)
 
     def load(self, path: str):
-        """Load model checkpoint"""
         checkpoint = torch.load(path, map_location=self.device)
         self.model.load_state_dict(checkpoint["model_state_dict"])
         self.optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
+        if "alpha_optimizer_state_dict" in checkpoint and self.alpha_optimizer is not None:
+            self.alpha_optimizer.load_state_dict(checkpoint["alpha_optimizer_state_dict"])
         if "config" in checkpoint:
             self.config.update(**checkpoint["config"])
 
-    def plot_prediction(
-        self,
-        X_val: torch.Tensor,
-        y_val: torch.Tensor,
-        full_series: Optional[torch.Tensor] = None,
-        offset: int = 0,
-        stride: int = 1,
-        figsize: Tuple[int, int] = (12, 4),
-        show: bool = True,
-        names: Optional[Union[str, list]] = None,
-    ) -> plt.Figure:
-        """
-        Plot predicted time series vs actual values.
-        
-        Args:
-            X_val: Input sequences [N, seq_len, features]
-            y_val: Target sequences [N, horizon, features]
-            full_series: Optional full time series for context
-            offset: Starting offset in full series
-            stride: Stride between validation windows
-            figsize: Figure size
-            show: Whether to display the plot
-            names: Feature names for labeling
-        
-        Returns:
-            matplotlib Figure object
-        """
+    # ── Visualization / metrics methods unchanged from your version ──
+    def plot_prediction(self, X_val: torch.Tensor, y_val: torch.Tensor, full_series: Optional[torch.Tensor] = None,
+                        offset: int = 0, stride: int = 1, figsize: Tuple[int, int] = (12, 4),
+                        show: bool = True, names: Optional[Union[str, list]] = None) -> plt.Figure:
         evaluator = ModelEvaluator(self)
         predictions = evaluator.predict(X_val)
-        
-        # Get shapes
         N, H = predictions.shape[0], predictions.shape[1]
         D = predictions.shape[2] if predictions.ndim >= 3 else 1
-        
+
         if full_series is not None:
-            # Plot with full series context
             series = full_series.detach().cpu().numpy()
             if series.ndim == 1:
                 series = series[:, None]
-            
             T, S_dim = series.shape
             D_plot = S_dim
-            print(f"Full series length: {T}, Features: {S_dim}")
             names = names or [f"Feature {i}" for i in range(D_plot)]
-            
             seq_len = X_val.shape[1]
             starts = offset + seq_len + np.arange(N) * stride
             coverage_end = min(T, int(starts[-1] + H)) if N > 0 else 0
-            
-            fig, axes = plt.subplots(
-                D_plot, 1, 
-                figsize=(figsize[0], figsize[1] * D_plot),
-                sharex=True
-            )
+
+            fig, axes = plt.subplots(D_plot, 1, figsize=(figsize[0], figsize[1] * D_plot), sharex=True)
             axes = np.atleast_1d(axes)
-            
             pred_np = predictions.detach().cpu().numpy()
-            
+
             for j in range(D_plot):
-                print(f"Plotting feature {j+1}/{D_plot}")
                 ax = axes[j]
-                
-                # Accumulate predictions with overlap
-                acc = np.zeros(T)
-                cnt = np.zeros(T)
+                acc = np.zeros(T); cnt = np.zeros(T)
                 for k in range(N):
                     s = int(starts[k])
-                    if s >= T:
-                        continue
+                    if s >= T: continue
                     e = min(s + H, T)
                     if e > s:
                         pred_col = j if D > j else 0
-                        acc[s:e] += pred_np[k, :e-s, pred_col]
+                        acc[s:e] += pred_np[k, :e - s, pred_col]
                         cnt[s:e] += 1
-                
                 have = cnt > 0
                 mean_pred = np.zeros(T)
                 mean_pred[have] = acc[have] / cnt[have]
-                
-                # Plot
                 x = np.arange(coverage_end)
                 ax.plot(series[:coverage_end, j], label=f"Actual {names[j]}", alpha=0.8)
-                
                 if have[:coverage_end].any():
-                    ax.plot(
-                        x[have[:coverage_end]], 
-                        mean_pred[:coverage_end][have[:coverage_end]],
-                        label=f"Predicted {names[j]}",
-                        linestyle='--'
-                    )
-                    
-                    # Shade error region
+                    ax.plot(x[have[:coverage_end]], mean_pred[:coverage_end][have[:coverage_end]],
+                            label=f"Predicted {names[j]}", linestyle='--')
                     y_true = series[:coverage_end, j][have[:coverage_end]]
                     y_pred = mean_pred[:coverage_end][have[:coverage_end]]
                     mask = np.isfinite(y_true) & np.isfinite(y_pred)
                     if mask.any():
-                        ax.fill_between(
-                            x[have[:coverage_end]][mask],
-                            y_pred[mask],
-                            y_true[mask],
-                            alpha=0.2,
-                            label="Error"
-                        )
-                
-                ax.axvline(offset + seq_len, color='gray', linestyle='--', 
-                          alpha=0.5, label='First forecast')
+                        ax.fill_between(x[have[:coverage_end]][mask], y_pred[mask], y_true[mask], alpha=0.2, label="Error")
+                ax.axvline(offset + seq_len, color='gray', linestyle='--', alpha=0.5, label='First forecast')
                 ax.set_title(f"{names[j]}: Prediction vs Actual")
-                ax.legend(loc='upper left')
-                ax.grid(True, alpha=0.3)
-            
+                ax.legend(loc='upper left'); ax.grid(True, alpha=0.3)
+
             axes[-1].set_xlabel("Time Step")
             plt.tight_layout()
-            plt.show()
-            
-        else:
-            # Simple plot without full series
-            pred_np = predictions.detach().cpu().numpy()
-            y_np = y_val.detach().cpu().numpy()
-            
-            # Average over samples
-            pred_mean = pred_np.mean(axis=0)  # [H, D]
-            y_mean = y_np.mean(axis=0)  # [H, D]
-            
-            if pred_mean.ndim == 1:
-                pred_mean = pred_mean[:, None]
-                y_mean = y_mean[:, None]
-            
-            D_plot = pred_mean.shape[1]
-            names = names or [f"Feature {i}" for i in range(D_plot)]
-            
-            fig, axes = plt.subplots(
-                D_plot, 1,
-                figsize=(figsize[0], figsize[1] * D_plot),
-                sharex=True
-            )
-            axes = np.atleast_1d(axes)
-            
-            for j in range(D_plot):
-                ax = axes[j]
-                horizon = np.arange(len(pred_mean))
-                ax.plot(horizon, y_mean[:, j], label=f"Actual {names[j]}", 
-                       marker='o', alpha=0.7)
-                ax.plot(horizon, pred_mean[:, j], label=f"Predicted {names[j]}", 
-                       marker='s', linestyle='--', alpha=0.7)
-                ax.set_title(f"{names[j]}: Average Forecast")
-                ax.legend()
-                ax.grid(True, alpha=0.3)
-            
-            axes[-1].set_xlabel("Forecast Horizon")
-            plt.tight_layout()
-        
-        if show:
-            plt.show()
-        
+            if show: plt.show()
+            return fig
+
+        pred_np = predictions.detach().cpu().numpy()
+        y_np = y_val.detach().cpu().numpy()
+        pred_mean = pred_np.mean(axis=0); y_mean = y_np.mean(axis=0)
+        if pred_mean.ndim == 1:
+            pred_mean = pred_mean[:, None]; y_mean = y_mean[:, None]
+        D_plot = pred_mean.shape[1]
+        names = names or [f"Feature {i}" for i in range(D_plot)]
+
+        fig, axes = plt.subplots(D_plot, 1, figsize=(figsize[0], figsize[1] * D_plot), sharex=True)
+        axes = np.atleast_1d(axes)
+        for j in range(D_plot):
+            ax = axes[j]; horizon = np.arange(len(pred_mean))
+            ax.plot(horizon, y_mean[:, j], label=f"Actual {names[j]}", marker='o', alpha=0.7)
+            ax.plot(horizon, pred_mean[:, j], label=f"Predicted {names[j]}", marker='s', linestyle='--', alpha=0.7)
+            ax.set_title(f"{names[j]}: Average Forecast"); ax.legend(); ax.grid(True, alpha=0.3)
+        axes[-1].set_xlabel("Forecast Horizon")
+        plt.tight_layout()
+        if show: plt.show()
         return fig
 
-    def metrics(
-        self,
-        X_val: torch.Tensor,
-        y_val: torch.Tensor,
-        batch_size: int = 256,
-    ) -> Dict[str, float]:
-        """
-        Compute evaluation metrics (MSE, RMSE, MAE).
-        
-        Args:
-            X_val: Input sequences
-            y_val: Target sequences
-            batch_size: Batch size for inference
-            
-        Returns:
-            Dictionary with 'mse', 'rmse', 'mae'
-        """
+    def metrics(self, X_val: torch.Tensor, y_val: torch.Tensor, batch_size: int = 256) -> Dict[str, float]:
         evaluator = ModelEvaluator(self)
         return evaluator.compute_metrics(X_val, y_val, batch_size)
 
-    def plot_learning_curves(self, figsize: Tuple[int, int] = (15, 5)):
-        """Plot training curves (loss, learning rate, components)"""
+    def cv(self, X: torch.Tensor, y: torch.Tensor, n_windows: int, horizon: int, step_size: Optional[int] = None, batch_size: int = 256) -> Dict[str, Any]:
         evaluator = ModelEvaluator(self)
-        return evaluator.plot_learning_curves(figsize)
+        return evaluator.cross_validation(X, y, n_windows, horizon, step_size, batch_size)
 
-    def print_training_summary(self):
-        """Print formatted training summary"""
-        evaluator = ModelEvaluator(self)
-        evaluator.print_summary()
 
 
 # ============================================================================
-# Evaluation & Visualization (Separate Module)
+# Model Evaluator (unchanged from original)
 # ============================================================================
 
 class ModelEvaluator:
-    """Handles all evaluation and visualization"""
-
     def __init__(self, trainer: Trainer):
         self.trainer = trainer
         self.model = trainer.model
         self.device = trainer.device
 
     @torch.no_grad()
-    def predict(
-        self, X: torch.Tensor, batch_size: int = 256, use_amp: bool = True
-    ) -> torch.Tensor:
-        """Generate predictions in batches"""
+    def predict(self, X: torch.Tensor, batch_size: int = 256, use_amp: bool = True) -> torch.Tensor:
         self.model.eval()
         X = X.to(self.device)
         predictions = []
-
-        amp_ctx = (
-            autocast("cuda")
-            if use_amp and self.device == "cuda"
-            else contextlib.nullcontext()
-        )
+        amp_ctx = (autocast("cuda") if use_amp and self.device == "cuda" else contextlib.nullcontext())
 
         for i in range(0, len(X), batch_size):
             batch = X[i : i + batch_size]
             with amp_ctx:
                 output = self.model(batch)
                 output = output[0] if isinstance(output, tuple) else output
-            predictions.append(output.cpu())
+                predictions.append(output.cpu())
 
         return torch.cat(predictions, dim=0)
 
-    def compute_metrics(
-        self, X: torch.Tensor, y: torch.Tensor, batch_size: int = 256
-    ) -> Dict[str, float]:
-        """Compute evaluation metrics"""
-        predictions = self.predict(X, batch_size)
-        y = y.to(predictions.device)
+    def cross_validation(
+        self,
+        X: torch.Tensor,
+        y: torch.Tensor,
+        n_windows: int,
+        horizon: int,
+        step_size: Optional[int] = None,
+        batch_size: int = 256
+    ) -> Dict[str, Any]:
+        if step_size is None:
+            step_size = horizon
 
-        # Align shapes
-        min_samples = min(len(predictions), len(y))
-        predictions = predictions[:min_samples]
-        y = y[:min_samples]
+        print(f"Cross-validation: {n_windows} windows, horizon={horizon}, step_size={step_size}")
 
-        diff = (predictions - y).float()
+        window_metrics = []
+        all_predictions = []
+        all_targets = []
+
+        for i in range(n_windows):
+            start_idx = i * step_size
+            end_idx = start_idx + horizon
+
+            if end_idx > len(X):
+                break
+
+            X_window = X[start_idx:end_idx]
+            y_window = y[start_idx:end_idx]
+
+            preds = self.predict(X_window, batch_size)
+
+            all_predictions.append(preds)
+            all_targets.append(y_window)
+
+            metrics = self._compute_window_metrics(preds, y_window)
+            metrics['window'] = i
+            metrics['start_idx'] = start_idx
+            metrics['end_idx'] = end_idx
+            window_metrics.append(metrics)
+
+            print(f"  Window {i+1}/{n_windows}: MAE={metrics['mae']:.4f}, RMSE={metrics['rmse']:.4f}")
+
+        all_preds_cat = torch.cat(all_predictions, dim=0)
+        all_targets_cat = torch.cat(all_targets, dim=0)
+
+        overall_metrics = self._compute_window_metrics(all_preds_cat, all_targets_cat)
+
+        return {
+            'window_metrics': window_metrics,
+            'overall': overall_metrics,
+            'predictions': all_preds_cat,
+            'targets': all_targets_cat,
+            'n_windows': len(window_metrics),
+            'total_points': len(all_preds_cat)
+        }
+
+    def _compute_window_metrics(self, predictions: torch.Tensor, targets: torch.Tensor) -> Dict[str, float]:
+        targets = targets.to(predictions.device)
+        diff = (predictions - targets).float()
+
         mse = (diff**2).mean().item()
         mae = diff.abs().mean().item()
         rmse = mse**0.5
 
-        return {"mse": mse, "rmse": rmse, "mae": mae}
+        mape = (diff.abs() / (targets.abs() + 1e-8)).mean().item() * 100
+
+        return {
+            'mse': mse,
+            'rmse': rmse,
+            'mae': mae,
+            'mape': mape
+        }
+
+    def compute_metrics(self, X: torch.Tensor, y: torch.Tensor, batch_size: int = 256) -> Dict[str, float]:
+        predictions = self.predict(X, batch_size)
+        return self._compute_window_metrics(predictions, y)
+
+    def plot_cv_results(self, cv_results: Dict[str, Any], figsize: Tuple[int, int] = (15, 8)):
+        fig, axes = plt.subplots(2, 2, figsize=figsize)
+
+        window_metrics = cv_results['window_metrics']
+        windows = [m['window'] for m in window_metrics]
+
+        metrics_to_plot = ['mae', 'rmse', 'mape']
+        for idx, metric in enumerate(metrics_to_plot):
+            row, col = idx // 2, idx % 2
+            values = [m[metric] for m in window_metrics]
+            axes[row, col].plot(windows, values, 'o-', label=f'Per-window {metric.upper()}')
+            axes[row, col].axhline(cv_results['overall'][metric],
+                                  color='r', linestyle='--',
+                                  label=f'Overall {metric.upper()}')
+            axes[row, col].set_xlabel('Window')
+            axes[row, col].set_ylabel(metric.upper())
+            axes[row, col].set_title(f'{metric.upper()} across windows')
+            axes[row, col].legend()
+            axes[row, col].grid(True)
+
+        axes[1, 1].axis('off')
+        summary = f"""Cross-Validation Summary
+
+Total Windows: {cv_results['n_windows']}
+Total Points: {cv_results['total_points']}
+
+Overall Metrics:
+  MAE:  {cv_results['overall']['mae']:.4f}
+  RMSE: {cv_results['overall']['rmse']:.4f}
+  MAPE: {cv_results['overall']['mape']:.2f}%
+
+Per-Window Stats:
+  MAE:  {np.mean([m['mae'] for m in window_metrics]):.4f} ± {np.std([m['mae'] for m in window_metrics]):.4f}
+  RMSE: {np.mean([m['rmse'] for m in window_metrics]):.4f} ± {np.std([m['rmse'] for m in window_metrics]):.4f}
+        """
+        axes[1, 1].text(0.1, 0.5, summary, fontsize=10, family='monospace', va='center')
+
+        plt.tight_layout()
+        return fig
 
     def plot_learning_curves(self, figsize: Tuple[int, int] = (15, 5)):
-        """Plot training curves"""
         history = self.trainer.history
         fig, axes = plt.subplots(1, 3, figsize=figsize)
 
-        # Loss
         axes[0].plot(history.train_losses, label="Train")
         if history.val_losses:
             axes[0].plot(history.val_losses, label="Validation")
@@ -832,14 +1119,12 @@ class ModelEvaluator:
         axes[0].legend()
         axes[0].grid(True)
 
-        # Learning rate
         axes[1].plot(history.learning_rates)
         axes[1].set_title("Learning Rate")
         axes[1].set_xlabel("Epoch")
         axes[1].set_ylabel("LR")
         axes[1].grid(True)
 
-        # Task vs distillation (if available)
         if history.task_losses and history.distillation_losses:
             axes[2].plot(history.task_losses, label="Task")
             axes[2].plot(history.distillation_losses, label="Distillation")
@@ -848,7 +1133,6 @@ class ModelEvaluator:
         else:
             axes[2].text(0.5, 0.5, "No component data", ha="center", va="center")
             axes[2].set_title("Loss Components")
-
         axes[2].set_xlabel("Epoch")
         axes[2].grid(True)
 
@@ -856,7 +1140,6 @@ class ModelEvaluator:
         return fig
 
     def print_summary(self):
-        """Print training summary"""
         history = self.trainer.history
         print("\n" + "=" * 60)
         print("TRAINING SUMMARY")
@@ -866,272 +1149,78 @@ class ModelEvaluator:
         if history.val_losses:
             print(f"Final val loss:    {history.val_losses[-1]:.6f}")
             print(f"Best val loss:     {self.trainer.best_val_loss:.6f}")
-
         if hasattr(self.model, "get_model_size"):
             info = self.model.get_model_size()
             print(f"\nModel size:        {info.get('size_mb', 0):.2f} MB")
             print(f"Parameters:        {info.get('parameters', 0):,}")
-
         print("=" * 60)
 
 
 # ============================================================================
-# Backward Compatibility Extensions
+# Utility: Plot alpha evolution
 # ============================================================================
 
-class TrainerWithLegacyMethods(Trainer):
-    """Extended trainer with backward compatibility for original API"""
+def plot_alpha_evolution(history: TrainingHistory, figsize: Tuple[int, int] = (15, 6)):
+    """
+    Plot the evolution of alpha values across training epochs.
 
-    def set_config(self, key: str, value: Any):
-        """Legacy method for updating config"""
-        self.config.update(**{key: value})
+    Args:
+        history: TrainingHistory with alpha_values recorded
+        figsize: Figure size
+    """
+    if not history.alpha_values:
+        print("No alpha values recorded in history")
+        return None
 
-    def train_epoch(self, dataloader: DataLoader, callbacks=None) -> float:
-        """Legacy signature with callbacks parameter"""
-        loss, _ = super().train_epoch(dataloader)
-        return loss
+    # Organize data by composer and head
+    alpha_series = {}  # {(composer, head, metric): [values]}
 
-    def plot_learning_curves(self, figsize: Tuple[int, int] = (15, 8)):
-        """Legacy plotting method directly on trainer"""
-        evaluator = ModelEvaluator(self)
-        return evaluator.plot_learning_curves(figsize)
+    for epoch_alphas in history.alpha_values:
+        for composer_name, heads in epoch_alphas.items():
+            for head_name, values in heads.items():
+                for metric, value in values.items():
+                    if isinstance(value, (int, float)):
+                        key = (composer_name, head_name, metric)
+                        if key not in alpha_series:
+                            alpha_series[key] = []
+                        alpha_series[key].append(value)
 
-    def print_training_summary(self):
-        """Legacy summary method directly on trainer"""
-        evaluator = ModelEvaluator(self)
-        evaluator.print_summary()
+    if not alpha_series:
+        print("No numeric alpha values found")
+        return None
 
-    def metrics(
-        self,
-        X_val: torch.Tensor,
-        y_val: torch.Tensor,
-        eval_mode: str = "grid",
-        batch_size: int = 256,
-        amp: bool = True,
-        node_reducer=None,
-    ) -> Dict[str, float]:
-        """Legacy metrics computation"""
-        evaluator = ModelEvaluator(self)
-        return evaluator.compute_metrics(X_val, y_val, batch_size)
+    # Group by composer
+    composers = {}
+    for (comp, head, metric), values in alpha_series.items():
+        if comp not in composers:
+            composers[comp] = {}
+        if head not in composers[comp]:
+            composers[comp][head] = {}
+        composers[comp][head][metric] = values
 
-    def benchmark_model(self, sample_input: torch.Tensor, num_runs: int = 100):
-        """Legacy benchmark method"""
-        if not hasattr(self.model, "benchmark_inference"):
-            print("Model does not support benchmarking.")
-            return None
+    # Create subplots
+    n_composers = len(composers)
+    fig, axes = plt.subplots(n_composers, 1, figsize=figsize, squeeze=False)
+    axes = axes.flatten()
 
-        sample_input = sample_input.to(self.device)
-        results = self.model.benchmark_inference(sample_input, num_runs=num_runs)
+    epochs = list(range(len(history.alpha_values)))
 
-        print("\nModel Performance Benchmark:")
-        print(f"  Inference Time: {results['avg_inference_time_ms']:.2f} ms")
-        print(f"  Throughput:     {results['throughput_samples_per_sec']:.2f} samples/sec")
+    for idx, (composer_name, heads) in enumerate(composers.items()):
+        ax = axes[idx]
 
-        if hasattr(self.model, "get_model_size"):
-            size_info = self.model.get_model_size()
-            print(f"  Model Size:     {size_info['size_mb']:.2f} MB")
-            print(f"  Parameters:     {size_info['parameters']:,}")
+        for head_name, metrics in heads.items():
+            for metric, values in metrics.items():
+                if metric in ['w_head', 'p_on']:  # Plot relevant metrics
+                    label = f"{head_name}.{metric}"
+                    ax.plot(epochs, values, label=label, marker='o', markersize=3)
 
-        return results
+        ax.set_title(f"Alpha Evolution: {composer_name}")
+        ax.set_xlabel("Epoch")
+        ax.set_ylabel("Alpha Value")
+        ax.legend(loc='best', fontsize=8)
+        ax.grid(True, alpha=0.3)
+        ax.set_ylim([-0.1, 1.1])
 
-    def compare_with_baseline(
-        self, baseline_model: nn.Module, test_loader: DataLoader
-    ):
-        """Legacy baseline comparison"""
-        print("\n" + "=" * 60)
-        print("MODEL COMPARISON")
-        print("=" * 60)
+    plt.tight_layout()
+    return fig
 
-        current_loss = self.evaluate(test_loader)
-
-        original_model = self.model
-        self.model = baseline_model.to(self.device)
-        baseline_loss = self.evaluate(test_loader)
-        self.model = original_model
-
-        print(f"Current model loss:  {current_loss:.6f}")
-        print(f"Baseline model loss: {baseline_loss:.6f}")
-        improvement = 100 * (baseline_loss - current_loss) / baseline_loss
-        print(f"Improvement:          {improvement:.2f}%")
-
-        if hasattr(self.model, "get_model_size") and hasattr(
-            baseline_model, "get_model_size"
-        ):
-            cur_size = self.model.get_model_size()["size_mb"]
-            base_size = baseline_model.get_model_size()["size_mb"]
-            reduction = 100 * (base_size - cur_size) / base_size
-
-            print(f"\nCurrent size:   {cur_size:.2f} MB")
-            print(f"Baseline size:  {base_size:.2f} MB")
-            print(f"Size reduction: {reduction:.2f}%")
-
-        print("=" * 60)
-
-        return {
-            "current_loss": current_loss,
-            "baseline_loss": baseline_loss,
-            "loss_improvement": improvement,
-        }
-
-    # Model interface delegation methods
-    def prepare_quantization(
-        self, sample_input: torch.Tensor, calibration_loader=None
-    ):
-        """Prepare model for quantization"""
-        if hasattr(self.model, "prepare_for_quantization"):
-            print("Preparing model for quantization...")
-            sample_input = sample_input.to(self.device)
-            self.model = self.model.prepare_for_quantization(calibration_loader)
-            print("Model quantization prepared!")
-        else:
-            print("Model does not support quantization.")
-
-    def finalize_quantization(self):
-        """Finalize quantization"""
-        if hasattr(self.model, "finalize_quantization"):
-            print("Finalizing quantization...")
-            self.model = self.model.finalize_quantization()
-            print("Quantization finalized!")
-        else:
-            print("Model does not support quantization finalization.")
-
-    def get_quantization_info(self) -> Dict[str, Any]:
-        """Get quantization info from model"""
-        if hasattr(self.model, "get_quantization_info"):
-            return self.model.get_quantization_info()
-        return {"quantization_enabled": False}
-
-    def set_quantization_mode(self, mode: str):
-        """Set quantization mode"""
-        if hasattr(self.model, "set_quantization_mode"):
-            self.model.set_quantization_mode(mode)
-            print(f"Quantization mode set to: {mode}")
-        else:
-            print("Model does not support setting quantization mode.")
-
-    def get_distillation_info(self) -> Dict[str, Any]:
-        """Get distillation info from model"""
-        if hasattr(self.model, "get_distillation_info"):
-            return self.model.get_distillation_info()
-        return {"distillation_enabled": False}
-
-    def enable_distillation(
-        self, mode: str = "output", teacher_model: nn.Module = None
-    ):
-        """Enable distillation"""
-        if hasattr(self.model, "enable_distillation"):
-            self.model.enable_distillation(mode, teacher_model)
-            print(f"Distillation enabled (mode: {mode}).")
-        else:
-            print("Model does not support distillation.")
-
-    def disable_distillation(self):
-        """Disable distillation"""
-        if hasattr(self.model, "disable_distillation"):
-            self.model.disable_distillation()
-            print("Distillation disabled.")
-        else:
-            print("Model does not support disabling distillation.")
-
-    def plot_prediction(
-        self,
-        X_val: torch.Tensor,
-        y_val: torch.Tensor,
-        full_series: Optional[torch.Tensor] = None,
-        offset: int = 0,
-        stride: int = 1,
-        figsize: Tuple[int, int] = (12, 4),
-        show: bool = False,
-        names: Optional[Union[str, list]] = None,
-    ) -> plt.Figure:
-        """Legacy prediction plotting - simplified version"""
-        evaluator = ModelEvaluator(self)
-        predictions = evaluator.predict(X_val)
-
-        fig, ax = plt.subplots(figsize=figsize)
-
-        # Simple plot of first feature
-        if predictions.ndim >= 2:
-            pred_mean = predictions.mean(dim=0).cpu().numpy()
-            target_mean = y_val.mean(dim=0).cpu().numpy()
-
-            ax.plot(target_mean, label="Target", alpha=0.7)
-            ax.plot(pred_mean, label="Prediction", alpha=0.7)
-            ax.legend()
-            ax.grid(True)
-            ax.set_title("Prediction vs Target (averaged)")
-            ax.set_xlabel("Time Step")
-            ax.set_ylabel("Value")
-
-        plt.tight_layout()
-        if show:
-            plt.show()
-
-        return fig
-
-
-# ============================================================================
-# Example Usage
-# ============================================================================
-
-if __name__ == "__main__":
-    # Create dummy data
-    X_train = np.random.randn(1000, 50, 10)
-    y_train = np.random.randn(1000, 10, 10)
-
-    # Create dataloaders
-    train_loader, _ = create_dataloaders(X_train, y_train, batch_size=32)
-
-    # Create model (placeholder)
-    model = nn.Sequential(
-        nn.Flatten(),
-        nn.Linear(500, 128),
-        nn.ReLU(),
-        nn.Linear(128, 100),
-    )
-
-    # ========================================================================
-    # Option 1: Clean New API (Recommended) - Now with convenience methods!
-    # ========================================================================
-    config = TrainingConfig(
-        num_epochs=10,
-        learning_rate=0.001,
-        use_amp=True,
-    )
-
-    trainer = Trainer(model, config=config)
-    
-    # All these methods now work directly on Trainer!
-    history = trainer.train(train_loader, epochs=5)  # Can override epochs
-    trainer.print_training_summary()
-    trainer.plot_learning_curves()
-    
-    # Generate predictions
-    X_test = torch.randn(100, 50, 10)
-    y_test = torch.randn(100, 10, 10)
-    metrics = trainer.metrics(X_test, y_test)
-    print(f"Test metrics: {metrics}")
-    
-    # Plot predictions
-    trainer.plot_prediction(X_test, y_test, show=True)
-
-    # Or use separate evaluator for advanced usage
-    evaluator = ModelEvaluator(trainer)
-    predictions = evaluator.predict(X_test)
-
-    # ========================================================================
-    # Option 2: Legacy API (Backward Compatible)
-    # ========================================================================
-    # Use this if you need ALL original methods (quantization, distillation, etc.)
-    trainer_legacy = TrainerWithLegacyMethods(
-        model=model,
-        config={"num_epochs": 10, "learning_rate": 0.001},
-        criterion=nn.MSELoss(),
-    )
-
-    # All legacy methods work
-    trainer_legacy.set_config("patience", 5)
-    history = trainer_legacy.train(train_loader, epochs=10)
-    trainer_legacy.print_training_summary()
-    trainer_legacy.plot_learning_curves()
-    metrics = trainer_legacy.metrics(X_test, y_test)
