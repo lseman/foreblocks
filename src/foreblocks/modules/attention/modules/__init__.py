@@ -15,17 +15,36 @@ from foreblocks.modules.attention.modules.frequency_att import (
     FourierModeSelector,
     FrequencyAttention,
 )
-from foreblocks.modules.attention.modules.linear_att import ModernLinearAttention
-from foreblocks.modules.attention.modules.linear_att.gated_delta import *  # noqa: F403
-from foreblocks.modules.attention.modules.linear_att.kimi import KimiAttention
+from foreblocks.modules.attention.modules.linear_att import (
+    DeltaNetBackend,
+    FeatureMapRegistry,
+    GatedDeltaBackend,
+    GatedDeltaNet,
+    GatedDeltaNet2,
+    GLABackend,
+    KimiAttention,
+    KimiBackend,
+    ModernLinearAttention,
+    RDABackend,
+    RoPEMixin,
+)
 
 __all__ = [
     "AutoCorrelation",
     "AutoCorrelationLayer",
     "DWTAttention",
+    "DeltaNetBackend",
+    "FeatureMapRegistry",
     "FourierBlock",
     "FourierModeSelector",
     "FrequencyAttention",
+    "GLABackend",
+    "GatedDeltaBackend",
+    "GatedDeltaNet",
+    "GatedDeltaNet2",
     "KimiAttention",
+    "KimiBackend",
     "ModernLinearAttention",
+    "RDABackend",
+    "RoPEMixin",
 ]
