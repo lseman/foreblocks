@@ -3,6 +3,7 @@
 
 #include "foretree/core/parallel_executor.hpp"
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <cmath> // nextafter, isfinite, abs
 #include <cstddef>
@@ -201,20 +202,21 @@ public:
         return {codes, registered.defaults.missing_bin_id};
     }
 
-    QuantizedDatasetPtr prebin_compact(const double* X, int N, int P, const std::string& mode, int node_id = -1) const {
+    QuantizedDatasetPtr prebin_compact(const double* X, int N, int P, const std::string& mode, int node_id = -1,
+                                       ParallelExecutor* executor = nullptr) const {
         const Mode& registered = validate_prebin_(X, N, P, mode);
         const EdgeSet& edges = registered.defaults;
         std::vector<uint16_t> missing_codes;
         const size_t size = static_cast<size_t>(N) * static_cast<size_t>(P);
         if (edges.missing_bin_id <= std::numeric_limits<uint8_t>::max()) {
             std::vector<uint8_t> codes(size);
-            bin_into_(X, N, registered, node_id, codes.data(), &missing_codes);
+            bin_into_(X, N, registered, node_id, codes.data(), &missing_codes, executor);
             return std::make_shared<QuantizedDataset>(
                 QuantizedDataset::from_u8(N, P, std::move(codes), static_cast<uint8_t>(edges.missing_bin_id),
                                           std::move(missing_codes), edges.feature_types));
         }
         std::vector<uint16_t> codes(size);
-        bin_into_(X, N, registered, node_id, codes.data(), &missing_codes);
+        bin_into_(X, N, registered, node_id, codes.data(), &missing_codes, executor);
         return std::make_shared<QuantizedDataset>(
             QuantizedDataset::from_u16(N, P, std::move(codes), static_cast<uint16_t>(edges.missing_bin_id),
                                        std::move(missing_codes), edges.feature_types));
@@ -353,9 +355,29 @@ private:
         return first;
     }
 
+    template <int lanes, class Code>
+    static void encode_irregular_batch_(const double* input, Code* output, int stride,
+                                        const std::vector<double>& edges, int bins) {
+        std::array<double, lanes> values;
+        std::array<int, lanes> first{};
+        for (int i = 0; i < lanes; ++i)
+            values[i] = input[static_cast<size_t>(i) * stride];
+        for (int count = bins; count > 1;) {
+            const int half = count / 2;
+            for (int i = 0; i < lanes; ++i) {
+                const int mid = first[i] + half;
+                first[i] = values[i] >= edges[mid] ? mid : first[i];
+            }
+            count -= half;
+        }
+        for (int i = 0; i < lanes; ++i)
+            output[static_cast<size_t>(i) * stride] =
+                static_cast<Code>(std::isfinite(values[i]) ? first[i] : bins);
+    }
+
     template <class Code>
     void bin_into_(const double* X, int N, const Mode& mode, int node_id, Code* output,
-                   std::vector<uint16_t>* missing_codes = nullptr) const {
+                   std::vector<uint16_t>* missing_codes = nullptr, ParallelExecutor* executor = nullptr) const {
         const auto node = node_id < 0 ? mode.overrides.end() : mode.overrides.find(node_id);
         UniformMeta local;
         std::vector<const std::vector<double>*> local_edges;
@@ -374,7 +396,26 @@ private:
             missing_codes->assign(metadata.nb.begin(), metadata.nb.end());
 
         auto encode_rows = [&](int row_begin, int row_end) {
-            for (int row = row_begin; row < row_end; ++row) {
+            // Search one feature's cuts for eight independent rows together.
+            // Each lane keeps its own bin while all lanes share the search width.
+            constexpr int lanes = 8;
+            int row = row_begin;
+            for (; row_end - row >= lanes; row += lanes) {
+                const size_t base = static_cast<size_t>(row) * P_;
+                for (int f = 0; f < P_; ++f) {
+                    const auto& edges = local_edges.empty() ? mode.defaults.edges_per_feat[f] : *local_edges[f];
+                    const int bins = metadata.nb[f];
+                    if (metadata.is_uniform[f]) {
+                        for (int i = 0; i < lanes; ++i) {
+                            const size_t cell = base + static_cast<size_t>(i) * P_ + f;
+                            output[cell] = static_cast<Code>(encode_value_(X[cell], edges, metadata, f));
+                        }
+                        continue;
+                    }
+                    encode_irregular_batch_<lanes>(X + base + f, output + base + f, P_, edges, bins);
+                }
+            }
+            for (; row < row_end; ++row) {
                 const size_t base = static_cast<size_t>(row) * P_;
                 for (int f = 0; f < P_; ++f) {
                     const auto& edges = local_edges.empty() ? mode.defaults.edges_per_feat[f] : *local_edges[f];
@@ -383,8 +424,10 @@ private:
             }
         };
         const int64_t cells = static_cast<int64_t>(N) * P_;
-        if (cells >= (1 << 18))
-            default_parallel_executor()->parallel_for(0, N, std::max(256, (1 << 16) / std::max(1, P_)), encode_rows);
+        if (executor)
+            executor->parallel_for(0, N, std::max(64, 8192 / P_), encode_rows);
+        else if (cells >= (1 << 18))
+            default_parallel_executor()->parallel_for(0, N, std::max(256, (1 << 16) / P_), encode_rows);
         else
             encode_rows(0, N);
     }

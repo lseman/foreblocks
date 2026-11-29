@@ -642,7 +642,7 @@ class SelfAttention(nn.Module):
                 if self.training and self.dropout_p:
                     weights = F.dropout(weights, p=self.dropout_p)
                 exact = weights @ v[batch, head]
-                output[batch, head].index_copy_(0, chosen, exact)
+                output[batch, head].index_copy_(0, chosen, exact.to(output.dtype))
         return output
 
     def _apply_kernel(

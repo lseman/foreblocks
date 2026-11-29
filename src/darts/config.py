@@ -281,6 +281,11 @@ class DARTSTrainConfig:
     # ``None`` lets the selected engine variant choose its sampling strategy;
     # an explicit bool remains a low-level override.
     op_gdas: bool | None = None
+    hardware_latency_weight: float = 0.0  # architecture loss per millisecond
+    hardware_memory_weight: float = 0.0  # architecture loss per MiB
+    hardware_profile_batch_size: int = 1
+    hardware_profile_repeats: int = 5
+    fair_weight_sampling: bool = False  # balanced GDAS paths for weight updates
     variant_gdas: bool | None = None  # mirrors op_gdas unless explicitly set
 
     # ── DARTS engine variant ──────────────────────────────────────────────
@@ -348,9 +353,19 @@ class MultiFidelitySearchConfig:
     retrain_final_from_scratch: bool = True
     discrete_arch_threshold: float = 0.3
     phase1_rescore_mode: str = "pool"
+    screening_refinement_batches: int = 3  # 1 disables zero-cost cutoff refinement
+    screening_fixed_trial_batches: int = 0  # positive values use a fixed-model trial instead
+    screening_fixed_trial_val_batches: int = 4
+    screening_refinement_margin: float = 0.1  # fraction of first-pass score range
+    screening_refinement_max_per_side: int = 3
     phase3_reduction_factor: int = 2
     phase3_min_epoch_budget: int = 2
     phase3_rung_epochs: list[int] | None = None
+    hardware_latency_weight: float = 0.0
+    hardware_memory_weight: float = 0.0
+    hardware_profile_batch_size: int = 1
+    hardware_profile_repeats: int = 5
+    fair_weight_sampling: bool = True
     phase3_train_max_batches: int | None = None
     phase3_val_max_batches: int | None = None
     # Per-candidate wall-clock budget (seconds) for phase-1 zero-cost

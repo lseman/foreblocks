@@ -175,3 +175,43 @@ def test_bilevel_rejects_samplers_with_unknown_fold_membership():
     sampler = torch.utils.data.WeightedRandomSampler(torch.ones(10), 4)
     with pytest.raises(ValueError, match="sampler"):
         create_bilevel_loaders(DataLoader(data, sampler=sampler, batch_size=2))
+
+
+def test_promoted_candidate_matches_uninterrupted_training():
+    trainer = DARTSTrainer(
+        input_dim=2, hidden_dims=[4], forecast_horizon=2, seq_length=4, device="cpu"
+    )
+    config = DARTSTrainConfig(
+        epochs=5,
+        warmup_epochs=1,
+        patience=10,
+        use_amp=False,
+        use_swa=False,
+        verbose=False,
+        progressive_shrinking=False,
+        max_train_batches=2,
+        max_val_batches=2,
+    )
+    loader = forecasting_loader()
+    uninterrupted = ForecastProbe()
+    promoted = ForecastProbe()
+    promoted.load_state_dict(uninterrupted.state_dict())
+
+    torch.manual_seed(29)
+    expected = trainer.train_darts_model(
+        uninterrupted, loader, loader, train_config=config, compute_metrics=False
+    )
+    torch.manual_seed(29)
+    training = trainer._train_darts_rungs(
+        promoted, loader, loader, train_config=config, rung_epochs=(2, 3, 5)
+    )
+    first = next(training)
+    first_score = first["best_val_loss"]
+    assert first_score == min(expected["val_losses"][:2])
+    assert next(training)["best_val_loss"] == min(expected["val_losses"][:3])
+    actual = next(training)
+    training.close()
+
+    assert actual["train_losses"] == expected["train_losses"]
+    assert actual["val_losses"] == expected["val_losses"]
+    torch.testing.assert_close(promoted.state_dict(), uninterrupted.state_dict())

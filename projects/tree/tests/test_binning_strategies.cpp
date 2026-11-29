@@ -41,6 +41,43 @@ Binned bin(const std::string& method, const std::vector<double>& x, const std::v
     return out;
 }
 
+// Exercise a strided feature, overridden cuts, nonfinite values, partial
+// batches, and the boundaries between chunks submitted to a model executor.
+void check_parallel_binning(int bins) {
+    constexpr int rows = 17011;
+    constexpr int features = 3;
+    foretree::EdgeSet edges;
+    edges.edges_per_feat = {{-10, 0, 10}, {1, 2}, {}};
+    for (int i = 0; i <= bins; ++i)
+        edges.edges_per_feat[2].push_back(static_cast<double>(i * i));
+    foretree::DataBinner binner(features);
+    binner.register_edges("hist", edges);
+    edges.edges_per_feat[1] = {-5, -3, 1, 9};
+    binner.set_node_override("hist", 7, 1, edges.edges_per_feat[1]);
+
+    std::vector<double> values(rows * features);
+    std::vector<uint16_t> expected(values.size());
+    for (size_t i = 0; i < values.size(); ++i) {
+        const auto& cuts = edges.edges_per_feat[i % features];
+        const int finite_bins = static_cast<int>(cuts.size()) - 1;
+        double x = cuts[(i / features) % cuts.size()];
+        switch (i % 11) {
+            case 0: x = INFINITY; break;
+            case 1: x = -INFINITY; break;
+            case 2: x = NAN; break;
+            case 3: x = std::nextafter(x, -INFINITY); break;
+            case 4: x = std::nextafter(x, INFINITY); break;
+        }
+        values[i] = x;
+        expected[i] = static_cast<uint16_t>(std::isfinite(x)
+            ? std::upper_bound(cuts.begin() + 1, cuts.end() - 1, x) - (cuts.begin() + 1)
+            : finite_bins);
+    }
+    foretree::ParallelExecutor pool(4);
+    const auto encoded = binner.prebin_compact(values.data(), rows, features, "hist", 7, &pool);
+    assert(encoded->to_u16() == expected);
+}
+
 int failures = 0;
 void expect(bool ok, const std::string& method, const char* what) {
     if (!ok) {
@@ -52,6 +89,8 @@ void expect(bool ok, const std::string& method, const char* what) {
 }  // namespace
 
 int main() {
+    check_parallel_binning(255);
+    check_parallel_binning(257);
     // Exercise both halves of the search window at exact and adjacent cuts
     // for odd, even and power-of-two bin counts, in both storage widths.
     for (int bins : {2, 3, 4, 15, 16, 17, 254, 255, 256, 257, 511}) {

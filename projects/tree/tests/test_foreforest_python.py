@@ -328,11 +328,13 @@ def test_zero_gamma_focal_matches_binary_logloss():
     np.testing.assert_array_equal(focal.valid_metric_history(), logistic.valid_metric_history())
 
 
-def test_multiclass_balances_reference_class_and_reports_logloss():
+@pytest.mark.parametrize("objective", [ff.Objective.SquaredError, ff.Objective.BinaryLogloss])
+def test_multiclass_balances_reference_class_and_reports_logloss(objective):
     counts = [25, 10, 65]
     y = np.repeat(np.arange(3, dtype=float), counts)
     X = np.zeros((len(y), 1))
     cfg = _multiclass(n_estimators=2, device=ff.Device.CPU)
+    cfg.objective = objective
     cfg.class_weight = ff.ClassWeight.Balanced
     model = ff.ForeForest(cfg)
     model.fit_complete(X, y, X, y)
@@ -341,6 +343,7 @@ def test_multiclass_balances_reference_class_and_reports_logloss():
     # class gradient sums to zero apart from floating-point roundoff.
     np.testing.assert_allclose(model.predict_margin(X), 0., atol=1e-12)
     probs = model.predict(X)
+    np.testing.assert_allclose(probs, np.full((len(y), 3), 1 / 3), atol=1e-12)
     assert model.eval_metric_name() == "multiclass_logloss"
     np.testing.assert_allclose(model.valid_metric_history(), [-np.log(probs[np.arange(len(y)), y.astype(int)]).mean()])
 
@@ -364,3 +367,41 @@ def test_multiclass_starts_with_equal_class_probabilities():
     model.fit_complete(X, y)
     np.testing.assert_array_equal(model.predict_margin(X), np.zeros((len(y), 2)))
     np.testing.assert_allclose(model.predict(X), np.full((len(y), 3), 1. / 3.))
+
+@pytest.mark.parametrize("classes", [1, 2, 3])
+def test_empty_prediction_has_the_same_columns_as_a_nonempty_batch(classes):
+    X, y = _binary_data(n=120)
+    cfg = _gbdt(n_estimators=2)
+    cfg.num_classes = classes
+    model = ff.ForeForest(cfg)
+    model.fit_complete(X, y)
+    for predict in (model.predict, model.predict_margin):
+        assert predict(X[:0]).shape == predict(X[:1])[:0].shape
+        with pytest.raises(ValueError, match="P mismatch"):
+            predict(np.empty((0, X.shape[1] + 1)))
+
+
+def test_manual_class_weights_match_balancing_on_imbalanced_data():
+    counts = np.array([25, 10, 65])
+    y = np.repeat(np.arange(3, dtype=float), counts)
+    X = np.random.default_rng(5).normal(size=(len(y), 3))
+    cfg = _multiclass(n_estimators=8, device=ff.Device.CPU)
+    cfg.custom_class_weights = (len(y) / (3 * counts)).tolist()
+    manual = ff.ForeForest(cfg)
+    manual.fit_complete(X, y)
+    cfg.custom_class_weights = []
+    unweighted = ff.ForeForest(cfg)
+    unweighted.fit_complete(X, y)
+    cfg.class_weight = ff.ClassWeight.Balanced
+    balanced = ff.ForeForest(cfg)
+    balanced.fit_complete(X, y)
+    np.testing.assert_array_equal(manual.predict_margin(X), balanced.predict_margin(X))
+    assert not np.allclose(manual.predict_margin(X), unweighted.predict_margin(X))
+
+
+@pytest.mark.parametrize("weights", [[1.], [1., -1.], [np.nan, 1.]])
+def test_manual_class_weights_require_a_valid_weight_per_class(weights):
+    cfg = _gbdt(n_estimators=1)
+    cfg.custom_class_weights = weights
+    with pytest.raises(ValueError, match="custom_class_weights"):
+        ff.ForeForest(cfg)

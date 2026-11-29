@@ -145,7 +145,7 @@ class TimesNetOp(nn.Module):
         n_freqs = amplitudes.shape[0]
         topk = torch.topk(amplitudes[1:n_freqs], min(k, n_freqs - 1))
         # freq index → period length (floor); ensure period >= 2
-        periods = [max(2, T // int(idx.item() + 1)) for idx in topk.indices]
+        periods = [max(2, T // (idx + 1)) for idx in topk.indices.tolist()]
         return periods
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:

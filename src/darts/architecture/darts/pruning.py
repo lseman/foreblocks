@@ -1,13 +1,13 @@
 """Operation pruning policies and bookkeeping for searchable cells."""
 from __future__ import annotations
 
+import math
 import re
 import warnings
 from dataclasses import dataclass
 from typing import Any
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
 
 @dataclass
 class OperationPruner:
@@ -65,16 +65,15 @@ class OperationPruner:
             if hasattr(cell, "edges"):
                 for j, edge in enumerate(cell.edges):
                     if hasattr(edge, "get_alphas") and hasattr(edge, "available_ops"):
-                        alphas = edge.get_alphas()
-                        probs = F.softmax(alphas, dim=0)
+                        probs = edge.get_alphas().detach().float().cpu().tolist()
 
                         # Find operations below threshold
                         weak_ops = []
                         for k, (op_name, prob) in enumerate(
                             zip(edge.available_ops, probs)
                         ):
-                            if prob.item() < threshold and op_name != "Identity":
-                                weak_ops.append((k, op_name, prob.item()))
+                            if prob < threshold and op_name != "Identity":
+                                weak_ops.append((k, op_name, prob))
 
                         # Prune weak operations by setting very low alpha values
                         if weak_ops:
@@ -211,11 +210,10 @@ class OperationPruner:
                         fallback_edges.append(f"cell_{i}_edge_{j}")
 
                     weak_ops = []
-                    top_idx = (
-                        int(torch.argmax(probs).item()) if probs.numel() > 0 else -1
-                    )
-                    for k, op_name in enumerate(edge.available_ops):
-                        score = float(grad_scores[k].item())
+                    top_idx = int(torch.argmax(probs).item())
+                    for k, (op_name, score) in enumerate(
+                        zip(edge.available_ops, grad_scores.cpu().tolist())
+                    ):
                         if score < threshold and op_name != "Identity" and k != top_idx:
                             weak_ops.append((k, op_name, score))
 
@@ -259,19 +257,15 @@ class OperationPruner:
                     probs = edge.get_alphas().detach().float()
                     probs = probs / probs.sum().clamp_min(1e-8)
 
-                    entropy = float((-(probs * torch.log(probs + 1e-8))).sum().item())
-                    max_entropy = float(
-                        torch.log(torch.tensor(float(len(probs)))).item()
-                    )
-                    confidence = 1.0 - (entropy / max(max_entropy, 1e-8))
+                    probabilities = probs.cpu().tolist()
+                    entropy = -sum(p * math.log(p + 1e-8) for p in probabilities)
+                    confidence = 1.0 - entropy / math.log(len(probabilities))
 
-                    # Increase pruning pressure only when the edge is already confident.
                     adaptive_threshold = threshold * (0.5 + confidence)
-                    top_idx = int(torch.argmax(probs).item())
+                    top_idx = max(range(len(probabilities)), key=probabilities.__getitem__)
 
                     weak_ops = []
-                    for k, (op_name, prob) in enumerate(zip(edge.available_ops, probs)):
-                        p = float(prob.item())
+                    for k, (op_name, p) in enumerate(zip(edge.available_ops, probabilities)):
                         if (
                             p < adaptive_threshold
                             and op_name != "Identity"
@@ -292,7 +286,7 @@ class OperationPruner:
 
 
     def _prune_by_performance(self, threshold: float) -> dict[str, Any]:
-        """Prune operations using combined probability and tracked runtime performance."""
+        """Prune operations using probability and observed loss sensitivity."""
         stats = {"operations_pruned": 0, "operations_kept": 0, "pruned_details": {}}
 
         for i, cell in enumerate(self.cells):
@@ -307,41 +301,33 @@ class OperationPruner:
                     probs = edge.get_alphas().detach().float()
                     probs = probs / probs.sum().clamp_min(1e-8)
 
-                    if hasattr(edge, "performance_tracker"):
-                        perf = edge.performance_tracker.detach().float()
-                        if perf.numel() == probs.numel():
-                            p_min, p_max = perf.min(), perf.max()
-                            if (p_max - p_min).abs().item() > 1e-8:
-                                perf_norm = (perf - p_min) / (p_max - p_min)
-                            else:
-                                perf_norm = torch.sigmoid(perf)
-                        else:
-                            perf_norm = probs.clone()
+                    observations = getattr(edge, "importance_observations", None)
+                    if observations is None:
+                        mature = torch.ones_like(probs, dtype=torch.bool)
+                        importance = torch.zeros_like(probs)
                     else:
-                        perf_norm = probs.clone()
-
-                    usage = (
-                        edge.usage_counter.detach().float()
-                        if hasattr(edge, "usage_counter")
-                        else torch.ones_like(probs)
-                    )
-
-                    combined = 0.7 * probs + 0.3 * perf_norm
-                    top_idx = int(torch.argmax(combined).item())
+                        mature = observations >= 3
+                        importance = torch.where(mature, edge.performance_tracker, 0.0)
+                    usage = getattr(edge, "usage_counter", torch.zeros_like(probs))
+                    # Preserve probability as the prior and adjust it using
+                    # signed loss sensitivity once there is enough evidence.
+                    combined = probs * (1.0 + 0.3 * importance)
+                    combined = combined / combined.sum().clamp_min(1e-8)
+                    rows = torch.stack((probs, importance, usage, combined, mature))
+                    rows = rows.T.cpu().tolist()
+                    top_idx = max(range(len(rows)), key=lambda idx: rows[idx][3])
 
                     weak_ops = []
-                    for k, op_name in enumerate(edge.available_ops):
-                        score = float(combined[k].item())
+                    for k, (op_name, row) in enumerate(zip(edge.available_ops, rows)):
+                        probability, performance, count, score, mature_enough = row
                         op_id = f"cell_{i}_edge_{j}_{op_name}"
                         self.operation_performance[op_id] = {
-                            "probability": float(probs[k].item()),
-                            "performance": float(perf_norm[k].item()),
-                            "usage": float(usage[k].item()),
+                            "probability": probability,
+                            "performance": performance,
+                            "usage": count,
                             "combined": score,
                         }
 
-                        # Avoid pruning very under-observed operations too early.
-                        mature_enough = usage[k].item() >= 3
                         if (
                             score < threshold
                             and mature_enough

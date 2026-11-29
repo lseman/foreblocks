@@ -99,3 +99,26 @@ If the answer to any of those is no, tighten the search space before you increas
 - [DARTS Guide](../darts)
 - [DARTS Search Pipeline](../architecture/darts-pipeline)
 - [Troubleshooting](../troubleshooting)
+
+## Hardware-aware search
+
+Pass `hardware_latency_weight` and `hardware_memory_weight` to
+`trainer.multi_fidelity_search(...)` to add both costs to the architecture
+objective. Both weights default to zero. The weights specify the loss penalty
+per millisecond and per MiB, respectively. Set
+`hardware_profile_batch_size` to your intended inference batch size and
+`hardware_profile_repeats` to the number of timed trials per operation.
+
+The search profiles each distinct operation shape on the selected device and
+reuses those measurements across candidates. CUDA profiling uses median event
+latency and measures peak temporary allocation above the resident model and
+input. CPU profiling uses output storage as a proxy for temporary memory.
+The differentiable objective sums probability-weighted operation costs across
+searchable edges. Whole-model inference latency and peak VRAM should be
+measured separately on the resulting model.
+
+With profiling enabled, the search result includes the measured
+`hardware_profile["operations"]` table. For CUDA peak telemetry across the
+entire run, take the maximum of `torch.cuda.max_memory_allocated(device)` and
+`hardware_profile["cuda_peak_bytes_before_last_reset"]`. The profiler resets
+the CUDA counter to isolate each operation.

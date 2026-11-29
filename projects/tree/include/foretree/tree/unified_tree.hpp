@@ -10,6 +10,7 @@
 #include "foretree/split/split_helpers.hpp"
 #include "foretree/gpu/neural_leaf.hpp"
 #include "foretree/tree/packed_tree.hpp"
+#include "foretree/tree/binned_axis_predictor.hpp"
 #ifdef FORETREE_HAS_CUDA
 #include "foretree/gpu/cuda_histogram.hpp"
 #endif
@@ -258,12 +259,7 @@ class UnifiedTree {
                     n.leaf_values = {std::clamp(step, n.min_constraint, n.max_constraint)};
                     continue;
                 }
-                const auto [GG_vec, HH_vec] = node_totals_for_leaf_(n);
-                double GG = 0.0, HH = 0.0;
-                for (size_t i = 0; i < GG_vec.size(); ++i) {
-                    GG += GG_vec[i];
-                    HH += HH_vec[i];
-                }
+                const auto [GG, HH] = node_totals_summed_(n);
                 n.leaf_values =
                     leaf_values_(GG, HH, n.min_constraint, n.max_constraint);
             }
@@ -427,6 +423,18 @@ class UnifiedTree {
     double predict_one_binned_typed(const Code* row_binned, int row_idx,
                                     const double* Xraw_opt = nullptr) const {
         return predict_one_compact_(row_binned, row_idx, Xraw_opt);
+    }
+
+    template <class Code>
+    void add_binned_predictions(const Code* input, int first, int count, const double* raw,
+                                double weight, double* output, int outputs) const {
+        if (axis_predictor_.available()) {
+            axis_predictor_.add(input, P_, count, weight, output, outputs);
+            return;
+        }
+        for (int r = 0; r < count; ++r)
+            output[static_cast<size_t>(r) * outputs] += weight *
+                predict_one_compact_(input + static_cast<size_t>(r) * P_, first + r, raw);
     }
 
     std::vector<double> predict(const std::vector<uint16_t>& Xb, int N,
@@ -1588,12 +1596,7 @@ class UnifiedTree {
                 nd->miss_left = true;
                 nd->oblique_missing_left = true;
                 nd->best_gain = -std::numeric_limits<double>::infinity();
-                const auto [GG_vec, HH_vec] = node_totals_for_leaf_(*nd);
-                double GG = 0.0, HH = 0.0;
-                for (size_t i = 0; i < GG_vec.size(); ++i) {
-                    GG += GG_vec[i];
-                    HH += HH_vec[i];
-                }
+                const auto [GG, HH] = node_totals_summed_(*nd);
                 nd->leaf_values = leaf_values_(GG, HH, nd->min_constraint,
                                                nd->max_constraint);
             }
@@ -2068,16 +2071,16 @@ class UnifiedTree {
             return;
         }
         std::normal_distribution<double> noise(0.0, cfg_.sgld_noise_scale);
+        double gradient = 0.0, hessian = 0.0;
         for (int i = n.lo; i < n.hi; ++i) {
-            const int r = index_pool_[i];
-            double g = (*g_)[r];
+            const int row = index_pool_[i];
+            double g = (*g_)[row];
             if (cfg_.sgld_enabled) g += noise(rng_);
-            double h = (*h_)[r];
-            for (int c = 0; c < K_; ++c) {
-                n.G[static_cast<size_t>(c)] += g;
-                n.H[static_cast<size_t>(c)] += h;
-            }
+            gradient += g;
+            hessian += (*h_)[row];
         }
+        std::fill(n.G.begin(), n.G.end(), gradient);
+        std::fill(n.H.begin(), n.H.end(), hessian);
         n.C = n.hi - n.lo;
     }
 
@@ -2262,34 +2265,13 @@ class UnifiedTree {
                splitx::soft(G, cfg_.alpha_) / (H + cfg_.lambda_);
     }
 
-    // Returns per-class G/H sums for multiclass, or {scalar, scalar} for K=1
-    inline std::pair<std::vector<double>, std::vector<double>>
-    node_totals_for_leaf_(const Node& n) const {
-        const int K_ = std::max(n.K, 1);
-        std::vector<double> G_out(static_cast<size_t>(K_), 0.0);
-        std::vector<double> H_out(static_cast<size_t>(K_), 0.0);
-        for (int c = 0; c < K_; ++c) {
-            G_out[static_cast<size_t>(c)] =
-                node_uses_goss_(n) ? n.goss_weighted_G[static_cast<size_t>(c)]
-                                   : n.G[static_cast<size_t>(c)];
-            H_out[static_cast<size_t>(c)] =
-                node_uses_goss_(n) ? n.goss_weighted_H[static_cast<size_t>(c)]
-                                   : n.H[static_cast<size_t>(c)];
-        }
-        return {G_out, H_out};
-    }
-
     // Sum node G/H across K classes
     inline std::pair<double, double> node_totals_summed_(const Node& n) const {
-        double G = 0.0, H = 0.0;
-        const int K_ = std::max(n.K, 1);
-        for (int c = 0; c < K_; ++c) {
-            G += node_uses_goss_(n) ? n.goss_weighted_G[static_cast<size_t>(c)]
-                                    : n.G[static_cast<size_t>(c)];
-            H += node_uses_goss_(n) ? n.goss_weighted_H[static_cast<size_t>(c)]
-                                    : n.H[static_cast<size_t>(c)];
-        }
-        return {G, H};
+        const bool weighted = node_uses_goss_(n);
+        const auto& gradients = weighted ? n.goss_weighted_G : n.G;
+        const auto& hessians = weighted ? n.goss_weighted_H : n.H;
+        return {std::accumulate(gradients.begin(), gradients.end(), 0.0),
+                std::accumulate(hessians.begin(), hessians.end(), 0.0)};
     }
 
     double priority_(double gain, const Node& nd) const {
@@ -3112,9 +3094,12 @@ class UnifiedTree {
         return Xb8_ ? static_cast<uint16_t>(Xb8_[offset]) : Xb16_[offset];
     }
 
+    BinnedAxisPredictor axis_predictor_;
+
     template <class Code>
     inline double predict_one_compact_(const Code* row_binned, int row_idx,
                                        const double* Xraw_opt) const {
+        if (axis_predictor_.available()) return axis_predictor_.predict(row_binned);
         PredictRawView raw_view = resolve_predict_raw_view_(Xraw_opt);
         int id = root_id_;
         while (!packed_tree_.leaf_flags[static_cast<size_t>(id)]) {
@@ -3472,7 +3457,16 @@ class UnifiedTree {
             feat_cover_[sp.feat] += node_h;
         }
 
-        if (cfg_.cache_histograms && cfg_.use_sibling_subtract &&
+        // At the depth limit neither child will request a split histogram.
+        // Preserve random draws for configurations that sample rows or features.
+        const bool terminal_children = ln.depth >= cfg_.max_depth &&
+            cfg_.subsample_bynode >= 1.0 && cfg_.subsample_bylevel >= 1.0 &&
+            !nd.hist_features.empty();
+        if (terminal_children) {
+            nd.histogram.reset();
+            nd.hist_valid = false;
+            if (nd.depth == 0) tree_histogram_.reset();
+        } else if (cfg_.cache_histograms && cfg_.use_sibling_subtract &&
             !node_uses_goss_(nd) && !node_uses_goss_(ln) &&
             !node_uses_goss_(rn)) {
             const auto features = nd.hist_features.empty() ? select_features_()
@@ -3516,12 +3510,7 @@ class UnifiedTree {
     }
 
     inline double parent_leaf_objective_(const Node& nd) const {
-        const auto [G_vec, H_vec] = node_totals_for_leaf_(nd);
-        double G = 0.0, H = 0.0;
-        for (size_t i = 0; i < G_vec.size(); ++i) {
-            G += G_vec[i];
-            H += H_vec[i];
-        }
+        const auto [G, H] = node_totals_summed_(nd);
         return leaf_objective_optimal_(G, H);
     }
 
@@ -3545,12 +3534,7 @@ class UnifiedTree {
     }
 
     inline void finalize_leaf_(Node& n) {
-        const auto [G_vec, H_vec] = node_totals_for_leaf_(n);
-        double G = 0.0, H = 0.0;
-        for (size_t i = 0; i < G_vec.size(); ++i) {
-            G += G_vec[i];
-            H += H_vec[i];
-        }
+        const auto [G, H] = node_totals_summed_(n);
         if (should_use_neural_leaf_(n))
             create_neural_leaf_(n, G, H);
         else
@@ -3804,6 +3788,8 @@ class UnifiedTree {
                              packed_tree_.leaf_values});
         packed_tree_.root = root_id_;
         packed_tree_.outputs = K_;
+        if (!cfg_.neural_leaf.enabled)
+            axis_predictor_.build(packed_tree_, missing_ids_per_feat_);
         packed_ = true;
     }
 };
