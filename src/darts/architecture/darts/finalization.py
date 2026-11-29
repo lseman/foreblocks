@@ -77,14 +77,16 @@ def _edge_selection_weights(edge):
                 )
                 for op_idx, weight in routed:
                     weights[op_idx] = weight
-                if weights.sum().item() > 0:
-                    weights = weights / weights.sum().clamp_min(1e-8)
+                weights = weights.detach().cpu()
+                total = weights.sum()
+                if total > 0:
+                    weights = weights / total.clamp_min(1e-8)
                     return weights
         except Exception:
             pass
 
     if hasattr(edge, "get_alphas"):
-        return edge.get_alphas(detach=True)
+        return edge.get_alphas(detach=True).cpu()
 
     return None
 

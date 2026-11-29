@@ -411,6 +411,18 @@ class DARTSTrainer:
         self.training_history.append(results)
         return results
 
+    def _train_darts_rungs(
+        self, model, train_loader, val_loader, *, train_config, rung_epochs,
+        hardware_table=None,
+    ):
+        if train_config.bilevel_forecast_horizon is None and not hasattr(model, "forecast_horizon"):
+            train_config = replace(train_config, bilevel_forecast_horizon=self.forecast_horizon)
+        return _dl_mod._train_darts_rungs(
+            model, train_loader, val_loader, config=train_config,
+            device=self.device, alpha_tracker=self.alpha_tracker, rung_epochs=rung_epochs,
+            hardware_table=hardware_table,
+        )
+
     # ── Final model training ──────────────────────────────────────────────
 
     def train_final_model(

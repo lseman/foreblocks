@@ -3,7 +3,7 @@
 
 This script skips candidate generation and zero-cost scoring. It builds one
 fixed candidate, creates random-but-structured time-series windows, and calls
-``DARTSTrainer.train_darts_model`` exactly like Phase 3 does.
+the same resumable training loop that Phase 3 uses.
 """
 
 from __future__ import annotations
@@ -150,7 +150,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--phase3-min-epoch-budget", type=int, default=2)
     parser.add_argument("--phase3-reduction-factor", type=int, default=2)
     parser.add_argument("--amp", action="store_true", help="Enable AMP on CUDA")
+    parser.add_argument("--hardware-latency-weight", type=float, default=0.0)
+    parser.add_argument("--hardware-memory-weight", type=float, default=0.0)
     parser.add_argument("--no-gdas", action="store_true", help="Disable op GDAS")
+    parser.add_argument("--no-fair-weight-sampling", action="store_true",
+                        help="Use architecture-weighted GDAS for weight updates.")
     parser.add_argument("--verbose", action="store_true")
     parser.add_argument("--max-train-batches", type=int, default=None)
     parser.add_argument("--max-val-batches", type=int, default=None)
@@ -218,6 +222,22 @@ def main() -> int:
         print(f"[debug] gpu={torch.cuda.get_device_name(0)}", flush=True)
     print(f"[debug] candidate={cand}", flush=True)
 
+    training = trainer._train_darts_rungs(
+        model, train_loader, val_loader,
+        train_config=DARTSTrainConfig(
+            epochs=rung_epochs[-1],
+            use_swa=False,
+            use_amp=bool(args.amp and args.device.startswith("cuda")),
+            verbose=bool(args.verbose),
+            op_gdas=not args.no_gdas,
+            hardware_latency_weight=args.hardware_latency_weight,
+            hardware_memory_weight=args.hardware_memory_weight,
+            fair_weight_sampling=not args.no_fair_weight_sampling,
+            max_train_batches=args.max_train_batches,
+            max_val_batches=args.max_val_batches,
+        ),
+        rung_epochs=tuple(rung_epochs),
+    )
     epochs_trained = 0
     best_val = float("inf")
     for rung_idx, rung_epoch in enumerate(rung_epochs):
@@ -238,22 +258,7 @@ def main() -> int:
             f"| ffn={cand['transformer_ffn_variant']}",
             flush=True,
         )
-        results = trainer.train_darts_model(
-            model=model,
-            train_loader=train_loader,
-            val_loader=val_loader,
-            train_config=DARTSTrainConfig(
-                epochs=delta_epochs,
-                use_swa=False,
-                use_amp=bool(args.amp and args.device.startswith("cuda")),
-                verbose=bool(args.verbose),
-                op_gdas=not args.no_gdas,
-                max_train_batches=args.max_train_batches,
-                max_val_batches=args.max_val_batches,
-            ),
-            compute_metrics=False,
-        )
-        model = results["model"]
+        results = next(training)
         epochs_trained = int(rung_epoch)
         best_val = float(results["best_val_loss"])
         print(
@@ -261,6 +266,10 @@ def main() -> int:
             f"| mixed_val_loss={best_val:.6f}",
             flush=True,
         )
+
+    training.close()
+    if "hardware_profile_entries" in results:
+        print(f"[debug] measured hardware entries={results['hardware_profile_entries']}")
 
     print(f"[debug] done best_val_loss={best_val:.6f}", flush=True)
     return 0

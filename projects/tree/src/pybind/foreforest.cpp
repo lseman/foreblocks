@@ -378,7 +378,7 @@ NB_MODULE(foreforest, m) {
                 const ssize_t N = X.shape(0);
                 const ssize_t P = X.shape(1);
                 std::vector<double> out = self.predict(X.data(), static_cast<int>(N), static_cast<int>(P));
-                const size_t columns = N > 0 ? out.size() / static_cast<size_t>(N) : 1;
+                const size_t columns = self.num_classes() > 2 ? static_cast<size_t>(self.num_classes()) : 1;
                 if (columns <= 1)
                     return ndarray_from_storage(std::move(out), N);
                 return ndarray_from_storage(std::move(out), N, columns);
@@ -394,7 +394,7 @@ NB_MODULE(foreforest, m) {
                 const ssize_t N = X.shape(0);
                 const ssize_t P = X.shape(1);
                 std::vector<double> out = self.predict_margin(X.data(), static_cast<int>(N), static_cast<int>(P));
-                const size_t columns = N > 0 ? out.size() / static_cast<size_t>(N) : 1;
+                const size_t columns = static_cast<size_t>(std::max(1, self.num_classes() - 1));
                 if (columns <= 1)
                     return ndarray_from_storage(std::move(out), N);
                 return ndarray_from_storage(std::move(out), N, columns);

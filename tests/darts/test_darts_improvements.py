@@ -105,7 +105,7 @@ class TestPerformanceTrackerMetric(unittest.TestCase):
         self.assertIn("usage_counter", dict(op.named_buffers()))
         self.assertNotIn("performance_tracker", dict(op.named_parameters()))
 
-    def test_tracker_penalizes_non_finite_outputs(self):
+    def test_tracker_ignores_non_finite_observations(self):
         op = MixedOp(
             input_dim=4,
             latent_dim=4,
@@ -115,13 +115,9 @@ class TestPerformanceTrackerMetric(unittest.TestCase):
         )
         op.performance_tracker[0] = 2.0
 
-        op._update_performance_tracker(0, torch.tensor([float("nan")]))
-
-        expected = 2.0 * op.performance_ema_decay - (
-            1.0 - op.performance_ema_decay
-        )
-        self.assertAlmostEqual(op.performance_tracker[0].item(), expected, places=6)
-        self.assertEqual(op.usage_counter[0].item(), 1.0)
+        op._update_performance_tracker(0, torch.tensor([float("nan")]), torch.ones(1))
+        assert op.performance_tracker[0] == 2.0
+        assert op.importance_observations[0] == 0
 
     def test_mixed_op_skips_fvcore_profile_on_old_torch(self):
         """PyTorch < 2.12 uses static efficiency priors instead of fvcore tracing."""
@@ -148,71 +144,38 @@ class TestPerformanceTrackerMetric(unittest.TestCase):
         self.assertEqual(op.op_efficiency["Identity"], 1.0)
         self.assertEqual(op.op_efficiency["Fourier"], 0.45)
 
-    def test_tracker_uses_mean_square_not_l2_norm(self):
-        """Performance tracker score is based on mean-square energy, not L2 norm."""
-        # Create an op and verify the tracker metric is mean-square based.
-        # We do this by checking that doubling all output values gives 4x
-        # the mean-square energy (since mean(x^2) ∝ 4 when x → 2x),
-        # whereas L2 norm would give 2x (since ||2x|| = 2||x||).
-        torch.manual_seed(42)
-        op = MixedOp(
-            input_dim=4,
-            latent_dim=4,
-            seq_length=8,
-            available_ops=["Identity", "TimeConv"],
-            temperature=1.0,
-            op_gdas=False,  # use dense mode to test the non-GDAS path
+    def test_tracker_distinguishes_helpful_and_harmful_contributions(self):
+        op = MixedOp(4, 4, 8, ["Identity", "TimeConv"], op_gdas=False)
+        helpful = torch.ones(4, requires_grad=True)
+        harmful = torch.ones(4, requires_grad=True)
+        loss = (
+            op._track_contribution(1, harmful).sum()
+            - op._track_contribution(0, helpful).sum()
         )
-
-        x = torch.randn(1, 8, 4)
-        op.train()
-
-        # Run forward twice with different input magnitudes
-        out1 = op(x)
-        # Get the score from the tracker (mean-square based)
-        score1 = 1.0 / (out1.detach().square().mean().item() + 1e-6)
-
-        out2 = op(x * 2.0)
-        score2 = 1.0 / (out2.detach().square().mean().item() + 1e-6)
-
-        # If using mean-square: out2 has 4x the mean-square energy of out1
-        # → score2 ≈ score1 / 4
-        # If using L2 norm: out2 has 2x the L2 norm of out1
-        # → score2 ≈ score1 / 2
-        # Since we now use mean-square, score2 should be closer to score1/4
-        if score1 > 1e-6:
-            ratio = score1 / score2
-            # Mean-square: ratio ≈ 4 (since energy quadruples)
-            # L2: ratio ≈ 2
-            self.assertGreater(ratio, 2.5)  # Clearly mean-square behavior
-
-    def test_gdas_tracker_uses_mean_square(self):
-        """GDAS path also uses mean-square energy for the tracker."""
-        torch.manual_seed(42)
-        op = MixedOp(
-            input_dim=4,
-            latent_dim=4,
-            seq_length=8,
-            available_ops=["Identity", "TimeConv", "DLinear"],
-            temperature=0.5,
-            op_gdas=True,
+        assert op.importance_observations.sum() == 0
+        (loss * 1024).backward()
+        torch.testing.assert_close(
+            op.performance_tracker,
+            torch.tensor([1.0, -1.0]) * (1.0 - op.performance_ema_decay),
         )
-        x = torch.randn(1, 8, 4)
-        op.train()
+        torch.testing.assert_close(op.importance_observations, torch.ones(2))
 
-        for inputs in (x, 2 * x):
-            before = op.performance_tracker.clone()
-            usage = op.usage_counter.clone()
-            output = op(inputs)
-            selected = op.usage_counter > usage
-            self.assertEqual(selected.sum().item(), 1)
-            energy_score = (output.detach().square().mean() + 1e-6).reciprocal()
-            expected = before.clone()
-            expected[selected] = (
-                before[selected] * op.performance_ema_decay
-                + energy_score * (1 - op.performance_ema_decay)
-            )
-            torch.testing.assert_close(op.performance_tracker, expected)
+    def test_tracker_observes_only_sampled_gdas_operation(self):
+        op = MixedOp(4, 4, 8, ["Identity", "TimeConv"], op_gdas=True)
+        output = op(torch.randn(1, 8, 4))
+        (-output.square().sum()).backward()
+        assert op.usage_counter.sum() == 1
+        torch.testing.assert_close(op.importance_observations, op.usage_counter)
+        assert op.performance_tracker[op.usage_counter > 0].item() > 0
+
+    def test_older_tracker_checkpoint_loads_without_reusing_energy_scores(self):
+        op = MixedOp(4, 4, 8, ["Identity", "TimeConv"])
+        legacy_state = op.state_dict()
+        del legacy_state["importance_observations"]
+        legacy_state["performance_tracker"] = torch.ones_like(op.performance_tracker)
+        op.load_state_dict(legacy_state)
+        assert op.performance_tracker.count_nonzero() == 0
+        assert op.importance_observations.count_nonzero() == 0
 
 
 # ── 3. Adaptive edge-gate threshold ─────────────────────────────────────────

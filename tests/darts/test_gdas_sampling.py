@@ -37,3 +37,29 @@ def test_gdas_sample_frequencies_match_ranked_probabilities(fair):
         for _ in range(1600):
             edge(x)
         torch.testing.assert_close(edge.usage_counter / 1600, expected, atol=.04, rtol=0)
+
+
+def test_fair_weight_paths_cover_each_operation_despite_collapsed_logits():
+    from darts.training.training_loop import _fair_weight_paths
+
+    edge = MixedOp(
+        4, 4, 3, ["Identity", "ResidualMLP", "TimeConv"],
+        use_hierarchical=False,
+    )
+    edge.ops = nn.ModuleList(nn.Linear(4, 4) for _ in edge.available_ops)
+    with torch.no_grad():
+        edge._alphas.copy_(torch.tensor([100.0, -100.0, -100.0]))
+    x = torch.ones(1, 3, 4)
+
+    # Leaving the context between weight batches must preserve a partial cycle.
+    for draws in (2, 4):
+        with _fair_weight_paths(edge, True):
+            for _ in range(draws):
+                edge(x).sum().backward()
+    torch.testing.assert_close(edge.usage_counter, torch.full((3,), 2.0))
+    assert all(op.weight.grad is not None for op in edge.ops)
+    assert edge._alphas.grad is None
+
+    edge(x).sum().backward()
+    torch.testing.assert_close(edge.usage_counter, torch.tensor([3.0, 2.0, 2.0]))
+    assert edge._alphas.grad is not None

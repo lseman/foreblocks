@@ -2,6 +2,7 @@
 #include <vector>
 
 #include "foretree/tree/packed_tree_builder.hpp"
+#include "foretree/tree/binned_axis_predictor.hpp"
 
 int main() {
     std::vector<foretree::Node> nodes(3);
@@ -43,4 +44,40 @@ int main() {
     assert(pair_packed.pair_thresholds_b[0] == 3);
     assert(pair_packed.pair_quadrant_masks[0] == 9);
     assert(pair_packed.missing_left[0] == 0);
+
+    // An asymmetric tree exercises padded leaves, both missing routes,
+    // two output strides and the scalar tail after a full batch.
+    nodes.resize(5);
+    nodes[0].split_kind = foretree::splitx::SplitKind::Axis;
+    nodes[0].miss_left = true;
+    nodes[2].is_leaf = false;
+    nodes[2].feature = 1;
+    nodes[2].thr = 299;
+    nodes[2].miss_left = false;
+    nodes[2].left = 3;
+    nodes[2].right = 4;
+    nodes[3].id = 3;
+    nodes[3].leaf_values = {7.};
+    nodes[4].id = 4;
+    nodes[4].leaf_values = {-2.};
+    foretree::BinnedAxisPredictor predictor;
+    const std::vector<int> missing{9, 500, 8};
+    predictor.build(foretree::PackedTreeBuilder::build(nodes, 1), missing);
+    assert(predictor.available());
+    std::vector<uint16_t> codes;
+    std::vector<double> expected;
+    for (uint16_t a : {4, 5, 8}) {
+        for (uint16_t b : {299, 300, 500}) {
+            codes.insert(codes.end(), {0, b, a});
+            expected.push_back(a == 5 ? (b == 299 ? 7. : -2.) : -1.5);
+        }
+    }
+    std::vector<double> output(expected.size() * 2, 1.);
+    predictor.add(codes.data(), 3, expected.size(), 0.5, output.data() + 1, 2);
+    for (size_t i = 0; i < expected.size(); ++i) {
+        assert(predictor.predict(codes.data() + 3 * i) == expected[i]);
+        assert(output[2 * i] == 1. && output[2 * i + 1] == 1. + 0.5 * expected[i]);
+    }
+    predictor.build(pair_packed, missing);
+    assert(!predictor.available());
 }

@@ -67,6 +67,8 @@ class MixedOp(nn.Module):
         self.op_temperature = max(temperature, self.min_op_temperature)
         self.use_gumbel = use_gumbel
         self.op_gdas = bool(op_gdas)
+        self.fair_weight_sampling = False
+        self._fair_op_queue: list[int] = []
         self.use_drnas = use_drnas
         self.drnas_concentration = max(drnas_concentration, 1e-3)
         self.use_fair_darts_hierarchical = use_fair_darts_hierarchical
@@ -115,6 +117,7 @@ class MixedOp(nn.Module):
                 "performance_tracker", torch.zeros(len(self.available_ops))
             )
             self.register_buffer("usage_counter", torch.zeros(len(self.available_ops)))
+            self.register_buffer("importance_observations", torch.zeros(len(self.available_ops)))
 
         # Fallback operation
         self.fallback_idx = (
@@ -133,6 +136,24 @@ class MixedOp(nn.Module):
         self._flops_profiled = False
         self._dynamic_efficiency_profiled = False
         self._profile_flops()
+
+    def _load_from_state_dict(
+        self, state_dict, prefix, local_metadata, strict, missing_keys,
+        unexpected_keys, error_msgs,
+    ):
+        if self.adaptive_sampling and prefix + "importance_observations" not in state_dict:
+            # Earlier checkpoints tracked inverse activation energy.
+            state_dict[prefix + "importance_observations"] = torch.zeros_like(
+                self.importance_observations
+            )
+            if prefix + "performance_tracker" in state_dict:
+                state_dict[prefix + "performance_tracker"] = torch.zeros_like(
+                    self.performance_tracker
+                )
+        super()._load_from_state_dict(
+            state_dict, prefix, local_metadata, strict, missing_keys,
+            unexpected_keys, error_msgs,
+        )
 
     def _efficiency_cache_key(self) -> Any:
         return (
@@ -231,6 +252,7 @@ class MixedOp(nn.Module):
 
     def _init_hierarchical_search(self):
         """Initialize hierarchical search with group and operation level alphas"""
+        self._fair_op_queue.clear()
         # Group level parameters
         active_groups = {}
         for group_name, group_ops in self.operation_groups.items():
@@ -277,11 +299,13 @@ class MixedOp(nn.Module):
                 self.performance_tracker = torch.zeros(
                     len(self.available_ops), device=device, dtype=dtype
                 )
+                self.importance_observations = torch.zeros_like(self.performance_tracker)
                 self.usage_counter = torch.zeros(
                     len(self.available_ops), device=device, dtype=dtype
                 )
 
     def _init_flat_search(self):
+        self._fair_op_queue.clear()
         """Initialize flat search space"""
         self.ops = nn.ModuleList([self.op_map[op]() for op in self.available_ops])
         self._alphas = nn.Parameter(
@@ -393,7 +417,7 @@ class MixedOp(nn.Module):
         if self.training and self.use_drnas:
             concentration = probs * self.drnas_concentration
             concentration = concentration.clamp_min(1e-4)
-            dist = torch.distributions.Dirichlet(concentration)
+            dist = torch.distributions.Dirichlet(concentration, validate_args=False)
             return dist.rsample()
 
         if self.use_gumbel and self.training:
@@ -406,6 +430,15 @@ class MixedOp(nn.Module):
         if x.shape[-1] != self.latent_dim:
             x = self.output_proj(x)
         return x
+
+    def _fair_weight_forward(self, x: torch.Tensor) -> torch.Tensor:
+        # Every full cycle covers the entire edge pool. Sampling on the host
+        # permits Python module dispatch without reading a CUDA scalar.
+        if not self._fair_op_queue:
+            self._fair_op_queue = torch.randperm(len(self.ops), device="cpu").tolist()
+        index = self._fair_op_queue.pop()
+        output = self._ensure_output_dim(self.ops[index](x))
+        return self._track_contribution(index, output)
 
     def _gdas_forward(self, x: torch.Tensor) -> torch.Tensor:
         """GDAS single-path forward with straight-through gradient estimator.
@@ -430,14 +463,6 @@ class MixedOp(nn.Module):
         out = self.ops[op_global_idx](x)
         out = self._ensure_output_dim(out)
 
-        # Update performance tracker for the sampled op only.
-        # Uses a "quality score" based on output energy (mean-square norm),
-        # which is a stable proxy for how much useful signal the op
-        # contributes — not a gradient norm (gradients are unknown at this
-        # point in the forward pass).
-        if self.adaptive_sampling and self.training:
-            self._update_performance_tracker(op_global_idx, out)
-
         # Straight-through scale: 1.0 in the forward pass, but the expression
         # carries a gradient w.r.t. soft[sampled_pos] (and thus the logits)
         # in the backward pass.  Divide by candidate count so total gradient
@@ -447,11 +472,13 @@ class MixedOp(nn.Module):
         scale = 1 + (probability - probability.detach()) / (
             probability.detach() * n_candidates
         )
-        return out * scale
+        return self._track_contribution(op_global_idx, out * scale)
 
     def forward(self, x: torch.Tensor, top_k: int | None = None) -> torch.Tensor:
         """Enhanced forward with better operation selection"""
         if self.op_gdas and self.training:
+            if self.fair_weight_sampling:
+                return self._fair_weight_forward(x)
             return self._gdas_forward(x)
 
         op_weights = self._get_weights(top_k)
@@ -517,16 +544,10 @@ class MixedOp(nn.Module):
                     f"MixedOp forward failed for operation '{op_name}' (index={op_idx})"
                 ) from e
 
-            outputs.append(out * weight)
+            outputs.append(self._track_contribution(op_idx, out * weight))
             # Accumulate the normaliser as a tensor; dividing once at the end
             # avoids a per-op ``.item()`` sync (see DropPath note above).
             total_weight = weight if total_weight is None else total_weight + weight
-
-            # Update performance tracker if adaptive sampling.
-            # Uses mean-square output energy as a "quality score" — lower
-            # energy means the op contributes stable, non-exploding signal.
-            if self.adaptive_sampling and self.training:
-                self._update_performance_tracker(op_idx, out)
 
         if outputs and total_weight is not None:
             result = sum(outputs) / total_weight.clamp_min(1e-6)
@@ -536,18 +557,31 @@ class MixedOp(nn.Module):
         fallback_out = self.ops[self.fallback_idx](x)
         return self._ensure_output_dim(fallback_out)
 
+    def _track_contribution(self, op_idx: int, contribution: torch.Tensor) -> torch.Tensor:
+        if self.adaptive_sampling and self.training:
+            self.usage_counter[op_idx].add_(1)
+            if contribution.requires_grad:
+                value = contribution.detach()
+                contribution.register_hook(
+                    lambda grad: self._update_performance_tracker(op_idx, value, grad)
+                )
+        return contribution
+
     @torch.no_grad()
-    def _update_performance_tracker(self, op_idx: int, output: torch.Tensor) -> None:
-        """Update an operation's EMA statistics without a device-host sync."""
-        mean_sq = output.detach().float().square().mean()
-        score = torch.where(
-            torch.isfinite(mean_sq),
-            mean_sq.add(1e-6).reciprocal(),
-            mean_sq.new_tensor(-1.0),
-        ).to(dtype=self.performance_tracker.dtype)
-        decay = self.performance_ema_decay
-        self.performance_tracker[op_idx].mul_(decay).add_(score, alpha=1.0 - decay)
-        self.usage_counter[op_idx].add_(1)
+    def _update_performance_tracker(
+        self, op_idx: int, contribution: torch.Tensor, grad: torch.Tensor,
+    ) -> None:
+        """Track the normalized first-order loss increase from removing an op."""
+        value = contribution.reshape(-1).float()
+        gradient = grad.reshape(-1).float()
+        # Negative alignment means removing the contribution would raise loss.
+        # Normalization makes the score insensitive to positive AMP loss scales.
+        score = -F.cosine_similarity(value, gradient, dim=0)
+        valid = torch.isfinite(score)
+        previous = self.performance_tracker[op_idx]
+        estimate = previous.lerp(score.to(previous), 1.0 - self.performance_ema_decay)
+        previous.copy_(torch.where(valid, estimate, previous))
+        self.importance_observations[op_idx].add_(valid)
 
     def _hierarchical_probability_vector(
         self, temperature: float = 1.0
@@ -618,9 +652,8 @@ class MixedOp(nn.Module):
         stats = {}
 
         if self.adaptive_sampling:
-            for i, op_name in enumerate(self.available_ops):
-                usage = self.usage_counter[i].item()
-                performance = self.performance_tracker[i].item()
+            rows = torch.stack((self.usage_counter, self.performance_tracker)).T.cpu().tolist()
+            for op_name, (usage, performance) in zip(self.available_ops, rows):
                 stats[op_name] = {
                     "usage_count": usage,
                     "avg_performance": performance,
@@ -631,11 +664,11 @@ class MixedOp(nn.Module):
 
     def describe(self, top_k: int = 3) -> dict[str, float]:
         """Return top-k operations and their weights for inspection"""
-        alphas = self.get_alphas()
+        alphas = self.get_alphas().cpu()
         topk_vals, topk_idx = torch.topk(alphas, min(top_k, len(alphas)))
         return {
-            self.available_ops[i]: round(w.item(), 4)
-            for i, w in zip(topk_idx.tolist(), topk_vals)
+            self.available_ops[i]: round(w, 4)
+            for i, w in zip(topk_idx.tolist(), topk_vals.tolist())
         }
 
     def get_raw_alphas(self):

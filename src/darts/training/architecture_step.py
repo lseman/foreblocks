@@ -10,6 +10,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from .hardware import HardwareObjective
 from .darts_engine import compute_backward_loss
 from .edge_regularization import _add_edge_diversity_reg, _add_edge_sharpening
 
@@ -41,6 +42,7 @@ class ArchitectureLossConfig:
     transformer_exploration_weight: float
     edge_sharpening_max_weight: float
     edge_sharpening_start_frac: float
+    hardware_objective: HardwareObjective | None = None
 
 
 def compose_architecture_loss(
@@ -76,6 +78,8 @@ def compose_architecture_loss(
         model, arch_params, epoch, config.epochs
     )
     total_loss = arch_loss + reg_losses["total"]
+    if config.hardware_objective is not None:
+        total_loss = total_loss + config.hardware_objective.penalty(arch_loss)
 
     if config.state_mix_ortho_reg_weight > 0.0 and hasattr(
         model, "get_orthogonal_regularization"
