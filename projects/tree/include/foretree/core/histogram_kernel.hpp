@@ -29,6 +29,10 @@ template <class T> inline T* histogram_scratch(size_t count, int slot) {
     return buffer.data();
 }
 
+struct alignas(16) HistogramGradientPair {
+    double gradient, hessian;
+};
+
 template <class Code, bool UnitHessian, bool WithCounts = true> struct FeatureMajorHistogramKernel {
     template <class RowAt>
     static void build(std::span<const Code> feature_major_codes, int dataset_rows, int row_count, RowAt&& row_at,
@@ -36,7 +40,7 @@ template <class Code, bool UnitHessian, bool WithCounts = true> struct FeatureMa
                       std::span<const int> missing_codes, std::span<const double> gradients,
                       std::span<const double> hessians, HistogramOutputView output, ParallelExecutor& executor) {
         const int feature_count = static_cast<int>(active_features.size());
-        const int work = row_count * feature_count;
+        const int64_t work = static_cast<int64_t>(row_count) * feature_count;
         const int grain = work >= 2048 ? 1 : std::max(1, feature_count);
         // Gather the node's rows and gradients into contiguous order once
         // ("ordered gradients"), so each feature pass reads them sequentially
@@ -44,16 +48,17 @@ template <class Code, bool UnitHessian, bool WithCounts = true> struct FeatureMa
         // (Measured: reading g[row] directly for small nodes is slower end to
         // end; mid-size nodes dominate and prefer the ordered buffer.)
         int* rows = histogram_scratch<int>(static_cast<size_t>(row_count), 0);
-        double* ordered_g = histogram_scratch<double>(static_cast<size_t>(row_count), 0);
-        double* ordered_h = UnitHessian ? nullptr : histogram_scratch<double>(static_cast<size_t>(row_count), 1);
+        double* ordered_g = UnitHessian ? histogram_scratch<double>(row_count, 0) : nullptr;
+        auto* ordered_pairs = UnitHessian ? nullptr : histogram_scratch<HistogramGradientPair>(row_count, 0);
         const int gather_grain = std::max(4096, row_count / std::max(1, static_cast<int>(executor.thread_count())));
         executor.parallel_for(0, row_count, gather_grain, [&](int begin, int end) {
             for (int sample = begin; sample < end; ++sample) {
                 const int row = row_at(sample);
                 rows[static_cast<size_t>(sample)] = row;
-                ordered_g[static_cast<size_t>(sample)] = gradients[static_cast<size_t>(row)];
-                if constexpr (!UnitHessian)
-                    ordered_h[static_cast<size_t>(sample)] = hessians[static_cast<size_t>(row)];
+                if constexpr (UnitHessian)
+                    ordered_g[sample] = gradients[row];
+                else
+                    ordered_pairs[sample] = {gradients[row], hessians[row]};
             }
         });
         // Accumulate samples [begin, end) of one feature into (g, h, c), which
@@ -62,14 +67,42 @@ template <class Code, bool UnitHessian, bool WithCounts = true> struct FeatureMa
             const int feature = active_features[static_cast<size_t>(position)];
             const uint16_t missing = static_cast<uint16_t>(missing_codes[static_cast<size_t>(feature)]);
             const Code* column = feature_major_codes.data() + static_cast<size_t>(feature) * dataset_rows;
+            const int bins = static_cast<int>(missing) + 1;
+            HistogramGradientPair* pairs = nullptr;
+            if constexpr (!UnitHessian) {
+                // On small nodes it costs more to pack all bins than to update
+                // the few touched bins directly.
+                if (end - begin < bins) {
+                    for (int i = begin; i < end; ++i) {
+                        const size_t bin = std::min<uint16_t>(column[rows[i]], missing);
+                        out_g[bin] += ordered_pairs[i].gradient;
+                        out_h[bin] += ordered_pairs[i].hessian;
+                        if constexpr (WithCounts)
+                            ++out_c[bin];
+                    }
+                    return;
+                }
+                pairs = histogram_scratch<HistogramGradientPair>(bins, 1);
+                for (int b = 0; b < bins; ++b)
+                    pairs[b] = {out_g[b], out_h[b]};
+            }
             for (int sample = begin; sample < end; ++sample) {
-                const uint16_t code = static_cast<uint16_t>(column[rows[static_cast<size_t>(sample)]]);
-                const size_t bin = code >= missing ? missing : code;
-                out_g[bin] += ordered_g[static_cast<size_t>(sample)];
+                const uint16_t code = column[rows[sample]];
+                const size_t bin = std::min(code, missing);
+                if constexpr (UnitHessian) {
+                    out_g[bin] += ordered_g[sample];
+                } else {
+                    pairs[bin].gradient += ordered_pairs[sample].gradient;
+                    pairs[bin].hessian += ordered_pairs[sample].hessian;
+                }
                 if constexpr (WithCounts)
                     ++out_c[bin];
-                if constexpr (!UnitHessian)
-                    out_h[bin] += ordered_h[static_cast<size_t>(sample)];
+            }
+            if constexpr (!UnitHessian) {
+                for (int b = 0; b < bins; ++b) {
+                    out_g[b] = pairs[b].gradient;
+                    out_h[b] = pairs[b].hessian;
+                }
             }
         };
         auto finish_feature = [&](int position) {

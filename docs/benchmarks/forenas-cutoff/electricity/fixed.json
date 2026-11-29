@@ -1,0 +1,5687 @@
+{
+  "method": "forenas",
+  "torch": "2.14.0+cu130",
+  "hardware": "NVIDIA GeForce RTX 5090",
+  "settings": {
+    "method": "forenas",
+    "device": "cuda",
+    "data": "/tmp/forenas-datasets-oUSObK/electricity.zip",
+    "dataset_name": "electricity",
+    "horizons": [
+      12,
+      24
+    ],
+    "lookback": 48,
+    "origins": 2,
+    "origin_indices": [
+      1
+    ],
+    "train_rows": 512,
+    "validation_rows": 160,
+    "test_rows": 160,
+    "seeds": [
+      17,
+      29
+    ],
+    "candidates": 4,
+    "top_k": 3,
+    "search_epochs": 4,
+    "search_batches": 40,
+    "search_val_batches": 4,
+    "search_budget_seconds": 3.0,
+    "search_budget_tolerance": 0.15,
+    "final_epochs": 3,
+    "final_batches": 8,
+    "reference_genotypes": 3,
+    "reference_epochs": 4,
+    "deployment_batches": [],
+    "fair_weight_sampling": false,
+    "screening_refinement_batches": 1,
+    "fixed_trial_batches": 4,
+    "screening_margin": 1.0,
+    "screening_max_per_side": 1,
+    "latency_weight": 0.0,
+    "memory_weight": 0.0
+  },
+  "dataset": {
+    "sha256": "f6c4d0e0df12ecdb9ea008dd6eef3518adb52c559d04a9bac2e1b81dcfc8d4e1",
+    "name": "electricity",
+    "rows": 35064,
+    "columns": [
+      "MT_001",
+      "MT_002",
+      "MT_003",
+      "MT_004",
+      "MT_005",
+      "MT_006",
+      "MT_007",
+      "MT_008",
+      "MT_009",
+      "MT_010",
+      "MT_011",
+      "MT_012",
+      "MT_013",
+      "MT_014",
+      "MT_015",
+      "MT_016",
+      "MT_017",
+      "MT_018",
+      "MT_019",
+      "MT_020",
+      "MT_021",
+      "MT_022",
+      "MT_023",
+      "MT_024",
+      "MT_025",
+      "MT_026",
+      "MT_027",
+      "MT_028",
+      "MT_029",
+      "MT_030",
+      "MT_031",
+      "MT_032",
+      "MT_033",
+      "MT_034",
+      "MT_035",
+      "MT_036",
+      "MT_037",
+      "MT_038",
+      "MT_039",
+      "MT_040",
+      "MT_041",
+      "MT_042",
+      "MT_043",
+      "MT_044",
+      "MT_045",
+      "MT_046",
+      "MT_047",
+      "MT_048",
+      "MT_049",
+      "MT_050",
+      "MT_051",
+      "MT_052",
+      "MT_053",
+      "MT_054",
+      "MT_055",
+      "MT_056",
+      "MT_057",
+      "MT_058",
+      "MT_059",
+      "MT_060",
+      "MT_061",
+      "MT_062",
+      "MT_063",
+      "MT_064",
+      "MT_065",
+      "MT_066",
+      "MT_067",
+      "MT_068",
+      "MT_069",
+      "MT_070",
+      "MT_071",
+      "MT_072",
+      "MT_073",
+      "MT_074",
+      "MT_075",
+      "MT_076",
+      "MT_077",
+      "MT_078",
+      "MT_079",
+      "MT_080",
+      "MT_081",
+      "MT_082",
+      "MT_083",
+      "MT_084",
+      "MT_085",
+      "MT_086",
+      "MT_087",
+      "MT_088",
+      "MT_089",
+      "MT_090",
+      "MT_091",
+      "MT_092",
+      "MT_093",
+      "MT_094",
+      "MT_095",
+      "MT_096",
+      "MT_097",
+      "MT_098",
+      "MT_099",
+      "MT_100",
+      "MT_101",
+      "MT_102",
+      "MT_103",
+      "MT_104",
+      "MT_105",
+      "MT_106",
+      "MT_107",
+      "MT_108",
+      "MT_109",
+      "MT_110",
+      "MT_111",
+      "MT_112",
+      "MT_113",
+      "MT_114",
+      "MT_115",
+      "MT_116",
+      "MT_117",
+      "MT_118",
+      "MT_119",
+      "MT_120",
+      "MT_121",
+      "MT_122",
+      "MT_123",
+      "MT_124",
+      "MT_125",
+      "MT_126",
+      "MT_127",
+      "MT_128",
+      "MT_129",
+      "MT_130",
+      "MT_131",
+      "MT_132",
+      "MT_133",
+      "MT_134",
+      "MT_135",
+      "MT_136",
+      "MT_137",
+      "MT_138",
+      "MT_139",
+      "MT_140",
+      "MT_141",
+      "MT_142",
+      "MT_143",
+      "MT_144",
+      "MT_145",
+      "MT_146",
+      "MT_147",
+      "MT_148",
+      "MT_149",
+      "MT_150",
+      "MT_151",
+      "MT_152",
+      "MT_153",
+      "MT_154",
+      "MT_155",
+      "MT_156",
+      "MT_157",
+      "MT_158",
+      "MT_159",
+      "MT_160",
+      "MT_161",
+      "MT_162",
+      "MT_163",
+      "MT_164",
+      "MT_165",
+      "MT_166",
+      "MT_167",
+      "MT_168",
+      "MT_169",
+      "MT_170",
+      "MT_171",
+      "MT_172",
+      "MT_173",
+      "MT_174",
+      "MT_175",
+      "MT_176",
+      "MT_177",
+      "MT_178",
+      "MT_179",
+      "MT_180",
+      "MT_181",
+      "MT_182",
+      "MT_183",
+      "MT_184",
+      "MT_185",
+      "MT_186",
+      "MT_187",
+      "MT_188",
+      "MT_189",
+      "MT_190",
+      "MT_191",
+      "MT_192",
+      "MT_193",
+      "MT_194",
+      "MT_195",
+      "MT_196",
+      "MT_197",
+      "MT_198",
+      "MT_199",
+      "MT_200",
+      "MT_201",
+      "MT_202",
+      "MT_203",
+      "MT_204",
+      "MT_205",
+      "MT_206",
+      "MT_207",
+      "MT_208",
+      "MT_209",
+      "MT_210",
+      "MT_211",
+      "MT_212",
+      "MT_213",
+      "MT_214",
+      "MT_215",
+      "MT_216",
+      "MT_217",
+      "MT_218",
+      "MT_219",
+      "MT_220",
+      "MT_221",
+      "MT_222",
+      "MT_223",
+      "MT_224",
+      "MT_225",
+      "MT_226",
+      "MT_227",
+      "MT_228",
+      "MT_229",
+      "MT_230",
+      "MT_231",
+      "MT_232",
+      "MT_233",
+      "MT_234",
+      "MT_235",
+      "MT_236",
+      "MT_237",
+      "MT_238",
+      "MT_239",
+      "MT_240",
+      "MT_241",
+      "MT_242",
+      "MT_243",
+      "MT_244",
+      "MT_245",
+      "MT_246",
+      "MT_247",
+      "MT_248",
+      "MT_249",
+      "MT_250",
+      "MT_251",
+      "MT_252",
+      "MT_253",
+      "MT_254",
+      "MT_255",
+      "MT_256",
+      "MT_257",
+      "MT_258",
+      "MT_259",
+      "MT_260",
+      "MT_261",
+      "MT_262",
+      "MT_263",
+      "MT_264",
+      "MT_265",
+      "MT_266",
+      "MT_267",
+      "MT_268",
+      "MT_269",
+      "MT_270",
+      "MT_271",
+      "MT_272",
+      "MT_273",
+      "MT_274",
+      "MT_275",
+      "MT_276",
+      "MT_277",
+      "MT_278",
+      "MT_279",
+      "MT_280",
+      "MT_281",
+      "MT_282",
+      "MT_283",
+      "MT_284",
+      "MT_285",
+      "MT_286",
+      "MT_287",
+      "MT_288",
+      "MT_289",
+      "MT_290",
+      "MT_291",
+      "MT_292",
+      "MT_293",
+      "MT_294",
+      "MT_295",
+      "MT_296",
+      "MT_297",
+      "MT_298",
+      "MT_299",
+      "MT_300",
+      "MT_301",
+      "MT_302",
+      "MT_303",
+      "MT_304",
+      "MT_305",
+      "MT_306",
+      "MT_307",
+      "MT_308",
+      "MT_309",
+      "MT_310",
+      "MT_311",
+      "MT_312",
+      "MT_313",
+      "MT_314",
+      "MT_315",
+      "MT_316",
+      "MT_317",
+      "MT_318",
+      "MT_319",
+      "MT_320",
+      "MT_321",
+      "MT_322",
+      "MT_323",
+      "MT_324",
+      "MT_325",
+      "MT_326",
+      "MT_327",
+      "MT_328",
+      "MT_329",
+      "MT_330",
+      "MT_331",
+      "MT_332",
+      "MT_333",
+      "MT_334",
+      "MT_335",
+      "MT_336",
+      "MT_337",
+      "MT_338",
+      "MT_339",
+      "MT_340",
+      "MT_341",
+      "MT_342",
+      "MT_343",
+      "MT_344",
+      "MT_345",
+      "MT_346",
+      "MT_347",
+      "MT_348",
+      "MT_349",
+      "MT_350",
+      "MT_351",
+      "MT_352",
+      "MT_353",
+      "MT_354",
+      "MT_355",
+      "MT_356",
+      "MT_357",
+      "MT_358",
+      "MT_359",
+      "MT_360",
+      "MT_361",
+      "MT_362",
+      "MT_363",
+      "MT_364",
+      "MT_365",
+      "MT_366",
+      "MT_367",
+      "MT_368",
+      "MT_369",
+      "MT_370"
+    ],
+    "units": "training-standardized"
+  },
+  "runs": [
+    {
+      "seed": 17,
+      "fold_boundaries": [
+        34232,
+        34744,
+        34904,
+        35064
+      ],
+      "horizon": 12,
+      "search_budget": {
+        "target_seconds": 3.0,
+        "pilot_samples": [
+          {
+            "search_batches": 1,
+            "search_seconds": 0.917144487000769
+          },
+          {
+            "search_batches": 40,
+            "search_seconds": 5.041488341999866
+          }
+        ],
+        "pilot_gpu_hours": 0.0028704194519443465,
+        "chosen_search_batches": 21,
+        "relative_error": 0.028235836666984444,
+        "within_tolerance": true
+      },
+      "mse": 1.2304083017307221,
+      "mae": 0.9170454973073321,
+      "wall_seconds": 3.5723873480001203,
+      "gpu_hours": 0.0009923298188889223,
+      "search_gpu_hours": 0.0008568631972224871,
+      "search_seconds": 3.0847075100009533,
+      "peak_vram_bytes": 154111488,
+      "ranking_spearman": -0.7999999999999999,
+      "latency_ms": 2.8214610001668916,
+      "selection_scores": [
+        [
+          1,
+          0.5481683493112242
+        ],
+        [
+          2,
+          0.1885581113705976
+        ],
+        [
+          3,
+          -0.0003071988869234321
+        ],
+        [
+          0,
+          -0.25641926179489355
+        ]
+      ],
+      "reference_scores": {
+        "0": -0.0858439992253597,
+        "1": -0.08643545210361481,
+        "2": -0.08667674144873252,
+        "3": -0.08619743929459499
+      },
+      "promotion_decisions": {
+        "screening_promoted_ids": [
+          1,
+          2,
+          0
+        ],
+        "screening_refinement": {
+          "wall_time_sec": 0.12990736900064803,
+          "top_k_eff": 3,
+          "refinement_candidate_ids": [
+            0,
+            3
+          ],
+          "refinement_batches": 4,
+          "fixed_trial_batches": 4,
+          "refinement_applied": true
+        },
+        "refinement_scores": {
+          "3": -0.4850282669067383,
+          "0": -0.4847875237464905
+        },
+        "fixed_trial_results": {
+          "3": {
+            "aggregate_score": -0.4850282669067383,
+            "validation_loss": 0.4850282669067383,
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 12,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "TimeConv",
+                      "op_weight": 0.5352649092674255,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": 0.26669570803642273,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": 0.24888668954372406,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 1,
+                    "Identity": 1,
+                    "ResidualMLP": 1
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": 0.2754654288291931,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": 0.2764582335948944,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": 0.49911627173423767,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 1,
+                    "ResidualMLP": 1,
+                    "Identity": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "learned",
+                "ffn_mode": "swiglu",
+                "patch_mode": "patch_32",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            }
+          },
+          "0": {
+            "aggregate_score": -0.4847875237464905,
+            "validation_loss": 0.4847875237464905,
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 12,
+              "seq_length": 48,
+              "forecast_horizon": 12,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "TimeConv",
+                      "op_weight": 0.5028650164604187,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": 0.26304465532302856,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": 0.25204703211784363,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 1,
+                    "ResidualMLP": 1,
+                    "Identity": 1
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": 0.2571917474269867,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": 0.5047923922538757,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": 0.2845098078250885,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 1,
+                    "ResidualMLP": 1,
+                    "Identity": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "learned",
+                "ffn_mode": "swiglu",
+                "patch_mode": "multi_scale_patch",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            }
+          }
+        },
+        "training_rungs": [
+          {
+            "rung_index": 1,
+            "epoch_budget": 2,
+            "num_candidates": 3,
+            "num_promoted": 2,
+            "results": [
+              {
+                "candidate_id": 1,
+                "epoch_budget": 2,
+                "mixed_val_loss": 0.08430413901805878,
+                "train_time_sec": 0.5253671249993204,
+                "total_time_sec": 0.525367334999828
+              },
+              {
+                "candidate_id": 2,
+                "epoch_budget": 2,
+                "mixed_val_loss": 0.08433391153812408,
+                "train_time_sec": 0.511603027000092,
+                "total_time_sec": 0.5116033170015726
+              },
+              {
+                "candidate_id": 0,
+                "epoch_budget": 2,
+                "mixed_val_loss": 0.08431001007556915,
+                "train_time_sec": 0.5497116509995976,
+                "total_time_sec": 0.5497119009996823
+              }
+            ],
+            "promoted_candidate_ids": [
+              1,
+              0
+            ]
+          },
+          {
+            "rung_index": 2,
+            "epoch_budget": 4,
+            "num_candidates": 2,
+            "num_promoted": 2,
+            "results": [
+              {
+                "candidate_id": 1,
+                "epoch_budget": 4,
+                "mixed_val_loss": 0.08430413901805878,
+                "train_time_sec": 0.506854958999611,
+                "total_time_sec": 0.5068552190004993
+              },
+              {
+                "candidate_id": 0,
+                "epoch_budget": 4,
+                "mixed_val_loss": 0.08431001007556915,
+                "train_time_sec": 0.5033727959998942,
+                "total_time_sec": 0.5033730160012055
+              }
+            ],
+            "promoted_candidate_ids": [
+              1,
+              0
+            ]
+          }
+        ],
+        "selected_id": 0
+      },
+      "reference_fits": {
+        "0": [
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 12,
+              "seq_length": 48,
+              "forecast_horizon": 12,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 2,
+                    "ResidualMLP": 1
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 1,
+                    "TimeConv": 2
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "none",
+                "ffn_mode": "swiglu",
+                "patch_mode": "variate_tokens",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 10018,
+            "validation_loss": 0.08649575481047997
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 12,
+              "seq_length": 48,
+              "forecast_horizon": 12,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 1,
+                    "Identity": 1,
+                    "TimeConv": 1
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 1,
+                    "TimeConv": 1,
+                    "Identity": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "none",
+                "ffn_mode": "swiglu",
+                "patch_mode": "variate_tokens",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 10019,
+            "validation_loss": 0.0858439992253597
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 12,
+              "seq_length": 48,
+              "forecast_horizon": 12,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "Identity": 2,
+                    "TimeConv": 1
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 1,
+                    "ResidualMLP": 2
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "none",
+                "ffn_mode": "swiglu",
+                "patch_mode": "variate_tokens",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 10020,
+            "validation_loss": 0.08592043129297403
+          }
+        ],
+        "1": [
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 12,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 2,
+                    "ResidualMLP": 1
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 2,
+                    "TimeConv": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "relative",
+                "ffn_mode": "swiglu",
+                "patch_mode": "direct",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 11018,
+            "validation_loss": 0.08659794754706897
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 12,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 2,
+                    "TimeConv": 1
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 1,
+                    "TimeConv": 2
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "relative",
+                "ffn_mode": "swiglu",
+                "patch_mode": "direct",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 11019,
+            "validation_loss": 0.08666970982001378
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 12,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "Identity": 3
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 2,
+                    "TimeConv": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "relative",
+                "ffn_mode": "swiglu",
+                "patch_mode": "direct",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 11020,
+            "validation_loss": 0.08643545210361481
+          }
+        ],
+        "2": [
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 12,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 1,
+                    "TimeConv": 2
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 2,
+                    "Identity": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "sinusoidal",
+                "ffn_mode": "swiglu",
+                "patch_mode": "patch_16",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 12018,
+            "validation_loss": 0.08670402203614895
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 12,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 1,
+                    "Identity": 1,
+                    "ResidualMLP": 1
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 1,
+                    "ResidualMLP": 2
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "sinusoidal",
+                "ffn_mode": "swiglu",
+                "patch_mode": "patch_16",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 12019,
+            "validation_loss": 0.08671887047015704
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 12,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "Identity": 3
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "Identity": 1,
+                    "ResidualMLP": 2
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "sinusoidal",
+                "ffn_mode": "swiglu",
+                "patch_mode": "patch_16",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 12020,
+            "validation_loss": 0.08667674144873252
+          }
+        ],
+        "3": [
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 12,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 1,
+                    "TimeConv": 1,
+                    "Identity": 1
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 1,
+                    "Identity": 2
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "none",
+                "ffn_mode": "swiglu",
+                "patch_mode": "variate_tokens",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 13018,
+            "validation_loss": 0.08640414132521702
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 12,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "Identity": 2,
+                    "TimeConv": 1
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 1,
+                    "Identity": 1,
+                    "ResidualMLP": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "none",
+                "ffn_mode": "swiglu",
+                "patch_mode": "variate_tokens",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 13019,
+            "validation_loss": 0.08619743929459499
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 12,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 1,
+                    "TimeConv": 1,
+                    "Identity": 1
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 2,
+                    "Identity": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "none",
+                "ffn_mode": "swiglu",
+                "patch_mode": "variate_tokens",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 13020,
+            "validation_loss": 0.08634949131653859
+          }
+        ]
+      },
+      "deployment_calibration": {},
+      "screening_top_k_recall": 0.6666666666666666,
+      "rung_top_k_recall": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "seed": 29,
+      "fold_boundaries": [
+        34232,
+        34744,
+        34904,
+        35064
+      ],
+      "horizon": 12,
+      "search_budget": {
+        "target_seconds": 3.0,
+        "pilot_samples": [
+          {
+            "search_batches": 1,
+            "search_seconds": 0.7850592100003269
+          },
+          {
+            "search_batches": 40,
+            "search_seconds": 3.978622942002403
+          }
+        ],
+        "pilot_gpu_hours": 0.0017330262066661817,
+        "chosen_search_batches": 28,
+        "relative_error": 0.05048074466564382,
+        "within_tolerance": true
+      },
+      "mse": 1.2409865441516703,
+      "mae": 0.918086192725058,
+      "wall_seconds": 3.4769113219990686,
+      "gpu_hours": 0.0009658087005552968,
+      "search_gpu_hours": 0.0008754006205547031,
+      "search_seconds": 3.1514422339969315,
+      "peak_vram_bytes": 153681920,
+      "ranking_spearman": 0.39999999999999997,
+      "latency_ms": 1.8914285001301323,
+      "selection_scores": [
+        [
+          1,
+          0.44165499819423965
+        ],
+        [
+          3,
+          0.35918902790699886
+        ],
+        [
+          2,
+          -0.13871051838397055
+        ],
+        [
+          0,
+          -0.362133507717275
+        ]
+      ],
+      "reference_scores": {
+        "0": -0.08670406100841668,
+        "1": -0.0867029674924337,
+        "2": -0.08665601565287663,
+        "3": -0.08663740696815345
+      },
+      "promotion_decisions": {
+        "screening_promoted_ids": [
+          1,
+          3,
+          2
+        ],
+        "screening_refinement": {
+          "wall_time_sec": 0.1264218369997252,
+          "top_k_eff": 3,
+          "refinement_candidate_ids": [
+            2,
+            0
+          ],
+          "refinement_batches": 4,
+          "fixed_trial_batches": 4,
+          "refinement_applied": true
+        },
+        "refinement_scores": {
+          "2": -0.4849550426006317,
+          "0": -0.4850543141365051
+        },
+        "fixed_trial_results": {
+          "2": {
+            "aggregate_score": -0.4849550426006317,
+            "validation_loss": 0.4849550426006317,
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 12,
+              "seq_length": 48,
+              "forecast_horizon": 12,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": 0.5187056660652161,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": 0.5007263422012329,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": 0.5088797807693481,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 2,
+                    "Identity": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "seasonal",
+                "ffn_mode": "swiglu",
+                "patch_mode": "hierarchical",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            }
+          },
+          "0": {
+            "aggregate_score": -0.4850543141365051,
+            "validation_loss": 0.4850543141365051,
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 12,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "TimeConv",
+                      "op_weight": 0.4820350408554077,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": 0.5323784947395325,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": 0.5184800624847412,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 2,
+                    "Identity": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "seasonal",
+                "ffn_mode": "swiglu",
+                "patch_mode": "patch_8",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            }
+          }
+        },
+        "training_rungs": [
+          {
+            "rung_index": 1,
+            "epoch_budget": 2,
+            "num_candidates": 3,
+            "num_promoted": 2,
+            "results": [
+              {
+                "candidate_id": 1,
+                "epoch_budget": 2,
+                "mixed_val_loss": 0.08416797965765,
+                "train_time_sec": 0.6611096359993098,
+                "total_time_sec": 0.6611097959994368
+              },
+              {
+                "candidate_id": 3,
+                "epoch_budget": 2,
+                "mixed_val_loss": 0.08414696902036667,
+                "train_time_sec": 0.5161130870001216,
+                "total_time_sec": 0.51611334700101
+              },
+              {
+                "candidate_id": 2,
+                "epoch_budget": 2,
+                "mixed_val_loss": 0.08410336077213287,
+                "train_time_sec": 0.5261902620004548,
+                "total_time_sec": 0.5261908219999896
+              }
+            ],
+            "promoted_candidate_ids": [
+              2,
+              3
+            ]
+          },
+          {
+            "rung_index": 2,
+            "epoch_budget": 4,
+            "num_candidates": 2,
+            "num_promoted": 2,
+            "results": [
+              {
+                "candidate_id": 2,
+                "epoch_budget": 4,
+                "mixed_val_loss": 0.08410336077213287,
+                "train_time_sec": 0.4921002330011106,
+                "total_time_sec": 0.49210041299920704
+              },
+              {
+                "candidate_id": 3,
+                "epoch_budget": 4,
+                "mixed_val_loss": 0.08414696902036667,
+                "train_time_sec": 0.5132539629994426,
+                "total_time_sec": 0.5132541330003733
+              }
+            ],
+            "promoted_candidate_ids": [
+              2,
+              3
+            ]
+          }
+        ],
+        "selected_id": 3
+      },
+      "reference_fits": {
+        "0": [
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 12,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "Identity": 2,
+                    "TimeConv": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "relative",
+                "ffn_mode": "swiglu",
+                "patch_mode": "multi_scale_patch",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 10030,
+            "validation_loss": 0.08671081868501809
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 12,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "Identity": 1,
+                    "TimeConv": 2
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "relative",
+                "ffn_mode": "swiglu",
+                "patch_mode": "multi_scale_patch",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 10031,
+            "validation_loss": 0.08670406100841668
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 12,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 1,
+                    "Identity": 2
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "relative",
+                "ffn_mode": "swiglu",
+                "patch_mode": "multi_scale_patch",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 10032,
+            "validation_loss": 0.08670425586975537
+          }
+        ],
+        "1": [
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 12,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "Identity": 2,
+                    "TimeConv": 1
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "Identity": 3
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "alibi",
+                "ffn_mode": "swiglu",
+                "patch_mode": "patch_16",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 11030,
+            "validation_loss": 0.0867029674924337
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 12,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "Identity": 1,
+                    "TimeConv": 2
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 1,
+                    "Identity": 2
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "alibi",
+                "ffn_mode": "swiglu",
+                "patch_mode": "patch_16",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 11031,
+            "validation_loss": 0.08671936048911168
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 12,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 2,
+                    "Identity": 1
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 1,
+                    "Identity": 2
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "alibi",
+                "ffn_mode": "swiglu",
+                "patch_mode": "patch_16",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 11032,
+            "validation_loss": 0.0867083347760714
+          }
+        ],
+        "2": [
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 12,
+              "seq_length": 48,
+              "forecast_horizon": 12,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "Identity": 2,
+                    "ResidualMLP": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "seasonal",
+                "ffn_mode": "swiglu",
+                "patch_mode": "patch_16",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 12030,
+            "validation_loss": 0.08666528589450397
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 12,
+              "seq_length": 48,
+              "forecast_horizon": 12,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "Identity": 2,
+                    "ResidualMLP": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "seasonal",
+                "ffn_mode": "swiglu",
+                "patch_mode": "patch_16",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 12031,
+            "validation_loss": 0.08668167201372293
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 12,
+              "seq_length": 48,
+              "forecast_horizon": 12,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 2,
+                    "Identity": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "seasonal",
+                "ffn_mode": "swiglu",
+                "patch_mode": "patch_16",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 12032,
+            "validation_loss": 0.08665601565287663
+          }
+        ],
+        "3": [
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 12,
+              "seq_length": 48,
+              "forecast_horizon": 12,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 2,
+                    "TimeConv": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "rope",
+                "ffn_mode": "swiglu",
+                "patch_mode": "patch_8",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 13030,
+            "validation_loss": 0.08663740696815345
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 12,
+              "seq_length": 48,
+              "forecast_horizon": 12,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 1,
+                    "Identity": 2
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "rope",
+                "ffn_mode": "swiglu",
+                "patch_mode": "patch_8",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 13031,
+            "validation_loss": 0.08668806747748302
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 12,
+              "seq_length": 48,
+              "forecast_horizon": 12,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "Identity": 1,
+                    "ResidualMLP": 1,
+                    "TimeConv": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "rope",
+                "ffn_mode": "swiglu",
+                "patch_mode": "patch_8",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 13032,
+            "validation_loss": 0.0866642095721685
+          }
+        ]
+      },
+      "deployment_calibration": {},
+      "screening_top_k_recall": 1.0,
+      "rung_top_k_recall": [
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "seed": 17,
+      "fold_boundaries": [
+        34232,
+        34744,
+        34904,
+        35064
+      ],
+      "horizon": 24,
+      "search_budget": {
+        "target_seconds": 3.0,
+        "pilot_samples": [
+          {
+            "search_batches": 1,
+            "search_seconds": 0.8871503570007917
+          },
+          {
+            "search_batches": 40,
+            "search_seconds": 4.749174802000198
+          }
+        ],
+        "pilot_gpu_hours": 0.002018481753055615,
+        "chosen_search_batches": 22,
+        "relative_error": 0.04625573333335827,
+        "within_tolerance": true
+      },
+      "mse": 1.2277842361321996,
+      "mae": 0.914408894745562,
+      "wall_seconds": 3.6164052709991665,
+      "gpu_hours": 0.0010045570197219906,
+      "search_gpu_hours": 0.0008718797777777985,
+      "search_seconds": 3.138767200000075,
+      "peak_vram_bytes": 157100544,
+      "ranking_spearman": -0.19999999999999998,
+      "latency_ms": 2.7929730003961595,
+      "selection_scores": [
+        [
+          2,
+          0.9051121171662975
+        ],
+        [
+          0,
+          0.03027270643466015
+        ],
+        [
+          3,
+          -0.02103442669991143
+        ],
+        [
+          1,
+          -0.4343503969010325
+        ]
+      ],
+      "reference_scores": {
+        "0": -0.08579403224090736,
+        "1": -0.08657604952653249,
+        "2": -0.08670437646408875,
+        "3": -0.086279958486557
+      },
+      "promotion_decisions": {
+        "screening_promoted_ids": [
+          2,
+          0,
+          1
+        ],
+        "screening_refinement": {
+          "wall_time_sec": 0.1336466089996975,
+          "top_k_eff": 3,
+          "refinement_candidate_ids": [
+            1,
+            3
+          ],
+          "refinement_batches": 4,
+          "fixed_trial_batches": 4,
+          "refinement_applied": true
+        },
+        "refinement_scores": {
+          "3": -0.4814046621322632,
+          "1": -0.4813513159751892
+        },
+        "fixed_trial_results": {
+          "3": {
+            "aggregate_score": -0.4814046621322632,
+            "validation_loss": 0.4814046621322632,
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 24,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "TimeConv",
+                      "op_weight": 0.46683624386787415,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": 0.2729368209838867,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": 0.28050392866134644,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 1,
+                    "Identity": 1,
+                    "ResidualMLP": 1
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": 0.2697843909263611,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": 0.23949339985847473,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": 0.532006025314331,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 1,
+                    "Identity": 1,
+                    "ResidualMLP": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "rope",
+                "ffn_mode": "swiglu",
+                "patch_mode": "hierarchical",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            }
+          },
+          "1": {
+            "aggregate_score": -0.4813513159751892,
+            "validation_loss": 0.4813513159751892,
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 24,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "TimeConv",
+                      "op_weight": 0.5436469912528992,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": 0.25320300459861755,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": 0.2761247456073761,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 1,
+                    "ResidualMLP": 1,
+                    "Identity": 1
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": 0.2571023404598236,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": 0.543836236000061,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": 0.5441945195198059,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 2,
+                    "Identity": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "none",
+                "ffn_mode": "swiglu",
+                "patch_mode": "patch_8",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            }
+          }
+        },
+        "training_rungs": [
+          {
+            "rung_index": 1,
+            "epoch_budget": 2,
+            "num_candidates": 3,
+            "num_promoted": 2,
+            "results": [
+              {
+                "candidate_id": 2,
+                "epoch_budget": 2,
+                "mixed_val_loss": 0.08397464454174042,
+                "train_time_sec": 0.5280088489998889,
+                "total_time_sec": 0.5280090689993813
+              },
+              {
+                "candidate_id": 0,
+                "epoch_budget": 2,
+                "mixed_val_loss": 0.0838005393743515,
+                "train_time_sec": 0.5426419319992419,
+                "total_time_sec": 0.5426422219989036
+              },
+              {
+                "candidate_id": 1,
+                "epoch_budget": 2,
+                "mixed_val_loss": 0.08393040299415588,
+                "train_time_sec": 0.5490186469996843,
+                "total_time_sec": 0.5490191469998535
+              }
+            ],
+            "promoted_candidate_ids": [
+              0,
+              1
+            ]
+          },
+          {
+            "rung_index": 2,
+            "epoch_budget": 4,
+            "num_candidates": 2,
+            "num_promoted": 2,
+            "results": [
+              {
+                "candidate_id": 0,
+                "epoch_budget": 4,
+                "mixed_val_loss": 0.0838005393743515,
+                "train_time_sec": 0.5253778030000831,
+                "total_time_sec": 0.5253782030013099
+              },
+              {
+                "candidate_id": 1,
+                "epoch_budget": 4,
+                "mixed_val_loss": 0.08393040299415588,
+                "train_time_sec": 0.524854860999767,
+                "total_time_sec": 0.5248551210006553
+              }
+            ],
+            "promoted_candidate_ids": [
+              0,
+              1
+            ]
+          }
+        ],
+        "selected_id": 0
+      },
+      "reference_fits": {
+        "0": [
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 12,
+              "seq_length": 48,
+              "forecast_horizon": 24,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 2,
+                    "ResidualMLP": 1
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 1,
+                    "TimeConv": 2
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "none",
+                "ffn_mode": "swiglu",
+                "patch_mode": "variate_tokens",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 10018,
+            "validation_loss": 0.08645357936620712
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 12,
+              "seq_length": 48,
+              "forecast_horizon": 24,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 1,
+                    "Identity": 1,
+                    "TimeConv": 1
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 1,
+                    "TimeConv": 1,
+                    "Identity": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "none",
+                "ffn_mode": "swiglu",
+                "patch_mode": "variate_tokens",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 10019,
+            "validation_loss": 0.08579403224090736
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 12,
+              "seq_length": 48,
+              "forecast_horizon": 24,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "Identity": 2,
+                    "TimeConv": 1
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 1,
+                    "ResidualMLP": 2
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "none",
+                "ffn_mode": "swiglu",
+                "patch_mode": "variate_tokens",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 10020,
+            "validation_loss": 0.08630343712866306
+          }
+        ],
+        "1": [
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 24,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 2,
+                    "ResidualMLP": 1
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 2,
+                    "TimeConv": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "relative",
+                "ffn_mode": "swiglu",
+                "patch_mode": "direct",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 11018,
+            "validation_loss": 0.08657604952653249
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 24,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 2,
+                    "TimeConv": 1
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 1,
+                    "TimeConv": 2
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "relative",
+                "ffn_mode": "swiglu",
+                "patch_mode": "direct",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 11019,
+            "validation_loss": 0.08661707987387975
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 24,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "Identity": 3
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 2,
+                    "TimeConv": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "relative",
+                "ffn_mode": "swiglu",
+                "patch_mode": "direct",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 11020,
+            "validation_loss": 0.08669761133690675
+          }
+        ],
+        "2": [
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 24,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 1,
+                    "TimeConv": 2
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 2,
+                    "Identity": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "sinusoidal",
+                "ffn_mode": "swiglu",
+                "patch_mode": "patch_16",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 12018,
+            "validation_loss": 0.08671169293423493
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 24,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 1,
+                    "Identity": 1,
+                    "ResidualMLP": 1
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 1,
+                    "ResidualMLP": 2
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "sinusoidal",
+                "ffn_mode": "swiglu",
+                "patch_mode": "patch_16",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 12019,
+            "validation_loss": 0.08670437646408875
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 24,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "Identity": 3
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "Identity": 1,
+                    "ResidualMLP": 2
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "sinusoidal",
+                "ffn_mode": "swiglu",
+                "patch_mode": "patch_16",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 12020,
+            "validation_loss": 0.08670492408176263
+          }
+        ],
+        "3": [
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 24,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 1,
+                    "TimeConv": 1,
+                    "Identity": 1
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 1,
+                    "Identity": 2
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "none",
+                "ffn_mode": "swiglu",
+                "patch_mode": "variate_tokens",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 13018,
+            "validation_loss": 0.08662588335573673
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 24,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "Identity": 2,
+                    "TimeConv": 1
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 1,
+                    "Identity": 1,
+                    "ResidualMLP": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "none",
+                "ffn_mode": "swiglu",
+                "patch_mode": "variate_tokens",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 13019,
+            "validation_loss": 0.086279958486557
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 24,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 1,
+                    "TimeConv": 1,
+                    "Identity": 1
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 2,
+                    "Identity": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "none",
+                "ffn_mode": "swiglu",
+                "patch_mode": "variate_tokens",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 13020,
+            "validation_loss": 0.086346040169398
+          }
+        ]
+      },
+      "deployment_calibration": {},
+      "screening_top_k_recall": 0.6666666666666666,
+      "rung_top_k_recall": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "seed": 29,
+      "fold_boundaries": [
+        34232,
+        34744,
+        34904,
+        35064
+      ],
+      "horizon": 24,
+      "search_budget": {
+        "target_seconds": 3.0,
+        "pilot_samples": [
+          {
+            "search_batches": 1,
+            "search_seconds": 0.6943701780000993
+          },
+          {
+            "search_batches": 40,
+            "search_seconds": 3.523362959998849
+          }
+        ],
+        "pilot_gpu_hours": 0.0015653409352777696,
+        "chosen_search_batches": 33,
+        "relative_error": 0.11647466333245877,
+        "within_tolerance": true
+      },
+      "mse": 1.3363281027582181,
+      "mae": 0.9599269088094854,
+      "wall_seconds": 3.772206738998648,
+      "gpu_hours": 0.001047835205277402,
+      "search_gpu_hours": 0.000930395552777049,
+      "search_seconds": 3.3494239899973763,
+      "peak_vram_bytes": 156519936,
+      "ranking_spearman": 0.7999999999999999,
+      "latency_ms": 2.570498999375559,
+      "selection_scores": [
+        [
+          3,
+          0.39004862057805467
+        ],
+        [
+          2,
+          0.25522885838288323
+        ],
+        [
+          1,
+          -0.11778116719221254
+        ],
+        [
+          0,
+          -0.22749631176872737
+        ]
+      ],
+      "reference_scores": {
+        "0": -0.08670594605306785,
+        "1": -0.08669204326967399,
+        "2": -0.08664565905928612,
+        "3": -0.08666731975972652
+      },
+      "promotion_decisions": {
+        "screening_promoted_ids": [
+          3,
+          2,
+          0
+        ],
+        "screening_refinement": {
+          "wall_time_sec": 0.10496556299949589,
+          "top_k_eff": 3,
+          "refinement_candidate_ids": [
+            0,
+            1
+          ],
+          "refinement_batches": 4,
+          "fixed_trial_batches": 4,
+          "refinement_applied": true
+        },
+        "refinement_scores": {
+          "1": -0.4814266562461853,
+          "0": -0.48136764764785767
+        },
+        "fixed_trial_results": {
+          "1": {
+            "aggregate_score": -0.4814266562461853,
+            "validation_loss": 0.4814266562461853,
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 24,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": 0.5343611836433411,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": 0.50091552734375,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": 0.501986563205719,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 2,
+                    "Identity": 1
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "TimeConv",
+                      "op_weight": 0.5303409695625305,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": 0.47237852215766907,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": 0.5636987090110779,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 2,
+                    "Identity": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "alibi",
+                "ffn_mode": "swiglu",
+                "patch_mode": "patch_32",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            }
+          },
+          "0": {
+            "aggregate_score": -0.48136764764785767,
+            "validation_loss": 0.48136764764785767,
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 24,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "TimeConv",
+                      "op_weight": 0.4820350408554077,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": 0.5323784947395325,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": 0.5184800624847412,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 2,
+                    "Identity": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "seasonal",
+                "ffn_mode": "swiglu",
+                "patch_mode": "patch_8",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            }
+          }
+        },
+        "training_rungs": [
+          {
+            "rung_index": 1,
+            "epoch_budget": 2,
+            "num_candidates": 3,
+            "num_promoted": 2,
+            "results": [
+              {
+                "candidate_id": 3,
+                "epoch_budget": 2,
+                "mixed_val_loss": 0.08338931947946548,
+                "train_time_sec": 0.6064763039994432,
+                "total_time_sec": 0.6064764839993586
+              },
+              {
+                "candidate_id": 2,
+                "epoch_budget": 2,
+                "mixed_val_loss": 0.08336906135082245,
+                "train_time_sec": 0.5763815299997077,
+                "total_time_sec": 0.5763817199986079
+              },
+              {
+                "candidate_id": 0,
+                "epoch_budget": 2,
+                "mixed_val_loss": 0.08351117372512817,
+                "train_time_sec": 0.5765865899993514,
+                "total_time_sec": 0.5765869000006205
+              }
+            ],
+            "promoted_candidate_ids": [
+              2,
+              3
+            ]
+          },
+          {
+            "rung_index": 2,
+            "epoch_budget": 4,
+            "num_candidates": 2,
+            "num_promoted": 2,
+            "results": [
+              {
+                "candidate_id": 2,
+                "epoch_budget": 4,
+                "mixed_val_loss": 0.08336906135082245,
+                "train_time_sec": 0.580808413998966,
+                "total_time_sec": 0.5808086239994736
+              },
+              {
+                "candidate_id": 3,
+                "epoch_budget": 4,
+                "mixed_val_loss": 0.08021083474159241,
+                "train_time_sec": 0.6081739370001742,
+                "total_time_sec": 0.6081743069989898
+              }
+            ],
+            "promoted_candidate_ids": [
+              3,
+              2
+            ]
+          }
+        ],
+        "selected_id": 3
+      },
+      "reference_fits": {
+        "0": [
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 24,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "Identity": 2,
+                    "TimeConv": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "relative",
+                "ffn_mode": "swiglu",
+                "patch_mode": "multi_scale_patch",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 10030,
+            "validation_loss": 0.08670594605306785
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 24,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "Identity": 1,
+                    "TimeConv": 2
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "relative",
+                "ffn_mode": "swiglu",
+                "patch_mode": "multi_scale_patch",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 10031,
+            "validation_loss": 0.08671124403675397
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 24,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 1,
+                    "Identity": 2
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "relative",
+                "ffn_mode": "swiglu",
+                "patch_mode": "multi_scale_patch",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 10032,
+            "validation_loss": 0.08671215052405994
+          }
+        ],
+        "1": [
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 24,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "Identity": 2,
+                    "TimeConv": 1
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "Identity": 3
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "alibi",
+                "ffn_mode": "swiglu",
+                "patch_mode": "patch_16",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 11030,
+            "validation_loss": 0.08669429582854112
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 24,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "Identity": 1,
+                    "TimeConv": 2
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 1,
+                    "Identity": 2
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "alibi",
+                "ffn_mode": "swiglu",
+                "patch_mode": "patch_16",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 11031,
+            "validation_loss": 0.08670067104200523
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 8,
+              "seq_length": 48,
+              "forecast_horizon": 24,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 2,
+                    "Identity": 1
+                  }
+                },
+                {
+                  "cell_idx": 1,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "TimeConv": 1,
+                    "Identity": 2
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "alibi",
+                "ffn_mode": "swiglu",
+                "patch_mode": "patch_16",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 11032,
+            "validation_loss": 0.08669204326967399
+          }
+        ],
+        "2": [
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 12,
+              "seq_length": 48,
+              "forecast_horizon": 24,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "Identity": 2,
+                    "ResidualMLP": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "seasonal",
+                "ffn_mode": "swiglu",
+                "patch_mode": "patch_16",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 12030,
+            "validation_loss": 0.08665346788863341
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 12,
+              "seq_length": 48,
+              "forecast_horizon": 24,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "Identity": 2,
+                    "ResidualMLP": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "seasonal",
+                "ffn_mode": "swiglu",
+                "patch_mode": "patch_16",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 12031,
+            "validation_loss": 0.08664565905928612
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 12,
+              "seq_length": 48,
+              "forecast_horizon": 24,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 2,
+                    "Identity": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "seasonal",
+                "ffn_mode": "swiglu",
+                "patch_mode": "patch_16",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 12032,
+            "validation_loss": 0.08667815725008647
+          }
+        ],
+        "3": [
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 12,
+              "seq_length": 48,
+              "forecast_horizon": 24,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 2,
+                    "TimeConv": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "rope",
+                "ffn_mode": "swiglu",
+                "patch_mode": "patch_8",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 13030,
+            "validation_loss": 0.08668036883076032
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 12,
+              "seq_length": 48,
+              "forecast_horizon": 24,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "ResidualMLP": 1,
+                    "Identity": 2
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "rope",
+                "ffn_mode": "swiglu",
+                "patch_mode": "patch_8",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 13031,
+            "validation_loss": 0.08667298530538876
+          },
+          {
+            "deployment": {},
+            "genotype": {
+              "arch_mode": "encoder_only",
+              "input_dim": 370,
+              "hidden_dim": 12,
+              "seq_length": 48,
+              "forecast_horizon": 24,
+              "norm": "revin",
+              "cells": [
+                {
+                  "cell_idx": 0,
+                  "num_nodes": 3,
+                  "edges": [
+                    {
+                      "edge_idx": 0,
+                      "source": 0,
+                      "target": 1,
+                      "operation": "Identity",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 1,
+                      "source": 0,
+                      "target": 2,
+                      "operation": "ResidualMLP",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    },
+                    {
+                      "edge_idx": 2,
+                      "source": 1,
+                      "target": 2,
+                      "operation": "TimeConv",
+                      "op_weight": null,
+                      "importance": 0.622459352016449
+                    }
+                  ],
+                  "op_distribution": {
+                    "Identity": 1,
+                    "ResidualMLP": 1,
+                    "TimeConv": 1
+                  }
+                }
+              ],
+              "encoder": {
+                "self_attention_type": "sdp",
+                "self_attention_position": "rope",
+                "ffn_mode": "swiglu",
+                "patch_mode": "patch_8",
+                "cross_attention_type": null,
+                "cross_attention_position": null,
+                "decode_style": null
+              },
+              "decoder": null,
+              "decoder_query_mode": "repeat_last",
+              "schema_version": 1
+            },
+            "fit_seed": 13032,
+            "validation_loss": 0.08666731975972652
+          }
+        ]
+      },
+      "deployment_calibration": {},
+      "screening_top_k_recall": 0.6666666666666666,
+      "rung_top_k_recall": [
+        1.0,
+        1.0
+      ]
+    }
+  ]
+}

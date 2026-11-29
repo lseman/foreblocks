@@ -117,7 +117,7 @@ struct ForeForestConfig {
     int num_classes = 1;                          // >1 => multiclass C-1 output
     double scale_pos_weight = 1.0;                // Weight for positive class in binary
     ClassWeight class_weight = ClassWeight::None; // Class balancing strategy
-    std::vector<double> custom_class_weights;     // Manual per-class weights (size = num_classes)
+    std::vector<double> custom_class_weights;     // Manual weights with class_weight=None, one per class
 
     int n_estimators = 100;
     double learning_rate = 0.1;
@@ -433,22 +433,7 @@ public:
     }
 
     std::vector<double> predict(const double* X, int N, int P) const {
-        if (!ghs_->binner())
-            throw std::runtime_error("ForeForest: model not fitted");
-        if (efb_active_ || ordered_categorical_active_) {
-            if (P != original_P_)
-                throw std::invalid_argument("ForeForest: P mismatch (expected original feature count)");
-            std::vector<double> X_eff = transform_input_(X, N, P);
-            auto codes = ghs_->binner()->prebin_compact(X_eff.data(), N, P_, "hist", -1);
-            auto out = predict_from_binned_(*codes, N, P_, X_eff.data());
-            return finalize_prediction_(std::move(out), /*apply_link=*/true);
-        }
-        if (P != P_)
-            throw std::invalid_argument("ForeForest: P mismatch");
-
-        auto codes = ghs_->binner()->prebin_compact(X, N, P, "hist", -1);
-        auto out = predict_from_binned_(*codes, N, P, X); // Pass X for neural leaves
-        return finalize_prediction_(std::move(out), /*apply_link=*/true);
+        return predict_input_(X, N, P, true);
     }
 
     std::vector<double> predict(const std::vector<double>& X, int N, int P) const {
@@ -456,22 +441,7 @@ public:
     }
 
     std::vector<double> predict_margin(const double* X, int N, int P) const {
-        if (!ghs_->binner())
-            throw std::runtime_error("ForeForest: model not fitted");
-        if (efb_active_ || ordered_categorical_active_) {
-            if (P != original_P_)
-                throw std::invalid_argument("ForeForest: P mismatch (expected original feature count)");
-            std::vector<double> X_eff = transform_input_(X, N, P);
-            auto codes = ghs_->binner()->prebin_compact(X_eff.data(), N, P_, "hist", -1);
-            auto out = predict_from_binned_(*codes, N, P_, X_eff.data());
-            return finalize_prediction_(std::move(out), /*apply_link=*/false);
-        }
-        if (P != P_)
-            throw std::invalid_argument("ForeForest: P mismatch");
-
-        auto codes = ghs_->binner()->prebin_compact(X, N, P, "hist", -1);
-        auto out = predict_from_binned_(*codes, N, P, X);
-        return finalize_prediction_(std::move(out), /*apply_link=*/false);
+        return predict_input_(X, N, P, false);
     }
 
     std::vector<double> predict_margin(const std::vector<double>& X, int N, int P) const {
@@ -710,6 +680,12 @@ private:
                 throw std::invalid_argument("focal_gamma must be finite and nonnegative");
             if (cfg_.num_classes > 2)
                 throw std::invalid_argument("BinaryFocalLoss requires binary targets");
+        }
+        if (!cfg_.custom_class_weights.empty() && cfg_.class_weight == ClassWeight::None) {
+            if (cfg_.custom_class_weights.size() != static_cast<size_t>(std::max(2, cfg_.num_classes)) ||
+                !std::all_of(cfg_.custom_class_weights.begin(), cfg_.custom_class_weights.end(),
+                             [](double w) { return std::isfinite(w) && w >= 0; }))
+                throw std::invalid_argument("custom_class_weights requires one finite nonnegative weight per class");
         }
         if (is_binary && cfg_.mode != ForeForestConfig::Mode::GBDT) {
             throw std::invalid_argument("ForeForest: Binary objectives require GBDT mode");
@@ -982,70 +958,34 @@ private:
 
     // Compute per-sample weights based on class_weight setting
     std::vector<double> compute_sample_weights_(const double* y, int n) const {
-        std::vector<double> w((size_t)n, 1.0);
-        int K_ = std::max(cfg_.num_classes - 1, 1);
-        bool is_binary = (K_ <= 1) || (cfg_.objective == ForeForestConfig::Objective::BinaryLogloss) ||
-                         (cfg_.objective == ForeForestConfig::Objective::BinaryFocalLoss);
+        const bool binary = cfg_.num_classes <= 2;
+        const int classes = binary ? 2 : cfg_.num_classes;
+        const bool automatic = cfg_.class_weight != ClassWeight::None;
+        if (!automatic && cfg_.custom_class_weights.empty() && (!binary || cfg_.scale_pos_weight == 1.0))
+            return {};
 
-        if (cfg_.class_weight == ClassWeight::None) {
-            // Only apply scale_pos_weight if set
-            if (cfg_.scale_pos_weight != 1.0 && is_binary) {
-                for (int i = 0; i < n; ++i) {
-                    w[static_cast<size_t>(i)] = (y[i] >= 0.5) ? cfg_.scale_pos_weight : 1.0;
-                }
+        std::vector<double> per_class(classes, 1.0);
+        auto class_index = [&](double label) {
+            return binary ? static_cast<int>(label >= 0.5) : static_cast<int>(label);
+        };
+        if (automatic) {
+            std::vector<int> counts(classes, 0);
+            for (int i = 0; i < n; ++i)
+                ++counts[class_index(y[i])];
+            if (!binary || (counts[0] && counts[1])) {
+                for (int c = 0; c < classes; ++c)
+                    if (counts[c])
+                        per_class[c] = static_cast<double>(n) / (static_cast<double>(classes) * counts[c]);
             }
-            return w;
+        } else {
+            if (!cfg_.custom_class_weights.empty())
+                per_class = cfg_.custom_class_weights;
+            if (binary)
+                per_class[1] *= cfg_.scale_pos_weight;
         }
-
-        if (cfg_.class_weight == ClassWeight::Balanced || cfg_.class_weight == ClassWeight::Auto) {
-            if (is_binary) {
-                // Compute n_pos, n_neg
-                int n_pos = 0, n_neg = 0;
-                for (int i = 0; i < n; ++i) {
-                    if (y[i] >= 0.5)
-                        n_pos++;
-                    else
-                        n_neg++;
-                }
-                int total = n_pos + n_neg;
-                if (total > 0 && n_pos > 0 && n_neg > 0) {
-                    double w_pos = static_cast<double>(total) / (2.0 * n_pos); // lighter weight for majority
-                    double w_neg = static_cast<double>(total) / (2.0 * n_neg); // heavier weight for minority
-                    for (int i = 0; i < n; ++i) {
-                        w[static_cast<size_t>(i)] = (y[i] >= 0.5) ? w_pos : w_neg;
-                    }
-                }
-            } else {
-                std::vector<int> counts(cfg_.num_classes, 0);
-                for (int i = 0; i < n; ++i)
-                    ++counts[static_cast<int>(y[i])];
-                for (int i = 0; i < n; ++i)
-                    w[i] = static_cast<double>(n) / (static_cast<double>(cfg_.num_classes) * counts[static_cast<int>(y[i])]);
-            }
-        } else if (cfg_.class_weight == ClassWeight::Balanced && cfg_.scale_pos_weight != 1.0 && is_binary) {
-            // Combine: use balanced weighting but scale_pos_weight overrides
-            // positive class
-            int n_pos = 0, n_neg = 0;
-            for (int i = 0; i < n; ++i) {
-                if (y[i] >= 0.5)
-                    n_pos++;
-                else
-                    n_neg++;
-            }
-            int total = n_pos + n_neg;
-            double w_neg = static_cast<double>(total) / (2.0 * n_neg);
-            for (int i = 0; i < n; ++i) {
-                w[static_cast<size_t>(i)] = (y[i] >= 0.5) ? cfg_.scale_pos_weight : w_neg;
-            }
-        } else if (!cfg_.custom_class_weights.empty()) {
-            // Manual weights
-            for (int i = 0; i < n; ++i) {
-                int c = static_cast<int>(y[i]);
-                if (c >= 0 && c < static_cast<int>(cfg_.custom_class_weights.size())) {
-                    w[static_cast<size_t>(i)] = cfg_.custom_class_weights[static_cast<size_t>(c)];
-                }
-            }
-        }
+        std::vector<double> w(n);
+        for (int i = 0; i < n; ++i)
+            w[i] = per_class[class_index(y[i])];
         return w;
     }
 
@@ -1085,10 +1025,11 @@ private:
             std::vector<std::pair<double, double>> samples;
             samples.reserve(n);
             for (int i = 0; i < n; ++i) {
-                if (!std::isfinite(y[i]) || !std::isfinite(weights[i]) || weights[i] < 0.0)
+                const double weight = weights.empty() ? 1.0 : weights[i];
+                if (!std::isfinite(y[i]) || !std::isfinite(weight) || weight < 0.0)
                     throw std::invalid_argument("Quantile regression requires finite targets and nonnegative finite weights");
-                if (weights[i] > 0.0)
-                    samples.emplace_back(y[i], weights[i]);
+                if (weight > 0.0)
+                    samples.emplace_back(y[i], weight);
             }
             return empirical_quantile_(samples);
         }
@@ -1107,18 +1048,13 @@ private:
     }
 
     void compute_grad_hess_(const double* y, int n, const std::vector<double>& F_ref, std::vector<double>& g,
-                            std::vector<double>& h) const {
+                            std::vector<double>& h, std::span<const double> sw) const {
         if ((int)F_ref.size() != n)
             throw std::invalid_argument("ForeForest: F_ref size mismatch");
         if ((int)g.size() != n || (int)h.size() != n)
             throw std::invalid_argument("ForeForest: gradient/hessian buffer size mismatch");
 
-        // Compute per-sample weights
-        std::vector<double> sw = compute_sample_weights_(y, n);
-
-        // Check if any weighting is needed
-        bool needs_weight = std::any_of(sw.begin(), sw.end(), [](double w) { return w != 1.0; });
-
+        const bool needs_weight = !sw.empty();
         if (uses_logloss_derivatives_()) {
             execx::bulk_iota(ctx_, n, [&](int i) {
                 const double p = sigmoid_(F_ref[i]);
@@ -1206,17 +1142,17 @@ private:
     void compute_grad_hess_(const double* y, int n, double scalar_F, std::vector<double>& g,
                             std::vector<double>& h) const {
         std::vector<double> F((size_t)n, scalar_F);
-        compute_grad_hess_(y, n, F, g, h);
+        compute_grad_hess_(y, n, F, g, h, compute_sample_weights_(y, n));
     }
 
     void compute_grad_hess_multiclass_(const double* labels, const std::vector<double>& margins, int class_index,
-                                       std::span<const double> weights, std::vector<double>& g,
+                                       std::span<const double> weights, std::vector<double>& mass, std::vector<double>& g,
                                        std::vector<double>& h) const {
         const int outputs = cfg_.num_classes - 1;
         executor_->parallel_for(0, N_, 1024, [&](int begin, int end) {
             for (int i = begin; i < end; ++i) {
                 const auto row = std::span(margins).subspan(static_cast<size_t>(i) * outputs, outputs);
-                const double p = std::exp(row[class_index] - multiclass::log_normalizer(row));
+                const double p = multiclass::take_class_probability(row, class_index, mass[i]);
                 const double weight = weights.empty() ? 1.0 : weights[i];
                 g[i] = weight * (p - (labels[i] == class_index));
                 h[i] = weight * std::max(1e-12, p * (1.0 - p));
@@ -1581,6 +1517,7 @@ private:
             return;
         }
 #endif
+        const auto weights = compute_sample_weights_(y, N_);
         if (K_ <= 1) {
             // Scalar path
             std::vector<double> F(N_, base_score_);
@@ -1599,7 +1536,7 @@ private:
                 std::vector<double> Fbase = compute_base_prediction_(F, dropped, pred_buffer);
 
                 const auto& F_ref = dropped.empty() ? F : Fbase;
-                compute_grad_hess_(y, N_, F_ref, g, h);
+                compute_grad_hess_(y, N_, F_ref, g, h, weights);
 
                 std::vector<int> rows = sample_rows_for_gbdt_(m, M);
                 uint64_t seed = cfg_.rng_seed + 0x9E3779B97F4A7C15ULL * (m + 1);
@@ -1667,8 +1604,7 @@ private:
         int rounds = K_ > 1 ? M / K_ : M;
         std::vector<double> F_all(static_cast<size_t>(N_) * static_cast<size_t>(K_), base_score_);
         std::vector<double> pred_buffer(N_);
-        const auto weights = cfg_.class_weight == ClassWeight::None && cfg_.scale_pos_weight == 1.0
-                                 ? std::vector<double>{} : compute_sample_weights_(y, N_);
+        std::vector<double> mass(N_);
         const bool has_valid = (Xb_valid && y_valid && N_valid > 0);
         std::vector<double> F_valid;
         std::vector<double> pred_valid_buffer;
@@ -1681,7 +1617,7 @@ private:
         for (int r = 0; r < rounds; ++r) {
             for (int c = 0; c < K_; ++c) {
                 // Compute gradients for class c (one-vs-all)
-                compute_grad_hess_multiclass_(y, F_all, c, weights, g, h);
+                compute_grad_hess_multiclass_(y, F_all, c, weights, mass, g, h);
 
                 std::vector<int> rows = sample_rows_for_gbdt_(r, rounds);
                 uint64_t seed = cfg_.rng_seed + 0x9E3779B97F4A7C15ULL * ((r * K_ + c) + 1);
@@ -1704,10 +1640,13 @@ private:
 
                 // Update F for this class and release its row routing state.
                 train_tree_predictions_(trees_.back(), pred_buffer);
-                for (int i = 0; i < N_; ++i) {
-                    F_all[static_cast<size_t>(i) * static_cast<size_t>(K_) + static_cast<size_t>(c)] +=
-                        cfg_.learning_rate * pred_buffer[i];
-                }
+                executor_->parallel_for(0, N_, 1024, [&](int begin, int end) {
+                    for (int i = begin; i < end; ++i) {
+                        double& margin = F_all[static_cast<size_t>(i) * K_ + c];
+                        margin += cfg_.learning_rate * pred_buffer[i];
+                        mass[i] += std::exp(margin);
+                    }
+                });
                 if (has_valid) {
                     predict_tree_on_binned_(trees_.back(), *Xb_valid, N_valid, P_, Xraw_valid, pred_valid_buffer);
                     for (int i = 0; i < N_valid; ++i)
@@ -1776,7 +1715,7 @@ private:
     std::vector<double> compute_base_prediction_(const std::vector<double>& F, const std::vector<int>& dropped,
                                                  std::vector<double>& pred_buffer) const {
         if (dropped.empty())
-            return F;
+            return {};
 
         std::vector<double> Fbase = F;
         for (int t : dropped) {
@@ -1881,6 +1820,7 @@ private:
     void train_fwboost_(std::vector<double>& g, std::vector<double>& h, const double* y,
                         const QuantizedDataset* Xb_valid, int N_valid, const double* y_valid,
                         const double* Xraw_valid) {
+        const auto weights = compute_sample_weights_(y, N_);
         const int M = cfg_.n_estimators;
         std::vector<double> F(N_, base_score_);
         std::vector<double> pred_buffer(N_);
@@ -1894,7 +1834,7 @@ private:
         int rounds_without_improve = 0;
 
         for (int m = 0; m < M; ++m) {
-            compute_grad_hess_(y, N_, F, g, h);
+            compute_grad_hess_(y, N_, F, g, h, weights);
 
             std::vector<int> rows = sample_rows_for_fw_();
             uint64_t seed = cfg_.rng_seed + 0x9E3779B97F4A7C15ULL * (m + 1);
@@ -2065,6 +2005,25 @@ private:
     }
 
     // ===================== Prediction ===========================
+    std::vector<double> predict_input_(const double* X, int N, int P, bool apply_link) const {
+        if (!ghs_->binner())
+            throw std::runtime_error("ForeForest: model not fitted");
+        const bool transform = efb_active_ || ordered_categorical_active_;
+        if (P != (transform ? original_P_ : P_))
+            throw std::invalid_argument("ForeForest: P mismatch");
+        if (N == 0)
+            return {};
+        if (!X || N < 0)
+            throw std::invalid_argument("ForeForest: invalid prediction input");
+        std::vector<double> transformed;
+        if (transform) {
+            transformed = transform_input_(X, N, P);
+            X = transformed.data();
+        }
+        auto codes = ghs_->binner()->prebin_compact(X, N, P_, "hist", -1, executor_.get());
+        return finalize_prediction_(predict_from_binned_(*codes, N, P_, X), apply_link);
+    }
+
     std::vector<double> predict_from_binned_(const QuantizedDataset& Xb, int N, int /*P*/,
                                              const double* Xraw_for_neural) const {
         int K_ = std::max(cfg_.num_classes - 1, 1);
@@ -2080,17 +2039,20 @@ private:
         // the training executor (sized for training's short phases).
         ParallelExecutor& pool = cfg_.threads > 0 ? *executor_ : *default_parallel_executor();
         Xb.visit_codes([&](auto codes) {
-            using Code = typename decltype(codes)::value_type;
             pool.parallel_for(0, N, rows_per_batch, [&](int row_begin, int row_end) {
-                for (int row = row_begin; row < row_end; ++row) {
-                    const Code* row_binned = codes.data() + static_cast<size_t>(row) * static_cast<size_t>(P_);
-                    double* row_output = out.data() + static_cast<size_t>(row) * static_cast<size_t>(K_);
-                    for (size_t tree_index = 0; tree_index < trees_.size(); ++tree_index) {
-                        const int tree_class = K_ <= 1 ? 0 : static_cast<int>(tree_index % static_cast<size_t>(K_));
-                        row_output[tree_class] +=
-                            bagging_scale * tree_weights_[tree_index] *
-                            trees_[tree_index].predict_one_binned_typed(row_binned, row, Xraw_for_neural);
+                // Traverse one tree for a small tile before fetching the next
+                // tree. Each row still accumulates tree weights in model order.
+                constexpr int tile_size = 64;
+                for (int first = row_begin; first < row_end;) {
+                    const int last = first + std::min(tile_size, row_end - first);
+                    for (size_t t = 0; t < trees_.size(); ++t) {
+                        const int c = K_ == 1 ? 0 : static_cast<int>(t % static_cast<size_t>(K_));
+                        const double weight = bagging_scale * tree_weights_[t];
+                        trees_[t].add_binned_predictions(codes.data() + static_cast<size_t>(first) * P_,
+                            first, last - first, Xraw_for_neural, weight,
+                            out.data() + static_cast<size_t>(first) * K_ + c, K_);
                     }
+                    first = last;
                 }
             });
         });
@@ -2098,42 +2060,32 @@ private:
     }
 
     std::vector<double> finalize_prediction_(std::vector<double> out, bool apply_link) const {
-        int K_ = std::max(cfg_.num_classes - 1, 1);
-        if (K_ <= 1) {
-            // Scalar path
-            if (cfg_.mode == ForeForestConfig::Mode::GBDT || cfg_.mode == ForeForestConfig::Mode::FWBoost) {
-                for (double& v : out)
-                    v += base_score_;
-                if (apply_link && (cfg_.objective == ForeForestConfig::Objective::BinaryLogloss ||
-                                   cfg_.objective == ForeForestConfig::Objective::BinaryFocalLoss)) {
-                    for (double& v : out)
-                        v = sigmoid_(v);
-                }
+        const int margins = std::max(cfg_.num_classes - 1, 1);
+        const int rows = static_cast<int>(out.size() / static_cast<size_t>(margins));
+        const bool boosting = cfg_.mode != ForeForestConfig::Mode::Bagging;
+        const bool binary_link = margins == 1 && boosting && apply_link &&
+            (cfg_.objective == ForeForestConfig::Objective::BinaryLogloss ||
+             cfg_.objective == ForeForestConfig::Objective::BinaryFocalLoss);
+        const bool softmax = margins > 1 && apply_link;
+        if (!boosting && !softmax)
+            return out;
+
+        const size_t classes = static_cast<size_t>(margins) + 1;
+        std::vector<double> probabilities(softmax ? rows * classes : 0);
+        executor_->parallel_for(0, rows, std::max(256, 4096 / margins), [&](int begin, int end) {
+            for (int row = begin; row < end; ++row) {
+                auto values = std::span(out).subspan(static_cast<size_t>(row) * margins, margins);
+                if (boosting)
+                    for (double& v : values)
+                        v += base_score_;
+                if (binary_link)
+                    values.front() = sigmoid_(values.front());
+                if (softmax)
+                    multiclass::probabilities(values, std::span(probabilities).subspan(row * classes, classes));
             }
-        } else {
-            // Multiclass: K-1 raw margins -> softmax to get class probabilities
-            if (cfg_.mode == ForeForestConfig::Mode::GBDT || cfg_.mode == ForeForestConfig::Mode::FWBoost) {
-                for (size_t i = 0; i < out.size(); ++i) {
-                    out[i] += base_score_;
-                }
-            }
-            if (apply_link && cfg_.objective == ForeForestConfig::Objective::BinaryLogloss) {
-                // Binary: sigmoid on the single class vs rest
-                for (double& v : out)
-                    v = sigmoid_(v);
-            } else if (apply_link && K_ >= 2) {
-                // Multiclass: probabilities for all K + 1 classes (the K
-                // explicit margins plus the implicit last class at logit 0).
-                const size_t rows = out.size() / static_cast<size_t>(K_);
-                const size_t classes = static_cast<size_t>(K_) + 1;
-                std::vector<double> prob(rows * classes);
-                for (size_t i = 0; i < rows; ++i) {
-                    multiclass::probabilities(std::span(out).subspan(i * K_, K_),
-                                              std::span(prob).subspan(i * classes, classes));
-                }
-                out = std::move(prob);
-            }
-        }
+        });
+        if (softmax)
+            return probabilities;
         return out;
     }
 

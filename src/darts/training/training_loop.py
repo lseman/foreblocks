@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import contextlib
 import faulthandler
+import math
 import os
 import sys
 import time
+from collections.abc import Generator
 from dataclasses import replace
 from typing import Any
 
@@ -58,6 +60,7 @@ from ..utils.training_helpers import (
     unpack_forecasting_batch,
 )
 from .data import create_bilevel_loaders
+from .hardware import HardwareCostTable, HardwareObjective
 
 # ---------------------------------------------------------------------------
 # Public entry-point
@@ -126,6 +129,21 @@ def _prepare_edge_routing(model: nn.Module) -> None:
             prepare()
 
 
+@contextlib.contextmanager
+def _fair_weight_paths(model: nn.Module, enabled: bool):
+    edges = [
+        module for module in model.modules()
+        if getattr(module, "op_gdas", False) and hasattr(module, "fair_weight_sampling")
+    ] if enabled else []
+    for edge in edges:
+        edge.fair_weight_sampling = True
+    try:
+        yield
+    finally:
+        for edge in edges:
+            edge.fair_weight_sampling = False
+
+
 def train_darts_model(
     model: nn.Module,
     train_loader,
@@ -141,6 +159,25 @@ def train_darts_model(
     Run-local scheduling adjustments never mutate the caller's configuration.
     The caller owns history recording.
     """
+    return next(_train_darts_rungs(
+        model, train_loader, val_loader, config=config, device=device,
+        alpha_tracker=alpha_tracker, compute_metrics=compute_metrics,
+    ))
+
+
+def _train_darts_rungs(
+    model: nn.Module,
+    train_loader,
+    val_loader,
+    *,
+    config: DARTSTrainConfig,
+    device: str,
+    alpha_tracker: AlphaTracker,
+    compute_metrics: bool = False,
+    rung_epochs: tuple[int, ...] = (),
+    hardware_table: HardwareCostTable | None = None,
+) -> Generator[dict[str, Any], None, None]:
+    """Yield promotion scores while keeping the live training state suspended."""
     config = replace(config)
     _enable_fatal_signal_tracebacks()
     loss_fn = get_loss_function(config.loss_type)
@@ -161,13 +198,19 @@ def train_darts_model(
         # gate it on a minimum epoch budget.
         torch.backends.cudnn.benchmark = config.epochs >= 10
 
-    # Warm-up must leave room for at least one architecture-update epoch.
-    # The arch loop runs only when ``epoch >= warmup_epochs``; with the default
-    # warmup_epochs=2 a 2-epoch run (epochs 0,1) would never update the
-    # architecture at all — training weights but doing zero search. Cap warmup
-    # so short rungs still search.
-    if config.warmup_epochs >= config.epochs:
-        config.warmup_epochs = max(0, config.epochs - 1)
+    # Leave at least one eligible architecture update before the first cut.
+    first_budget = rung_epochs[0] if rung_epochs else config.epochs
+    config.warmup_epochs = min(config.warmup_epochs, max(0, first_budget - 1))
+    promotion_epochs = set(rung_epochs[:-1])
+
+    hardware_weights = (config.hardware_latency_weight, config.hardware_memory_weight)
+    if any(not math.isfinite(weight) or weight < 0 for weight in hardware_weights):
+        raise ValueError("hardware objective weights must be finite and non-negative")
+    if any(hardware_weights) and hardware_table is None:
+        hardware_table = HardwareCostTable(
+            config.hardware_profile_batch_size, config.hardware_profile_repeats,
+        )
+    profiled_signature = None
 
     resolved_engine_variant = None
     if config.engine is not None:
@@ -241,7 +284,9 @@ def train_darts_model(
 
     # ── Schedulers ────────────────────────────────────────────────────────
     arch_scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
-        arch_optimizer, T_max=config.epochs, eta_min=config.arch_learning_rate * 0.01
+        arch_optimizer,
+        T_max=max(1, config.epochs - config.warmup_epochs - 1),
+        eta_min=config.arch_learning_rate * 0.01,
     )
     model_scheduler = torch.optim.lr_scheduler.OneCycleLR(
         model_optimizer,
@@ -386,8 +431,12 @@ def train_darts_model(
         if hasattr(model, "set_drnas_concentration"):
             model.set_drnas_concentration(current_drnas_concentration)
 
-        if config.progressive_shrinking and hasattr(
-            model, "schedule_progressive_stage"
+        # Each candidate already has a screened operation pool. The legacy
+        # stage transition rebuilds its modules and invalidates optimizer refs.
+        if (
+            not rung_epochs
+            and config.progressive_shrinking
+            and hasattr(model, "schedule_progressive_stage")
         ):
             model.schedule_progressive_stage(epoch=epoch, total_epochs=config.epochs)
 
@@ -428,6 +477,19 @@ def train_darts_model(
 
         if epoch % 5 == 0:
             alpha_values.append(alpha_tracker.extract_alpha_values(model))
+
+        if hardware_table is not None:
+            edges = [module for module in model.modules() if hasattr(module, "fair_weight_sampling")]
+            signature = tuple((id(edge), tuple(edge.available_ops)) for edge in edges)
+            if signature != profiled_signature:
+                architecture_loss_config = replace(
+                    architecture_loss_config,
+                    hardware_objective=HardwareObjective(
+                        tuple((edge, hardware_table.for_edge(edge)) for edge in edges),
+                        *hardware_weights,
+                    ),
+                )
+                profiled_signature = signature
 
         # -- Architecture parameter updates ----------------------------------
         _arch_freq = _dynamic_arch_update_freq(
@@ -536,7 +598,8 @@ def train_darts_model(
                         config=architecture_loss_config,
                     )
                     total_arch_loss = arch_result.loss
-                    last_edge_entropy = float(arch_result.edge_entropy.detach().item())
+                    if config.verbose:
+                        last_edge_entropy = float(arch_result.edge_entropy.detach().item())
                     last_edge_sharpen_weight = arch_result.edge_sharpen_weight
 
                 # Restore DARTS-PT perturbation before optimizer step.
@@ -576,8 +639,6 @@ def train_darts_model(
                 if config.verbose and hasattr(model, "forecast_encoder"):
                     _log_arch_gradients(model)
 
-            bilevel_optimizer.step_scheduler()
-
             if config.verbose:
                 with torch.no_grad():
                     alpha_tracker.log_architecture_update_block(
@@ -590,28 +651,32 @@ def train_darts_model(
                         hessian_penalty=hessian_penalty,
                     )
 
+        if config.warmup_epochs <= epoch < config.epochs - 1:
+            bilevel_optimizer.step_scheduler()
+
         # Architecture updates may change edge importance. Resolve the discrete
         # topology once here instead of synchronizing in every model forward.
         _prepare_edge_routing(model)
 
         # -- Model parameter updates ----------------------------------------
-        avg_train_loss = _run_model_training_epoch(
-            model=model,
-            train_model_loader=train_model_loader,
-            model_params=model_params,
-            model_optimizer=model_optimizer,
-            model_scheduler=model_scheduler,
-            scaler=scaler,
-            loss_fn=loss_fn,
-            gradient_accumulation_steps=config.gradient_accumulation_steps,
-            device=device,
-            use_amp=config.use_amp,
-            verbose=config.verbose,
-            epoch=epoch,
-            max_batches=config.max_train_batches,
-            engine_variant=resolved_engine_variant,
-            engine_cfg=config.engine,
-        )
+        with _fair_weight_paths(model, config.fair_weight_sampling):
+            avg_train_loss = _run_model_training_epoch(
+                model=model,
+                train_model_loader=train_model_loader,
+                model_params=model_params,
+                model_optimizer=model_optimizer,
+                model_scheduler=model_scheduler,
+                scaler=scaler,
+                loss_fn=loss_fn,
+                gradient_accumulation_steps=config.gradient_accumulation_steps,
+                device=device,
+                use_amp=config.use_amp,
+                verbose=config.verbose,
+                epoch=epoch,
+                max_batches=config.max_train_batches,
+                engine_variant=resolved_engine_variant,
+                engine_cfg=config.engine,
+            )
 
         avg_val_loss = _run_validation_epoch(
             model=model,
@@ -624,20 +689,6 @@ def train_darts_model(
         )
         train_losses.append(avg_train_loss)
         val_losses.append(avg_val_loss)
-
-        # -- Hybrid pruning --------------------------------------------------
-        _maybe_prune(
-            model=model,
-            epoch=epoch,
-            epochs=config.epochs,
-            progressive_shrinking=config.progressive_shrinking,
-            hybrid_pruning_start_epoch=config.hybrid_pruning_start_epoch,
-            hybrid_pruning_interval=config.hybrid_pruning_interval,
-            hybrid_pruning_base_threshold=config.hybrid_pruning_base_threshold,
-            hybrid_pruning_strategy=config.hybrid_pruning_strategy,
-            hybrid_pruning_freeze_logit=config.hybrid_pruning_freeze_logit,
-            verbose=config.verbose,
-        )
 
         # -- Early stopping --------------------------------------------------
         if avg_val_loss < best_val_loss:
@@ -654,10 +705,24 @@ def train_darts_model(
                 swa_model.update_parameters(model)
         else:
             patience_counter += 1
-            if patience_counter >= config.patience:
+            if not rung_epochs and patience_counter >= config.patience:
                 if config.verbose:
                     print(f"\nEarly stopping at epoch {epoch + 1}")
                 break
+
+        # -- Hybrid pruning --------------------------------------------------
+        _maybe_prune(
+            model=model,
+            epoch=epoch,
+            epochs=config.epochs,
+            progressive_shrinking=config.progressive_shrinking,
+            hybrid_pruning_start_epoch=config.hybrid_pruning_start_epoch,
+            hybrid_pruning_interval=config.hybrid_pruning_interval,
+            hybrid_pruning_base_threshold=config.hybrid_pruning_base_threshold,
+            hybrid_pruning_strategy=config.hybrid_pruning_strategy,
+            hybrid_pruning_freeze_logit=config.hybrid_pruning_freeze_logit,
+            verbose=config.verbose,
+        )
 
         if config.verbose and hasattr(epoch_pbar, "set_postfix"):
             epoch_pbar.set_postfix(
@@ -669,6 +734,22 @@ def train_darts_model(
                     "conc": f"{current_drnas_concentration:.1f}",
                 }
             )
+
+        if epoch + 1 in promotion_epochs:
+            # Paused candidates can share the GPU without retaining their Adam
+            # moments on it. CPU step counters keep their original placement.
+            parked = []
+            for optimizer in (model_optimizer, arch_optimizer):
+                for state in optimizer.state.values():
+                    for key, value in state.items():
+                        if isinstance(value, torch.Tensor) and value.is_cuda:
+                            parked.append((state, key, value.device))
+                            state[key] = value.cpu()
+            value = None
+            yield {"model": model, "best_val_loss": best_val_loss}
+            for state, key, original_device in parked:
+                state[key] = state[key].to(original_device)
+            parked.clear()
 
     if config.verbose and hasattr(epoch_pbar, "close"):
         epoch_pbar.close()
@@ -707,7 +788,8 @@ def train_darts_model(
 
     # ── Load best weights ─────────────────────────────────────────────────
     restore_progressive_state(model, best_progressive_state)
-    _safe_load_state(model, best_state, verbose=config.verbose)
+    if best_state is not None:
+        _safe_load_state(model, best_state, verbose=config.verbose)
 
     if hasattr(model, "ensure_float32_dtype"):
         model.ensure_float32_dtype()
@@ -740,7 +822,10 @@ def train_darts_model(
         "training_time": training_time,
         "final_metrics": final_metrics,
     }
-    return results
+    if hardware_table is not None:
+        results["hardware_profile_entries"] = len(hardware_table.entries)
+        results["hardware_profile_cuda_peak_bytes"] = hardware_table.cuda_peak_memory_bytes
+    yield results
 
 
 # ---------------------------------------------------------------------------
@@ -832,8 +917,8 @@ def _run_model_training_epoch(
                 model_optimizer.zero_grad()
                 batches_since_step = 0
 
-        batch_loss = float(loss.detach()) * accumulation_steps
-        epoch_train_loss += batch_loss
+        batch_loss = raw_loss.detach().float()
+        epoch_train_loss = epoch_train_loss + batch_loss
 
         if verbose and hasattr(batch_pbar, "set_postfix"):
             batch_pbar.set_postfix(
@@ -863,7 +948,7 @@ def _run_model_training_epoch(
             model_scheduler.step()
             model_optimizer.zero_grad()
 
-    return epoch_train_loss / max(batches_seen, 1)
+    return float(epoch_train_loss) / max(batches_seen, 1)
 
 
 def _run_validation_epoch(
@@ -902,7 +987,7 @@ def _run_validation_epoch(
                 _crash_trace(f"val batch {batch_idx} forward", device),
                 autocast_ctx(device, enabled=use_amp),
             ):
-                val_loss += loss_fn(model(x, **model_kwargs), y).item()
+                val_loss = val_loss + loss_fn(model(x, **model_kwargs), y).float()
             if verbose and hasattr(val_pbar, "set_postfix"):
                 val_pbar.set_postfix(
                     {"val_loss": f"{val_loss / max(batches_seen, 1):.4f}"}
@@ -910,4 +995,4 @@ def _run_validation_epoch(
         if verbose and hasattr(val_pbar, "close"):
             val_pbar.close()
 
-    return val_loss / max(batches_seen, 1)
+    return float(val_loss) / max(batches_seen, 1)

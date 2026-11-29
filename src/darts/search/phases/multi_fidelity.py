@@ -18,11 +18,11 @@ import datetime
 import logging
 import os
 import time
+from itertools import islice
 from typing import Any
 
-import torch
-
 from ...config import DARTSTrainConfig
+from ...training.hardware import HardwareCostTable
 from ...utils.training_helpers import reset_model_parameters
 from ..candidates.pool_scoring import rescore_candidates_poolwise
 from ..reporting.stats_reporting import (
@@ -35,7 +35,12 @@ from .phase_stats import (
     _p3_csv_rows,
     _persist_stats,
 )
-from .phase_utils import _resolve_phase3_rung_epochs, _run_phase1_benchmark
+from .phase_utils import (
+    _refine_screening_cutoff,
+    _resolve_phase3_rung_epochs,
+    _run_phase1_benchmark,
+    _score_fixed_cutoff_trial,
+)
 
 # ---------------------------------------------------------------------------
 # Public entry-point
@@ -156,10 +161,22 @@ def run_multi_fidelity_search(
     # documented MultiFidelitySearchConfig field (see config.py).
     candidate_timeout = float(kwargs.pop("candidate_timeout", 120.0))
     phase1_rescore_mode = str(kwargs.pop("phase1_rescore_mode", "pool")).lower()
+    screening_batches = max(1, int(kwargs.pop("screening_refinement_batches", 3)))
+    fixed_trial_batches = int(kwargs.pop("screening_fixed_trial_batches", 0))
+    fixed_trial_val_batches = int(kwargs.pop("screening_fixed_trial_val_batches", 4))
+    if fixed_trial_batches < 0 or fixed_trial_val_batches < 1:
+        raise ValueError("fixed trial batch limits must be non-negative for training and positive for validation")
+    if fixed_trial_batches:
+        screening_batches = 1
+    screening_margin = float(kwargs.pop("screening_refinement_margin", 0.1))
+    if not 0.0 <= screening_margin <= 1.0:
+        raise ValueError("screening_refinement_margin must be between 0 and 1")
+    screening_max_per_side = max(1, int(kwargs.pop("screening_refinement_max_per_side", 3)))
     phase3_reduction_factor = max(2, int(kwargs.pop("phase3_reduction_factor", 2)))
     phase3_min_epoch_budget = max(1, int(kwargs.pop("phase3_min_epoch_budget", 2)))
     phase3_rung_epochs = kwargs.pop("phase3_rung_epochs", None)
     phase3_verbose = bool(kwargs.pop("phase3_verbose", True))
+    fair_weight_sampling = bool(kwargs.pop("fair_weight_sampling", True))
     final_train_max_batches = kwargs.pop("final_train_max_batches", None)
     final_val_max_batches = kwargs.pop("final_val_max_batches", None)
     final_test_max_batches = kwargs.pop("final_test_max_batches", None)
@@ -171,6 +188,10 @@ def run_multi_fidelity_search(
         k: kwargs.pop(k)
         for k in (
             "op_gdas",
+            "hardware_latency_weight",
+            "hardware_memory_weight",
+            "hardware_profile_batch_size",
+            "hardware_profile_repeats",
             "moe_balance_weight",
             "transformer_exploration_weight",
             "beta_darts_weight",
@@ -217,26 +238,15 @@ def run_multi_fidelity_search(
     logger.info(phase1_msg)
     phase1_task_times: list[float] = []
 
-    def _make_threadsafe_eval_loader(base_loader):
-        """Create a per-task eval loader to avoid sharing DataLoader iterators across threads."""
-        bs = getattr(base_loader, "batch_size", None)
-        if bs is None:
-            bs = 32
-        return torch.utils.data.DataLoader(
-            base_loader.dataset,
-            batch_size=bs,
-            shuffle=False,
-            pin_memory=bool(getattr(base_loader, "pin_memory", False)),
-            num_workers=0,
-            persistent_workers=False,
-            drop_last=False,
-        )
+    t_p1_0 = time.perf_counter()
+    # Reuse the same validation data across candidates, including when the
+    # caller provides a custom sampler or collate function.
+    screening_data = tuple(islice(val_loader, screening_batches))
 
     def _generate_and_eval(cid: int) -> dict[str, Any]:
-        local_val_loader = _make_threadsafe_eval_loader(val_loader)
         return trainer._evaluate_search_candidate(
             candidate_id=cid,
-            val_loader=local_val_loader,
+            val_loader=screening_data[:1],
             max_samples=max_samples,
             num_batches=1,
             include_timing=True,
@@ -253,7 +263,6 @@ def run_multi_fidelity_search(
         else:
             logger.info(f"[P1] {completed}/{num_candidates} failed")
 
-    t_p1_0 = time.perf_counter()
     candidates = trainer._run_parallel_candidate_collection(
         num_candidates=num_candidates,
         candidate_fn=_generate_and_eval,
@@ -317,11 +326,58 @@ def run_multi_fidelity_search(
     print(f"\n=== {phase2_msg} ===")
     logger.info(phase2_msg)
     t_p2_0 = time.perf_counter()
+    # Candidate collection can finish out of order. Fix exact-score ties by id.
+    candidates.sort(key=lambda candidate: candidate["candidate_id"])
     top_candidates = trainer._select_top_candidates(candidates, top_k)
+    def _evaluate_refinement(candidate):
+        try:
+            if fixed_trial_batches:
+                return _score_fixed_cutoff_trial(
+                    trainer, candidate, trial_train_data, trial_val_data,
+                    train_batches=fixed_trial_batches, val_batches=fixed_trial_val_batches,
+                )
+            return trainer.evaluate_zero_cost_metrics(
+                candidate["model"], screening_data,
+                max_samples=max_samples, num_batches=len(screening_data),
+            )
+        except Exception as error:
+            logger.warning(
+                "[P2] refinement failed for candidate %s: %r",
+                candidate["candidate_id"], error,
+            )
+            return {"aggregate_score": float("-inf")}
+
+    refined = []
+    trial_train_data = trial_val_data = ()
+    if fixed_trial_batches:
+        trial_train_data = tuple(islice(train_loader, fixed_trial_batches))
+        trial_val_data = tuple(islice(val_loader, fixed_trial_val_batches))
+        if not trial_train_data or not trial_val_data:
+            raise ValueError("fixed cutoff trials require training and validation batches")
+    if fixed_trial_batches or len(screening_data) > 1:
+        top_candidates, refined = _refine_screening_cutoff(
+            candidates, top_k,
+            evaluate=_evaluate_refinement,
+            margin=screening_margin,
+            max_per_side=screening_max_per_side,
+            poolwise=not fixed_trial_batches and phase1_rescore_mode == "pool",
+            diversity_bonus=not fixed_trial_batches,
+        )
     top_k_eff = len(top_candidates)
     t_p2 = time.perf_counter() - t_p2_0
 
-    phase_summary["phase2"] = {"wall_time_sec": float(t_p2), "top_k_eff": top_k_eff}
+    phase_summary["phase2"] = {
+        "wall_time_sec": float(t_p2),
+        "top_k_eff": top_k_eff,
+        "refinement_candidate_ids": [candidate["candidate_id"] for candidate in refined],
+        "refinement_batches": (
+            (len(trial_val_data) if fixed_trial_batches else len(screening_data)) if refined else 0
+        ),
+        "fixed_trial_batches": len(trial_train_data) if refined else 0,
+        "refinement_applied": any(
+            "screening_refinement" in candidate for candidate in candidates
+        ),
+    }
     for i, c in enumerate(top_candidates):
         logger.info(
             f"[P2] {i + 1}: score={c['score']:.4f} "
@@ -350,10 +406,27 @@ def run_multi_fidelity_search(
     p3_task_times: list[float] = []
     p3_search_times: list[float] = []
     p3_derive_times: list[float] = []
+    rung_config = DARTSTrainConfig(
+        epochs=rung_epochs[-1],
+        fair_weight_sampling=fair_weight_sampling,
+        use_swa=False,
+        use_amp=use_amp,
+        verbose=phase3_verbose,
+        **train_kwargs,
+    )
+    hardware_table = None
+    if rung_config.hardware_latency_weight or rung_config.hardware_memory_weight:
+        hardware_table = HardwareCostTable(
+            rung_config.hardware_profile_batch_size, rung_config.hardware_profile_repeats,
+        )
     asha_states = [
         {
             "candidate": cand,
-            "model": cand["model"],
+            "training": trainer._train_darts_rungs(
+                cand["model"], train_loader, val_loader,
+                train_config=rung_config, rung_epochs=tuple(rung_epochs),
+                hardware_table=hardware_table,
+            ),
             "epochs_trained": 0,
             "search_results": None,
             "mixed_val_loss": float("inf"),
@@ -396,25 +469,13 @@ def run_multi_fidelity_search(
 
             t_c0 = time.perf_counter()
             t_s0 = time.perf_counter()
-            search_results = trainer.train_darts_model(
-                model=state["model"],
-                train_loader=train_loader,
-                val_loader=val_loader,
-                train_config=DARTSTrainConfig(
-                    epochs=delta_epochs,
-                    use_swa=False,
-                    use_amp=use_amp,
-                    verbose=phase3_verbose,
-                    **train_kwargs,
-                ),
-                # Phase 3 only reads best_val_loss; skip the extra final-metrics
-                # validation pass on every candidate×rung call.
-                compute_metrics=False,
-            )
+            search_results = next(state["training"])
+            if rung_idx == len(rung_epochs) - 1:
+                state["training"].close()
+                trainer.training_history.append(search_results)
             t_search = time.perf_counter() - t_s0
             t_total = time.perf_counter() - t_c0
 
-            state["model"] = search_results["model"]
             state["search_results"] = search_results
             state["epochs_trained"] = int(rung_epoch)
             state["mixed_val_loss"] = float(search_results["best_val_loss"])
@@ -474,6 +535,8 @@ def run_multi_fidelity_search(
                 "results": round_rows,
                 "promoted_candidate_ids": promoted_ids,
             })
+            for eliminated in asha_states[keep:]:
+                eliminated["training"].close()
             asha_states = asha_states[:keep]
         else:
             phase3_rounds.append({
@@ -550,6 +613,7 @@ def run_multi_fidelity_search(
         "derive_eval_std_sec": p3_ds,
         "rung_epochs": [int(x) for x in rung_epochs],
         "reduction_factor": int(phase3_reduction_factor),
+        "fair_weight_sampling": rung_config.fair_weight_sampling,
         "max_train_batches": train_kwargs.get("max_train_batches"),
         "max_val_batches": train_kwargs.get("max_val_batches"),
         "rounds": phase3_rounds,
@@ -762,10 +826,20 @@ def run_multi_fidelity_search(
             "retrain_final_from_scratch": bool(retrain_final_from_scratch),
             "discrete_arch_threshold": float(discrete_arch_threshold),
             "phase1_rescore_mode": phase1_rescore_mode,
+            "screening_refinement_batches": screening_batches,
+            "screening_fixed_trial_batches": fixed_trial_batches,
+            "screening_fixed_trial_val_batches": fixed_trial_val_batches,
+            "screening_refinement_margin": screening_margin,
+            "screening_refinement_max_per_side": screening_max_per_side,
             "phase3_reduction_factor": int(phase3_reduction_factor),
             "phase3_min_epoch_budget": int(phase3_min_epoch_budget),
             "phase3_rung_epochs": [int(x) for x in rung_epochs],
             "phase3_verbose": bool(phase3_verbose),
+            "fair_weight_sampling": fair_weight_sampling,
+            "hardware_latency_weight": rung_config.hardware_latency_weight,
+            "hardware_memory_weight": rung_config.hardware_memory_weight,
+            "hardware_profile_batch_size": rung_config.hardware_profile_batch_size,
+            "hardware_profile_repeats": rung_config.hardware_profile_repeats,
             "final_train_max_batches": (
                 None
                 if final_train_max_batches is None
@@ -788,6 +862,12 @@ def run_multi_fidelity_search(
         summary["stats_dir"] = out_base
 
     trainer.search_history.append(summary)
+    if hardware_table is not None:
+        summary["hardware_profile"] = {
+            "operations": hardware_table.records(),
+            "cuda_peak_bytes_before_last_reset": hardware_table.cuda_peak_memory_bytes,
+        }
+
     trainer.final_model = final_results["model"]
 
     logger.info("Multi-fidelity search completed")
