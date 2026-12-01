@@ -1,0 +1,59 @@
+{
+  "dataset_sha256": "f18de3ad269cef59bb07b5438d79bb3042d3be49bdeecf01c1cd6d29695ee066",
+  "torch": "2.14.0+cu130",
+  "device": "NVIDIA GeForce RTX 5090",
+  "daily_seasonal_naive": {
+    "mse": 0.045821234583854675,
+    "mae_original_units": 1.525611162185669
+  },
+  "runs": [
+    {
+      "backend": "GatedDeltaNetBackend",
+      "seed": 17,
+      "best_step": 200,
+      "validation_mse": 0.07014251500368118,
+      "mse": 0.0666239857673645,
+      "mae_original_units": 1.8510137796401978
+    },
+    {
+      "backend": "PreconditionedGatedDeltaNetBackend",
+      "seed": 17,
+      "best_step": 300,
+      "validation_mse": 0.06820627301931381,
+      "mse": 0.08450106531381607,
+      "mae_original_units": 2.1584651470184326
+    },
+    {
+      "backend": "GatedDeltaNetBackend",
+      "seed": 29,
+      "best_step": 200,
+      "validation_mse": 0.06889960914850235,
+      "mse": 0.06879133731126785,
+      "mae_original_units": 1.8722442388534546
+    },
+    {
+      "backend": "PreconditionedGatedDeltaNetBackend",
+      "seed": 29,
+      "best_step": 200,
+      "validation_mse": 0.0696122944355011,
+      "mse": 0.07007167488336563,
+      "mae_original_units": 1.8905837535858154
+    },
+    {
+      "backend": "GatedDeltaNetBackend",
+      "seed": 43,
+      "best_step": 200,
+      "validation_mse": 0.07232525199651718,
+      "mse": 0.07525072991847992,
+      "mae_original_units": 1.994022011756897
+    },
+    {
+      "backend": "PreconditionedGatedDeltaNetBackend",
+      "seed": 43,
+      "best_step": 200,
+      "validation_mse": 0.07212572544813156,
+      "mse": 0.07861757278442383,
+      "mae_original_units": 2.0472424030303955
+    }
+  ]
+}

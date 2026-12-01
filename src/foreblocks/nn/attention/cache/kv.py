@@ -296,10 +296,11 @@ class StaticKVCache:
             and hasattr(compiler, "is_compiling")
             and compiler.is_compiling()
         )
-        if not is_compiling:
-            if positions.numel() and bool((positions < 0).any()):
-                raise ValueError("cache_position cannot contain negative positions")
-            if positions.numel() and bool((positions >= self.max_cache_len).any()):
+        if not is_compiling and positions.numel():
+            invalid = (positions < 0) | (positions >= self.max_cache_len)
+            if bool(invalid.any()):
+                if bool((positions < 0).any()):
+                    raise ValueError("cache_position cannot contain negative positions")
                 raise ValueError("cache_position exceeds max_cache_len")
 
         indices = positions[:, None, :, None].expand_as(key_states)
@@ -312,13 +313,19 @@ class StaticKVCache:
             old_values = self.values.gather(2, indices)
             key_states = torch.where(active_values, key_states, old_keys)
             value_states = torch.where(active_values, value_states, old_values)
-        else:
-            active = torch.ones(batch_size, device=self.keys.device, dtype=torch.bool)
         self.keys.scatter_(2, indices, key_states)
         self.values.scatter_(2, indices, value_states)
         if token_count:
-            next_lengths = torch.maximum(self.lengths, positions.max(dim=1).values + 1)
-            self.lengths.copy_(torch.where(active, next_lengths, self.lengths))
+            if cache_position is None:
+                increment = (
+                    token_count if update_mask is None else active.long() * token_count
+                )
+                self.lengths.add_(increment)
+            else:
+                next_lengths = torch.maximum(self.lengths, positions.amax(dim=1) + 1)
+                if update_mask is not None:
+                    next_lengths = torch.where(active, next_lengths, self.lengths)
+                self.lengths.copy_(next_lengths)
         # Return fixed-shape tensors; the attention path masks unused capacity.
         return self.keys, self.values
 
@@ -434,7 +441,9 @@ class StaticKVProvider(KVProvider):
             if positions.ndim == 1:
                 return positions[0].expand(batch_size)
             return positions[:, 0]
-        return self.cache.lengths.to(device=device)
+        # update() advances lengths in place before attention constructs its
+        # causal mask. Every query must retain its pre-update position.
+        return self.cache.lengths.to(device=device, copy=True)
 
 
 class PagedKVProvider(KVProvider):
@@ -459,43 +468,45 @@ class PagedKVProvider(KVProvider):
         kv_latent: torch.Tensor | None = None,
         batch_idx: int | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        if self.use_mla:
-            if kv_latent is None:
-                raise ValueError("MLA paged provider expects kv_latent.")
-            if self.k_up_proj is None or self.v_up_proj is None:
-                raise RuntimeError(
-                    "MLA projections are not configured in PagedKVProvider"
-                )
-
-            if batch_idx is not None:
-                self.append(new_k, new_v, batch_idx, kv_latent=kv_latent)
-            else:
-                B = kv_latent.size(0)
-                for b in range(B):
-                    if self._is_active(b):
-                        self.append(new_k[b], new_v[b], b, kv_latent=kv_latent[b])
-
-            # Fast path: stream latent blocks through up-projection without
-            # materializing the full [B, T, L] latent tensor.
-            k, v = self.cache.upproject_latent_stream(
-                self.k_up_proj, self.v_up_proj
-            )
-            return k, v
-
-        if batch_idx is not None:
-            self.append(new_k, new_v, batch_idx)
+        if self.use_mla and (self.k_up_proj is None or self.v_up_proj is None):
+            raise RuntimeError("MLA projections are not configured in PagedKVProvider")
+        if batch_idx is None:
+            self.append_batch(new_k, new_v, kv_latent)
         else:
-            B = new_k.size(0)
-            for b in range(B):
-                if self._is_active(b):
-                    self.append(new_k[b], new_v[b], b)
+            self.append(new_k, new_v, batch_idx, kv_latent)
+        if self.use_mla:
+            return self.cache.upproject_latent_stream(self.k_up_proj, self.v_up_proj)
         return self.cache.gather_kv_batched()
 
+    def append_batch(
+        self, k: torch.Tensor, v: torch.Tensor, kv_latent: torch.Tensor | None = None
+    ) -> None:
+        if self.use_mla and kv_latent is None:
+            raise ValueError("MLA paged provider append expects kv_latent.")
+        if self.update_mask is None:
+            if self.use_mla:
+                self.cache.append_latent(kv_latent)
+            else:
+                self.cache.append(k, v)
+            return
+        if self.update_mask.shape != (self.cache.B,):
+            raise ValueError("cache_update_mask must have shape [B]")
+        if self.use_mla:
+            if kv_latent.ndim != 3 or kv_latent.size(0) != self.cache.B:
+                raise ValueError("Expected batched latent values with shape [B, T, D]")
+        elif k.ndim != 4 or k.size(0) != self.cache.B or k.shape != v.shape:
+            raise ValueError("Expected matching batched keys and values with shape [B, H, T, D]")
+        rows = self.update_mask.bool().nonzero(as_tuple=True)[0].tolist()
+        tokens = kv_latent.size(1) if self.use_mla else k.size(2)
+        self.cache.check_append_capacity(rows, tokens)
+        for b in rows:
+            if self.use_mla:
+                self.cache.append_step_latent(kv_latent[b], b)
+            else:
+                self.cache.append_step(k[b], v[b], b)
+
     def append(
-        self,
-        k: torch.Tensor,
-        v: torch.Tensor,
-        batch_idx: int,
+        self, k: torch.Tensor, v: torch.Tensor, batch_idx: int,
         kv_latent: torch.Tensor | None = None,
     ) -> None:
         if not self._is_active(batch_idx):
@@ -504,8 +515,8 @@ class PagedKVProvider(KVProvider):
             if kv_latent is None:
                 raise ValueError("MLA paged provider append expects kv_latent.")
             self.cache.append_step_latent(kv_latent, batch_idx)
-            return
-        self.cache.append_step(k, v, batch_idx)
+        else:
+            self.cache.append_step(k, v, batch_idx)
 
     def _is_active(self, batch_idx: int) -> bool:
         if self.update_mask is None:

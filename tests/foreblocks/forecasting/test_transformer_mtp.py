@@ -90,3 +90,52 @@ def test_decoder_validates_targets_only_when_mtp_is_active(monkeypatch):
         decoder(inputs, memory, mtp_targets=targets)
     decoder.eval()
     decoder(inputs, memory, mtp_targets=targets)
+
+
+@pytest.mark.parametrize("width", [2, 4])
+def test_shifted_targets_exclude_padded_future_values_and_gradients(width):
+    torch.manual_seed(17)
+    mask = torch.tensor([[False, False, True], [False, True, False]])
+    targets = (
+        torch.randn(2, 3, width)
+        .masked_fill(mask[..., None], float("nan"))
+        .requires_grad_()
+    )
+    adapter = nn.Linear(2, 4)
+    shifted = build_targets(targets, padding_mask=mask, input_adapter=adapter)
+    projected = adapter(targets[~mask]) if width == 2 else targets[~mask]
+    expected = torch.zeros(2, 3, 4)
+    expected[~mask] = projected.detach()
+    torch.testing.assert_close(shifted[:, :2, 0], expected[:, 1:])
+    torch.testing.assert_close(shifted[:, :1, 1], expected[:, 2:])
+    shifted.sum().backward()
+    assert (targets.grad[mask] == 0).all()
+    if width == 2:
+        assert torch.isfinite(adapter.weight.grad).all()
+
+
+def test_decoder_moe_shifted_padding_keeps_auxiliary_gradient_finite():
+    decoder = TransformerDecoder(
+        input_size=2,
+        output_size=2,
+        d_model=8,
+        n_heads=2,
+        num_layers=1,
+        ff_dim=16,
+        patching="none",
+        dropout=0,
+        moe_experts=2,
+        moe_top_k=1,
+        moe_options={"mtp_num_heads": 2, "mtp_loss_weight": 1.0},
+    ).train()
+    inputs = torch.randn(2, 4, 2)
+    mask = torch.tensor([[False, False, True, True], [False, True, False, False]])
+    targets = inputs.masked_fill(mask[..., None], float("nan")).requires_grad_()
+    result = decoder(
+        inputs, torch.randn(2, 3, 8), tgt_key_padding_mask=mask, mtp_targets=targets
+    )
+    assert torch.isfinite(result.aux_loss)
+    result.aux_loss.backward()
+    assert torch.isfinite(decoder.input_adapter.weight.grad).all()
+    assert targets.grad[~mask].abs().sum() > 0
+    assert (targets.grad[mask] == 0).all()

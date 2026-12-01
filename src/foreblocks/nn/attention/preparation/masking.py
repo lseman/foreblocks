@@ -100,18 +100,18 @@ def normalize_blocked_mask(
     query_length: int,
     key_length: int,
 ) -> torch.Tensor:
+    if mask.ndim not in (2, 3, 4):
+        raise ValueError("attention mask must be 2D, 3D, or 4D")
+    if mask.shape[-2:] != (query_length, key_length):
+        raise ValueError(
+            f"attention mask shape {tuple(mask.shape[-2:])} must be "
+            f"{(query_length, key_length)}"
+        )
     blocked = mask.bool()
     if blocked.dim() == 2:
         blocked = blocked.view(1, 1, query_length, key_length)
     elif blocked.dim() == 3:
         blocked = blocked.view(blocked.shape[0], 1, query_length, key_length)
-    elif blocked.dim() != 4:
-        raise ValueError("attention mask must be 2D, 3D, or 4D")
-    if blocked.shape[-2:] != (query_length, key_length):
-        raise ValueError(
-            f"attention mask shape {tuple(blocked.shape[-2:])} must be "
-            f"{(query_length, key_length)}"
-        )
     if blocked.shape[0] not in (1, batch_size):
         raise ValueError("attention mask batch dimension is incompatible")
     if blocked.shape[1] not in (1, num_heads):
@@ -122,6 +122,28 @@ def normalize_blocked_mask(
         -1,
         -1,
     )
+
+
+def _unique_mask_entries(mask: torch.Tensor) -> torch.Tensor:
+    return mask[
+        tuple(
+            slice(0, 1) if stride == 0 and size > 1 else slice(None)
+            for size, stride in zip(mask.shape, mask.stride())
+        )
+    ]
+
+
+def align_static_chunk_mask(
+    mask: torch.Tensor,
+    positions: torch.Tensor,
+    capacity: int,
+) -> torch.Tensor:
+    """Scatter chunk-local blocked keys to their cache slots, leaving history visible."""
+    batch, chunk = positions.shape
+    values = mask.expand(batch, *mask.shape[1:])
+    index = positions.reshape(batch, *([1] * (values.ndim - 2)), chunk)
+    result = values.new_zeros((*values.shape[:-1], capacity), dtype=torch.bool)
+    return result.scatter_(-1, index.expand_as(values), values.bool())
 
 
 def build_attention_mask(
@@ -144,6 +166,7 @@ def build_attention_mask(
             query_length=query_length,
             key_length=key_length,
         )
+        blocked = _unique_mask_entries(blocked)
     if padding_mask is not None:
         padding = padding_mask.to(device=query.device, dtype=torch.bool)
         if padding.shape != (batch_size, key_length):
@@ -179,6 +202,9 @@ def build_attention_mask(
 def to_additive_mask(blocked: torch.Tensor | None, *, dtype: torch.dtype):
     if blocked is None:
         return None
+    # Expanded masks share storage across batch/head/query axes. Convert only
+    # unique entries so SDPA can broadcast without a dense additive allocation.
+    blocked = _unique_mask_entries(blocked)
     return torch.full_like(blocked, float("-inf"), dtype=dtype).masked_fill_(
         ~blocked, 0.0
     )

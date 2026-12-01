@@ -367,3 +367,59 @@ def test_preprojected_kv_padding_preserves_supplied_state(backend):
         )[0]
     assert torch.count_nonzero(actual) == 0
     torch.testing.assert_close(state[state_key], initial, atol=0, rtol=0)
+
+
+@pytest.mark.parametrize(
+    ("backend", "write_rate"), [("gated_delta", 0.5), ("gdn2", 1.0)]
+)
+def test_chunked_cross_attention_matches_sequential_writes_and_gradients(
+    backend, write_rate
+):
+    torch.manual_seed(131)
+    module = ModernLinearAttention(
+        12, 3, backend=backend, dropout=0, d_key=3, d_val=5
+    ).double()
+    impl = module.impl
+    q = torch.randn(2, 7, 12, dtype=torch.float64, requires_grad=True)
+    k, v = [
+        torch.randn(2, 133, 12, dtype=torch.float64, requires_grad=True)
+        for _ in range(2)
+    ]
+    mask = torch.rand(2, 133) < 0.2
+    mask[1] = True
+    actual = module(
+        q,
+        k.masked_fill(mask[..., None], float("nan")),
+        v.masked_fill(mask[..., None], float("nan")),
+        key_padding_mask=mask,
+    )[0]
+    queries = impl._l2_norm(impl.q_proj(q).reshape(2, 7, impl.h, impl.dk))
+    keys = impl._l2_norm(impl.k_proj(k).reshape(2, 133, impl.h, impl.dk))
+    values = impl.v_proj(v).reshape(2, 133, impl.h, impl.dv)
+    state = q.new_zeros(2, impl.h, impl.dk, impl.dv)
+    for t in range(133):
+        key = keys[:, t]
+        error = values[:, t] - (key.unsqueeze(-1) * state).sum(-2)
+        write = write_rate * key.unsqueeze(-1) * error.unsqueeze(-2)
+        state = state + write.masked_fill(mask[:, t, None, None, None], 0)
+    read = torch.einsum("bthk,bhkv->bhtv", queries, state)
+    expected = impl.o_proj(
+        (impl.h_rms(read) * impl._output_gate(q)).transpose(1, 2).flatten(2)
+    )
+    torch.testing.assert_close(actual, expected)
+    weights = torch.randn_like(expected)
+    inputs = (q, k, v, impl.q_proj.weight, impl.k_proj.weight, impl.v_proj.weight)
+    for got, ref in zip(
+        torch.autograd.grad(actual, inputs, weights),
+        torch.autograd.grad(expected, inputs, weights),
+    ):
+        torch.testing.assert_close(got, ref, atol=1e-9, rtol=1e-8)
+
+
+@pytest.mark.parametrize("backend", ["gated_delta", "gdn2"])
+def test_cross_delta_rejects_causal_mask_over_distinct_memory(backend):
+    module = ModernLinearAttention(16, 2, backend=backend)
+    query, memory = torch.randn(1, 4, 16), torch.randn(1, 6, 16)
+    mask = torch.ones(4, 6, dtype=torch.bool).triu(1)
+    with pytest.raises(ValueError, match="attn_mask"):
+        module(query, memory, memory, attn_mask=mask)

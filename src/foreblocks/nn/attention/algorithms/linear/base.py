@@ -20,10 +20,17 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from foreblocks.nn.attention.config import AttentionPositionConfig
+
 
 class RoPEMixin:
-    def _init_pos_encoding(self) -> None:
+    def _init_pos_encoding(
+        self, position_config: AttentionPositionConfig | None = None
+    ) -> None:
         self._rotary_emb: nn.Module | None = None
+        self._position_config = position_config or AttentionPositionConfig()
+        if position_config is not None:
+            self.pos_encoding_type = position_config.encoding
 
     def _apply_rope(
         self,
@@ -35,13 +42,13 @@ class RoPEMixin:
         if getattr(self, "pos_encoding_type", "sinusoidal") != "rope":
             return q, k
 
-        from foreblocks.nn.embeddings.rope_alibi_helpers import (
-            create_rotary_embedding,
-        )
-        from foreblocks.nn.embeddings.rotary import apply_rotary_emb
+        from foreblocks.nn.embeddings.rotary import RotaryEmbedding, apply_rotary_emb
 
         Lq = q.shape[2]
         Lk = k.shape[2]
+        rotary_dim = self.d_head - self.d_head % 2
+        if rotary_dim == 0 or q.size(0) == 0 or max(Lq, Lk) == 0:
+            return q, k
         if isinstance(offset, torch.Tensor) or padding_mask is not None:
             starts = torch.as_tensor(offset, device=q.device, dtype=torch.long).expand(
                 q.size(0)
@@ -59,8 +66,14 @@ class RoPEMixin:
             positions = None
             seqlen = offset + max(Lq, Lk)
         if self._rotary_emb is None:
-            self._rotary_emb = create_rotary_embedding(
-                head_dim=self.d_head, max_seq_len=seqlen
+            position = self._position_config
+            self._rotary_emb = RotaryEmbedding(
+                rotary_dim,
+                base=position.rope_base,
+                scaling_type=position.rope_scaling_type,
+                scaling_factor=position.rope_scaling_factor,
+                original_context_length=position.rope_original_context_length,
+                device=q.device,
             )
         # RotaryEmbedding builds its cos/sin cache lazily and on-device.
         self._rotary_emb._update_cos_sin_cache(seqlen, device=q.device, dtype=q.dtype)
@@ -152,26 +165,32 @@ def streaming_causal_conv1d(
         clean = mask_padded_tokens(x, padding_mask)
         if history is None:
             history = x.new_zeros(x.size(0), x.size(2), conv.kernel_size[0] - 1)
-        outputs, histories = [], []
-        for b in range(x.size(0)):
-            valid = (~padding_mask[b]).nonzero().flatten()
-            # Preserve zero gradients for an entirely padded convolution.
-            row = clean[b : b + 1] * 0 + conv.weight.sum() * 0
-            if conv.bias is not None:
-                row = row + conv.bias.sum() * 0
-            next_row_history = history[b : b + 1]
-            if valid.numel():
-                values, next_row_history = streaming_short_conv(
-                    clean[b : b + 1].index_select(1, valid),
-                    conv.weight.squeeze(1),
-                    conv.bias,
-                    next_row_history,
-                    activation=activation,
-                )
-                row = row.index_copy(1, valid, values)
-            outputs.append(row)
-            histories.append(next_row_history)
-        output, next_history = torch.cat(outputs), torch.cat(histories)
+        # Compact valid tokens on-device across the whole batch. Padding must
+        # neither contribute to convolution nor advance its raw-input history.
+        positions = (~padding_mask).long().cumsum(1) - 1
+        indices = positions.clamp_min(0).unsqueeze(-1).expand_as(clean)
+        packed = torch.zeros_like(clean).scatter_add(1, indices, clean)
+        packed_output, _ = streaming_short_conv(
+            packed, conv.weight.squeeze(1), conv.bias, history, activation=activation
+        )
+        output = packed_output.gather(1, indices).masked_fill(
+            padding_mask.unsqueeze(-1), 0
+        )
+
+        # The convolution sees trailing compacted zeros. Gather history at each
+        # sequence's valid length instead of keeping those artificial steps.
+        history_length = conv.kernel_size[0] - 1
+        joined = torch.cat((history.transpose(1, 2), packed), dim=1)
+        valid_lengths = (~padding_mask).sum(1)
+        history_indices = (
+            valid_lengths[:, None]
+            + torch.arange(history_length, device=x.device)[None, :]
+        )
+        next_history = (
+            joined.gather(1, history_indices.unsqueeze(-1).expand(-1, -1, x.size(2)))
+            .transpose(1, 2)
+            .contiguous()
+        )
     if cache is not None:
         cache[key] = next_history
     return output

@@ -1,0 +1,320 @@
+{
+  "validation": {
+    "attention_and_ffn_gradients": "required finite and nonzero in both models",
+    "loss_scale": 1024.0,
+    "baseline": "grouped dense FFNs with corrected RoPE and residual autograd",
+    "supersedes": "Earlier backward measurements used detached attention/residual outputs and are withdrawn."
+  },
+  "encoder": {
+    "environment": {
+      "torch": "2.14.0+cu130",
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "dtype": "float16",
+      "model": "encoder",
+      "batch": 4,
+      "layers": 2,
+      "warmup_steps": 5,
+      "loss_scale": 1024.0,
+      "rounds": 4,
+      "min_run_time": 0.3
+    },
+    "results": [
+      {
+        "width": 128,
+        "length": 128,
+        "mode": "inference",
+        "measurements": {
+          "grouped": {
+            "latency_ms": [
+              0.7544498000061141,
+              0.7428005296969786,
+              0.7428294298006222,
+              0.7442267599981278
+            ],
+            "median_ms": 0.743528094899375,
+            "peak_extra_mib": 1.875
+          },
+          "dense": {
+            "latency_ms": [
+              0.5472185550024734,
+              0.5329711202648468,
+              0.5343856947729364,
+              0.5330290150595829
+            ],
+            "median_ms": 0.5337073549162596,
+            "peak_extra_mib": 1.75
+          }
+        },
+        "speedup": 1.393138183407716
+      },
+      {
+        "width": 128,
+        "length": 128,
+        "mode": "forward_backward",
+        "measurements": {
+          "grouped": {
+            "latency_ms": [
+              2.424076001625508,
+              2.2439118969487026,
+              2.2487971524242316,
+              2.4394161999225616
+            ],
+            "median_ms": 2.3364365770248696,
+            "peak_extra_mib": 7.83984375
+          },
+          "dense": {
+            "latency_ms": [
+              1.8969621014548466,
+              1.8939997506095096,
+              1.682539700414054,
+              1.8907938996562734
+            ],
+            "median_ms": 1.8923968251328915,
+            "peak_extra_mib": 7.3388671875
+          }
+        },
+        "speedup": 1.2346441010652172
+      },
+      {
+        "width": 256,
+        "length": 512,
+        "mode": "inference",
+        "measurements": {
+          "grouped": {
+            "latency_ms": [
+              0.7607750850729645,
+              0.7583747550961562,
+              0.7554461498511955,
+              0.7638894347473978
+            ],
+            "median_ms": 0.7595749200845603,
+            "peak_extra_mib": 14.0
+          },
+          "dense": {
+            "latency_ms": [
+              0.5417627299902961,
+              0.5425644951174036,
+              0.5421134099015035,
+              0.5401568103116006
+            ],
+            "median_ms": 0.5419380699458998,
+            "peak_extra_mib": 14.0
+          }
+        },
+        "speedup": 1.4015898904470516
+      },
+      {
+        "width": 256,
+        "length": 512,
+        "mode": "forward_backward",
+        "measurements": {
+          "grouped": {
+            "latency_ms": [
+              2.497484296327457,
+              2.334981400053948,
+              2.4035890004597604,
+              2.7328186959493905
+            ],
+            "median_ms": 2.4505366483936086,
+            "peak_extra_mib": 60.337890625
+          },
+          "dense": {
+            "latency_ms": [
+              1.9653252005809918,
+              1.9394405040657148,
+              2.1121544006746262,
+              1.961340350680985
+            ],
+            "median_ms": 1.9633327756309884,
+            "peak_extra_mib": 58.3388671875
+          }
+        },
+        "speedup": 1.2481514488067564
+      },
+      {
+        "width": 512,
+        "length": 1024,
+        "mode": "inference",
+        "measurements": {
+          "grouped": {
+            "latency_ms": [
+              0.95860449509928,
+              0.9611634150496684,
+              0.9527735802112146,
+              0.954193715006113
+            ],
+            "median_ms": 0.9563991050526965,
+            "peak_extra_mib": 56.0
+          },
+          "dense": {
+            "latency_ms": [
+              0.8602529650670477,
+              0.8605638047447428,
+              0.8612221200019121,
+              0.8637095949961804
+            ],
+            "median_ms": 0.8608929623733275,
+            "peak_extra_mib": 56.0
+          }
+        },
+        "speedup": 1.1109384637273323
+      },
+      {
+        "width": 512,
+        "length": 1024,
+        "mode": "forward_backward",
+        "measurements": {
+          "grouped": {
+            "latency_ms": [
+              3.2024795014876877,
+              3.2020474987803027,
+              3.192189452238381,
+              3.1375686987303197
+            ],
+            "median_ms": 3.197118475509342,
+            "peak_extra_mib": 241.189453125
+          },
+          "dense": {
+            "latency_ms": [
+              2.787926996825263,
+              2.7870090038049966,
+              2.792083699023351,
+              2.788624999811873
+            ],
+            "median_ms": 2.788275998318568,
+            "peak_extra_mib": 233.875
+          }
+        },
+        "speedup": 1.1466291276176823
+      }
+    ]
+  },
+  "decoder": {
+    "environment": {
+      "torch": "2.14.0+cu130",
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "dtype": "float16",
+      "model": "decoder",
+      "batch": 4,
+      "layers": 2,
+      "warmup_steps": 5,
+      "loss_scale": 1024.0,
+      "rounds": 4,
+      "min_run_time": 0.3
+    },
+    "results": [
+      {
+        "width": 128,
+        "length": 128,
+        "mode": "inference",
+        "measurements": {
+          "grouped": {
+            "latency_ms": [
+              1.1226910300320014,
+              1.122265449957922,
+              1.124156250152737,
+              1.123887370340526
+            ],
+            "median_ms": 1.1232892001862638,
+            "peak_extra_mib": 1.90625
+          },
+          "dense": {
+            "latency_ms": [
+              0.883517565089278,
+              0.8808844498707913,
+              0.884290974936448,
+              0.8859390398720279
+            ],
+            "median_ms": 0.883904270012863,
+            "peak_extra_mib": 1.90625
+          }
+        },
+        "speedup": 1.2708267606512604
+      },
+      {
+        "width": 128,
+        "length": 128,
+        "mode": "forward_backward",
+        "measurements": {
+          "grouped": {
+            "latency_ms": [
+              3.7961920985253528,
+              3.814976653666235,
+              3.803551700548269,
+              3.8147967017721385
+            ],
+            "median_ms": 3.8091742011602037,
+            "peak_extra_mib": 12.173828125
+          },
+          "dense": {
+            "latency_ms": [
+              3.1142118474235763,
+              2.873823797563091,
+              3.1049263023305684,
+              3.131406000466086
+            ],
+            "median_ms": 3.109569074877072,
+            "peak_extra_mib": 11.6728515625
+          }
+        },
+        "speedup": 1.2249845909310724
+      },
+      {
+        "width": 256,
+        "length": 512,
+        "mode": "inference",
+        "measurements": {
+          "grouped": {
+            "latency_ms": [
+              1.1602326697902754,
+              1.15302452002652,
+              1.1568989302031696,
+              1.1615159997018054
+            ],
+            "median_ms": 1.1585657999967225,
+            "peak_extra_mib": 21.5
+          },
+          "dense": {
+            "latency_ms": [
+              0.9099951045936905,
+              0.9075255700736307,
+              0.9101243451004849,
+              0.9129282049252652
+            ],
+            "median_ms": 0.9100597248470876,
+            "peak_extra_mib": 21.5
+          }
+        },
+        "speedup": 1.2730656773008937
+      },
+      {
+        "width": 256,
+        "length": 512,
+        "mode": "forward_backward",
+        "measurements": {
+          "grouped": {
+            "latency_ms": [
+              3.920398399350234,
+              3.429497202159837,
+              3.4335830016061664,
+              3.4468644007574767
+            ],
+            "median_ms": 3.4402237011818215,
+            "peak_extra_mib": 102.66796875
+          },
+          "dense": {
+            "latency_ms": [
+              2.9378576029557735,
+              2.8544725966639817,
+              2.8585524996742606,
+              2.858825499424711
+            ],
+            "median_ms": 2.8586889995494857,
+            "peak_extra_mib": 100.6689453125
+          }
+        },
+        "speedup": 1.203427061049307
+      }
+    ]
+  }
+}

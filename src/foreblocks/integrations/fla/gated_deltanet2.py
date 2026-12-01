@@ -38,6 +38,9 @@ def can_use_fla_gdn2(
 ) -> bool:
     if os.environ.get("FOREBLOCKS_DISABLE_FLA_GDN2", "") == "1":
         return False
+    # FLA accumulates recurrent state in FP32. Preserve double inputs via PyTorch.
+    if any(t.dtype == torch.float64 for t in (q, k, v, g, b, w, initial_state)):
+        return False
     if not recurrent and chunk_size != 64:
         return False
     if not is_fla_available("fla.ops.gdn2"):

@@ -2,9 +2,7 @@
 
 Modular linear attention with swappable backends.
 
-Dispatches to one of six backend implementations (RDABackend, GLABackend,
-DeltaNetBackend, GatedDeltaNetBackend, GatedDeltaNet2Backend,
-KimiAttentionBackend) based on a string key, all implementing the same
+Dispatches to the registered linear-attention implementations based on a string key, all implementing the same
 drop-in forward API. Use when you need to switch backends without changing
 model code.
 
@@ -22,6 +20,7 @@ import torch
 import torch.nn as nn
 
 _BACKEND_MAP = {
+    "pgdn": "foreblocks.nn.attention.algorithms.linear.pgdn.PreconditionedGatedDeltaNetBackend",
     "rda": "foreblocks.nn.attention.algorithms.linear.rda.RDABackend",
     "gla": "foreblocks.nn.attention.algorithms.linear.gla.GLABackend",
     "deltanet": "foreblocks.nn.attention.algorithms.linear.deltanet.DeltaNetBackend",
@@ -40,6 +39,7 @@ class ModernLinearAttention(nn.Module):
         n_heads: int,
         dropout: float = 0.1,
         backend: Literal[
+            "pgdn",
             "rda",
             "gla",
             "deltanet",
@@ -60,6 +60,11 @@ class ModernLinearAttention(nn.Module):
         self.d_model = d_model
         self.n_heads = n_heads
         self.mode = mode
+        position = backend_kwargs.get("position_config")
+        if position is not None:
+            if backend not in {"rda", "gla", "pgdn", "gdn2", "gated_deltanet2"}:
+                raise ValueError(f"{backend} does not support position_config")
+            pos_encoding_type = position.encoding
         self.pos_encoding_type = pos_encoding_type
 
         if backend not in _BACKEND_MAP:
@@ -118,6 +123,25 @@ class ModernLinearAttention(nn.Module):
             ):
                 if name in backend_kwargs:
                     kwargs[name] = backend_kwargs[name]
+        elif backend == "pgdn":
+            if mode not in {"chunk", "recurrent"}:
+                raise ValueError("PGDN mode must be chunk or recurrent")
+            kwargs["chunk_size"] = chunk_size if mode == "chunk" else 0
+            kwargs["conv_kernel"] = backend_kwargs.get(
+                "conv_kernel", backend_kwargs.get("conv_size", 4)
+            )
+            for name in (
+                "d_key",
+                "d_val",
+                "use_short_conv",
+                "eps",
+                "squash_x",
+                "squash_eps",
+                "log_atk_scale_init",
+                "cross_attention",
+            ):
+                if name in backend_kwargs:
+                    kwargs[name] = backend_kwargs[name]
         elif backend == "kimi":
             kwargs["chunk_size"] = chunk_size if mode == "chunk" else 0
             kwargs["conv_kernel"] = backend_kwargs.get(
@@ -160,6 +184,8 @@ class ModernLinearAttention(nn.Module):
                 if name in backend_kwargs:
                     kwargs[name] = backend_kwargs[name]
 
+        if position is not None:
+            kwargs["position_config"] = position
         module_name, class_name = _BACKEND_MAP[backend].rsplit(".", 1)
         backend_class = getattr(import_module(module_name), class_name)
         self.impl = backend_class(**kwargs)
@@ -170,6 +196,8 @@ class ModernLinearAttention(nn.Module):
             return "gdn_state"
         if self.backend_name in {"gated_deltanet2", "gdn2"}:
             return "gdn2_state"
+        if self.backend_name == "pgdn":
+            return "pgdn_state"
         if self.backend_name == "kimi":
             return "S"
         return f"{self.backend_name}_S"
@@ -197,7 +225,8 @@ class ModernLinearAttention(nn.Module):
             "gla_S": ("gla_position",),
             "deltanet_S": ("deltanet_conv",),
             "gdn_state": ("gdn_conv",),
-            "gdn2_state": ("gdn2_conv",),
+            "pgdn_state": ("pgdn_conv", "pgdn_position"),
+            "gdn2_state": ("gdn2_conv", "gdn2_position"),
             "S": ("kimi_conv",),
         }
         for key in extra_keys.get(self.state_key, ()):

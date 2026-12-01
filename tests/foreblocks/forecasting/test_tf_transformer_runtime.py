@@ -898,3 +898,124 @@ def test_speculative_decode_preserves_per_sequence_lengths_and_continuation(acce
     actual, _ = decoder.decode(next_token, memory, state)
     expected, _ = decoder.decode(next_token, memory, reference)
     torch.testing.assert_close(actual, expected)
+
+
+@pytest.mark.parametrize("backend", ["standard", "linear"])
+def test_decoder_implicit_causality_matches_explicit_mask(backend, monkeypatch):
+    torch.manual_seed(44)
+    model = (
+        TransformerDecoder(
+            input_size=8,
+            output_size=8,
+            d_model=16,
+            n_heads=2,
+            num_layers=1,
+            ff_dim=32,
+            dropout=0,
+            attention=backend,
+            patching="none",
+        )
+        .double()
+        .eval()
+    )
+    x = torch.randn(2, 17, 8, dtype=torch.float64, requires_grad=True)
+    memory = torch.randn(2, 7, 16, dtype=x.dtype, requires_grad=True)
+    mask = torch.ones(17, 17, dtype=torch.bool).triu(1)
+    ref = model(x, memory, tgt_mask=mask).last_hidden_state
+
+    def unexpected_mask(*args, **kwargs):
+        pytest.fail("decoder allocated an implicit causal mask")
+
+    monkeypatch.setattr(model, "_generate_causal_mask", unexpected_mask)
+    actual = model(x, memory).last_hidden_state
+    torch.testing.assert_close(actual, ref)
+    upstream = torch.randn_like(ref)
+    for a, b in zip(
+        torch.autograd.grad(actual, (x, memory), upstream),
+        torch.autograd.grad(ref, (x, memory), upstream),
+    ):
+        torch.testing.assert_close(a, b)
+
+
+@pytest.mark.parametrize("name", ["gdn2", "gated_deltanet2"])
+def test_gdn2_transformer_training_and_cached_decode(name):
+    torch.manual_seed(85)
+    settings = dict(
+        input_size=2,
+        d_model=16,
+        n_heads=2,
+        num_layers=1,
+        ff_dim=32,
+        dropout=0,
+        patching="none",
+        attention=name,
+        position="rope",
+        rope_scaling="linear",
+        rope_scaling_factor=2,
+    )
+    encoder = TransformerEncoder(**settings)
+    decoder = TransformerDecoder(**settings, output_size=3, informer=False)
+    x = torch.randn(2, 8, 2)
+    memory = encoder(x).last_hidden_state
+    full = decoder(x, memory).last_hidden_state
+    full.square().mean().backward()
+    for model in (encoder, decoder):
+        backend = model.layers[0]._self_attn()
+        for projection in (backend.b_proj, backend.w_proj):
+            assert torch.isfinite(projection.weight.grad).all()
+            assert projection.weight.grad.abs().max() > 0
+    decoder.eval()
+    with torch.no_grad():
+        prefix = decoder(x[:, :5], memory, return_incremental_state=True)
+        suffix = decoder(
+            x[:, 5:],
+            memory,
+            incremental_state=prefix.past_key_values,
+            return_incremental_state=True,
+        )
+    torch.testing.assert_close(
+        suffix.last_hidden_state, full[:, 5:], atol=1e-5, rtol=1e-4
+    )
+    assert suffix.past_key_values["layers"][0]["self_attn"]["gdn2_position"] == 8
+
+
+@pytest.mark.parametrize(
+    ("backend", "state_key"), [("gdn2", "gdn2_state"), ("gated_delta", "gdn_state")]
+)
+def test_gated_delta_bfloat16_decoder_retains_float_memory(backend, state_key):
+    torch.manual_seed(29)
+    decoder = (
+        TransformerDecoder(
+            input_size=2,
+            output_size=3,
+            d_model=16,
+            n_heads=2,
+            num_layers=1,
+            ff_dim=32,
+            dropout=0,
+            patching="none",
+            attention=backend,
+            informer=False,
+        )
+        .to(torch.bfloat16)
+        .eval()
+    )
+    x = torch.randn(2, 80, 2, dtype=torch.bfloat16)
+    memory = torch.randn(2, 7, 16, dtype=torch.bfloat16)
+    with torch.no_grad():
+        full = decoder(x, memory, return_incremental_state=True)
+        state = None
+        parts = []
+        for part in x.split([65, 8, 6, 1], dim=1):
+            result = decoder(
+                part, memory, incremental_state=state, return_incremental_state=True
+            )
+            state = result.past_key_values
+            parts.append(result.last_hidden_state)
+        cached = state["layers"][0]["self_attn"][state_key]
+        expected = full.past_key_values["layers"][0]["self_attn"][state_key]
+    assert cached.dtype == expected.dtype == torch.float32
+    torch.testing.assert_close(cached, expected, atol=2e-4, rtol=2e-3)
+    torch.testing.assert_close(
+        torch.cat(parts, dim=1), full.last_hidden_state, atol=0.016, rtol=0.016
+    )

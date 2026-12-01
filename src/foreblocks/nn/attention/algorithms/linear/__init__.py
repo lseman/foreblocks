@@ -21,12 +21,16 @@ if TYPE_CHECKING:
     from foreblocks.nn.attention.algorithms.linear.kimi import (
         KimiAttentionBackend as KimiAttentionBackend,
     )
+    from foreblocks.nn.attention.algorithms.linear.pgdn import (
+        PreconditionedGatedDeltaNetBackend as PreconditionedGatedDeltaNetBackend,
+    )
     from foreblocks.nn.attention.algorithms.linear.rda import RDABackend as RDABackend
     from foreblocks.nn.attention.algorithms.linear.wrapper import (
         ModernLinearAttention as ModernLinearAttention,
     )
 
 _EXPORTS = {
+    "PreconditionedGatedDeltaNetBackend": "foreblocks.nn.attention.algorithms.linear.pgdn",
     "DeltaNetBackend": "foreblocks.nn.attention.algorithms.linear.deltanet",
     "FeatureMapRegistry": "foreblocks.nn.attention.algorithms.linear.base",
     "GLABackend": "foreblocks.nn.attention.algorithms.linear.gla",

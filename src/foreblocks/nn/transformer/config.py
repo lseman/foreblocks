@@ -69,7 +69,7 @@ class TransformerConfig:
     Attention
         ``attention`` names the backend used by every layer: a recurrent or
         linear backend (``linear``, ``gla``, ``deltanet``, ``gated_deltanet``,
-        ``gated_delta``, ``kimi``) or a softmax variant (``standard``, ``sype``,
+        ``gated_delta``, ``gdn2``, ``kimi``, ``pgdn``) or a softmax variant (``standard``, ``sype``,
         ``prob_sparse``, ``frequency``, ...). ``attention_pattern`` mixes it
         with standard attention across depth: ``hybrid`` uses it for every
         layer but the last, ``3to1`` for three of every four layers.
@@ -125,6 +125,7 @@ class TransformerConfig:
     rope_base: float = 10000.0
     rope_scaling: RopeScaling = "none"
     rope_scaling_factor: float = 1.0
+    rope_original_context_length: int = field(default=4096, kw_only=True)
     time_encoding: bool = False
     # Normalization.
     norm: Norm = "rms"
@@ -171,14 +172,23 @@ class TransformerConfig:
     kv_cache: KVCache = "auto"
 
     blocks: Sequence[Block] | None = None
-    cross_attention: GQA | None = None
+    cross_attention: GQA | Literal["gated_delta", "gdn2"] | None = None
 
     def __post_init__(self) -> None:
         if isinstance(self.cross_attention, Mapping):
             values = dict(self.cross_attention)
             values["position"] = RoPE(**values["position"])
             object.__setattr__(self, "cross_attention", GQA(**values))
-        if self.cross_attention is not None and self.d_model % self.cross_attention.heads:
+        if not isinstance(self.cross_attention, GQA) and self.cross_attention not in (
+            None,
+            "gated_delta",
+            "gdn2",
+        ):
+            raise ValueError("cross_attention must be GQA, gated_delta, or gdn2")
+        if (
+            isinstance(self.cross_attention, GQA)
+            and self.d_model % self.cross_attention.heads
+        ):
             raise ValueError("cross_attention heads must divide d_model")
         if self.blocks is not None:
             blocks = tuple(
@@ -370,6 +380,7 @@ class TransformerConfig:
                 rope_base=self.rope_base,
                 rope_scaling_type=self.rope_scaling,
                 rope_scaling_factor=self.rope_scaling_factor,
+                rope_original_context_length=self.rope_original_context_length,
             ),
             variant=AttentionVariantConfig(
                 name=self.attention,

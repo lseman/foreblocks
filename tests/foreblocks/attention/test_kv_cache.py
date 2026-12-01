@@ -280,3 +280,71 @@ def test_latent_mode_roundtrip():
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))
+
+
+@pytest.mark.parametrize("latent", [False, True])
+def test_page_pool_exhaustion_is_atomic_and_retryable(latent):
+    c = _cache(
+        B=3, Hkv=1, D=2, block_size=4, max_blocks=3, latent_dim=2 if latent else None
+    )
+    x = torch.randn(3, 3, 2)
+
+    def append(values):
+        if latent:
+            c.append_latent(values)
+        else:
+            c.append(values.unsqueeze(1), (-values).unsqueeze(1))
+
+    def read():
+        return (
+            c.gather_latent_batched() if latent else c.gather_kv_batched()[0].squeeze(1)
+        )
+
+    append(x)
+    tables = [row.copy() for row in c.block_table]
+    with pytest.raises(RuntimeError, match="out of blocks"):
+        append(x[:, :2])
+    torch.testing.assert_close(read(), x)
+    assert c.block_table == tables
+    assert c.get_seq_lengths().tolist() == [3] * 3
+    append(x[:, :1])
+    torch.testing.assert_close(read(), torch.cat([x, x[:, :1]], 1))
+    with pytest.raises(RuntimeError, match="out of blocks"):
+        if latent:
+            c.rewrite_seq_latent(1, torch.zeros(5, 2), torch.arange(5))
+        else:
+            c.rewrite_seq_dense(
+                1, torch.zeros(1, 5, 2), torch.zeros(1, 5, 2), torch.arange(5)
+            )
+    assert c.block_table == tables
+    torch.testing.assert_close(read(), torch.cat([x, x[:, :1]], 1))
+    pool = c.storage_latent if latent else c.storage_k
+    assert pool.untyped_storage().nbytes() * c.B == pool.numel() * pool.element_size()
+    c.reset_seq(0)
+    if latent:
+        c.append_step_latent(x[0, :0], 0)
+    else:
+        c.append_step(x[0, :0].unsqueeze(0), x[0, :0].unsqueeze(0), 0)
+    assert c.num_used_blocks() == 2
+    assert c.gather_positions_for_seq(1).tolist() == [0, 1, 2, 3]
+
+
+@pytest.mark.parametrize("latent", [False, True])
+def test_half_precision_duplicate_beams_preserve_storage_and_independence(latent):
+    c = PagedKVCache(
+        2, 1, 4, 4 if latent else None, block_size=4, max_blocks=7, dtype=torch.float16
+    )
+    x = torch.randn(2, 5, 4).half()
+    if latent:
+        c.append_latent(x)
+    else:
+        c.append(x.unsqueeze(1), -x.unsqueeze(1))
+    reordered = c.reorder_cache(torch.tensor([1, 1, 0]))
+    assert reordered.dtype == c.dtype
+    if latent:
+        reordered.append_step_latent(x[0, :2], 0)
+        actual = reordered.gather_latent_for_seq(1)
+    else:
+        reordered.append_step(x[0, :2].unsqueeze(0), x[0, :2].unsqueeze(0), 0)
+        actual = reordered.gather_kv_for_seq(1)[0].squeeze(0)
+    torch.testing.assert_close(actual, x[1])

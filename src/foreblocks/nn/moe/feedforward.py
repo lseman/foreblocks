@@ -24,9 +24,10 @@ if TYPE_CHECKING:
     from foreblocks.nn.moe.logging import MoELogger
 
 try:
-    from foreblocks.kernels.activations.swiglu import grouped_mlp_swiglu
+    from foreblocks.kernels.activations.swiglu import grouped_mlp_swiglu, swiglu_gate
 except Exception:
     grouped_mlp_swiglu = None
+    swiglu_gate = None
 
 
 class _StandardFeedForwardBlock(nn.Module):
@@ -74,6 +75,27 @@ class _StandardFeedForwardBlock(nn.Module):
         )
 
     def _forward_swiglu_triton(self, x: torch.Tensor) -> torch.Tensor:
+        # A dense FFN is one GEMM group. Native linear projections avoid packing
+        # three weight matrices and allocating CUDA offsets on every call, while
+        # the Triton gate still fuses SiLU and multiplication in both directions.
+        # Preserve the grouped path's precision settings and autocast behavior.
+        if (
+            swiglu_gate is not None
+            and not self.triton_use_fp16_acc
+            and not self.triton_use_shared_b
+            and not torch.is_autocast_enabled()
+        ):
+            u, v = self.w1(x), self.w2(x)
+            shape = u.shape
+            h = swiglu_gate(
+                u.reshape(1, -1, shape[-1]), v.reshape(1, -1, shape[-1])
+            ).reshape(shape)
+            if self.training and self.dropout_p > 0:
+                h = F.dropout(h, p=self.dropout_p, training=True)
+            return self.w3(h)
+        return self._forward_swiglu_grouped(x)
+
+    def _forward_swiglu_grouped(self, x: torch.Tensor) -> torch.Tensor:
         x_shape = x.shape
         x_packed = x.reshape(-1, x_shape[-1]).contiguous()
         S = int(x_packed.size(0))

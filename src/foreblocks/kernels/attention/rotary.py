@@ -36,6 +36,7 @@ if _TRITON_AVAILABLE:
         SIN,
         OUT,
         SEQLEN_OFFSETS,
+        stride_offset,
         stride_xb,
         stride_xh,
         stride_xt,
@@ -46,6 +47,8 @@ if _TRITON_AVAILABLE:
         stride_od,
         stride_cos_t,
         stride_cos_d,
+        stride_sin_t,
+        stride_sin_d,
         T: tl.constexpr,
         D: tl.constexpr,
         R: tl.constexpr,
@@ -62,7 +65,7 @@ if _TRITON_AVAILABLE:
 
         t_offs = pid_tb * BLOCK_T + tl.arange(0, BLOCK_T)
         if IS_SEQLEN_OFFSETS_TENSOR:
-            cache_t_offs = t_offs + tl.load(SEQLEN_OFFSETS + pid_b)
+            cache_t_offs = t_offs + tl.load(SEQLEN_OFFSETS + pid_b * stride_offset)
         else:
             cache_t_offs = t_offs + SEQLEN_OFFSETS
         t_mask = (t_offs < T) & (cache_t_offs >= 0) & (cache_t_offs < TR)
@@ -82,8 +85,8 @@ if _TRITON_AVAILABLE:
             ).to(tl.float32)
             sin = tl.load(
                 SIN
-                + cache_t_offs[:, None] * stride_cos_t
-                + r_offs[None, :] * stride_cos_d,
+                + cache_t_offs[:, None] * stride_sin_t
+                + r_offs[None, :] * stride_sin_d,
                 mask=mask,
                 other=0.0,
             ).to(tl.float32)
@@ -119,8 +122,8 @@ if _TRITON_AVAILABLE:
             ).to(tl.float32)
             sin = tl.load(
                 SIN
-                + cache_t_offs[:, None] * stride_cos_t
-                + r_offs[None, :] * stride_cos_d,
+                + cache_t_offs[:, None] * stride_sin_t
+                + r_offs[None, :] * stride_sin_d,
                 mask=mask,
                 other=0.0,
             ).to(tl.float32)
@@ -158,7 +161,7 @@ def _default_block_t(x: torch.Tensor, T: int) -> int:
     return min(128, _next_power_of_2(triton.cdiv(T, max(sm_count, 1))))
 
 
-def _triton_apply_rope_single_bhtd(
+def _launch_rope_bhtd(
     x: torch.Tensor,  # [B, H, T, D]
     cos: torch.Tensor,  # [T, D//2]
     sin: torch.Tensor,  # [T, D//2]
@@ -181,11 +184,18 @@ def _triton_apply_rope_single_bhtd(
     if cos.dtype != sin.dtype or x.dtype != cos.dtype:
         raise ValueError("x, cos, and sin must have matching dtypes")
 
+    if cos.shape != sin.shape:
+        raise ValueError("cos and sin caches must have matching shapes")
+    if cos.device != x.device or sin.device != x.device:
+        raise ValueError("x, cos, and sin must be on the same device")
+
     TR, R = cos.shape
     ro_dim = R * 2
     if ro_dim > D:
         raise ValueError("RoPE rotary dimension cannot exceed head_dim")
     if isinstance(seqlen_offset, torch.Tensor):
+        if seqlen_offset.device != x.device:
+            raise ValueError("tensor seqlen_offset must share the input device")
         if seqlen_offset.shape != (B,) or seqlen_offset.dtype not in (
             torch.int32,
             torch.int64,
@@ -207,6 +217,7 @@ def _triton_apply_rope_single_bhtd(
         sin,
         out,
         seqlen_offset,
+        seqlen_offset.stride(0) if isinstance(seqlen_offset, torch.Tensor) else 0,
         stride_xb=x.stride(0),
         stride_xh=x.stride(1),
         stride_xt=x.stride(2),
@@ -217,6 +228,8 @@ def _triton_apply_rope_single_bhtd(
         stride_od=out.stride(3),
         stride_cos_t=cos.stride(0),
         stride_cos_d=cos.stride(1),
+        stride_sin_t=sin.stride(0),
+        stride_sin_d=sin.stride(1),
         T=T,
         D=D,
         R=R,
@@ -228,6 +241,71 @@ def _triton_apply_rope_single_bhtd(
         CONJUGATE=conjugate,
     )
     return out
+
+
+class _TritonRoPE(torch.autograd.Function):
+    @staticmethod
+    def forward(ctx, x, cos, sin, offset, block_t, interleaved, inplace, conjugate):
+        ctx.save_for_backward(
+            cos, sin, offset if isinstance(offset, torch.Tensor) else None
+        )
+        ctx.offset = offset if isinstance(offset, int) else None
+        ctx.block_t = block_t
+        ctx.interleaved = interleaved
+        ctx.conjugate = conjugate
+        if inplace:
+            ctx.mark_dirty(x)
+        return _launch_rope_bhtd(
+            x, cos, sin, offset, block_t, interleaved, inplace, conjugate
+        )
+
+    @staticmethod
+    def backward(ctx, grad_output):
+        cos, sin, offsets = ctx.saved_tensors
+        offset = ctx.offset if offsets is None else offsets
+        # The transpose of a rotary transform changes only the sine's sign.
+        # Reuse the stride-aware forward kernel and preserve unrotated channels.
+        grad_x = _triton_apply_rope_single_bhtd(
+            grad_output,
+            cos,
+            sin,
+            offset,
+            ctx.block_t,
+            ctx.interleaved,
+            False,
+            not ctx.conjugate,
+        )
+        return grad_x, None, None, None, None, None, None, None
+
+
+def _triton_apply_rope_single_bhtd(
+    x,
+    cos,
+    sin,
+    seqlen_offset=0,
+    block_t=None,
+    interleaved=False,
+    inplace=False,
+    conjugate=False,
+):
+    if torch.is_grad_enabled() and (
+        x.requires_grad or cos.requires_grad or sin.requires_grad
+    ):
+        if cos.requires_grad or sin.requires_grad:
+            raise ValueError("Triton RoPE requires fixed cosine/sine caches")
+        if inplace and (
+            (x.is_leaf and x.requires_grad)
+            or (x._base is not None and x._base.is_leaf and x._base.requires_grad)
+        ):
+            raise RuntimeError(
+                "inplace RoPE cannot modify a leaf tensor requiring gradients"
+            )
+        return _TritonRoPE.apply(
+            x, cos, sin, seqlen_offset, block_t, interleaved, inplace, conjugate
+        )
+    return _launch_rope_bhtd(
+        x, cos, sin, seqlen_offset, block_t, interleaved, inplace, conjugate
+    )
 
 
 def triton_apply_rope(
@@ -253,6 +331,7 @@ def triton_apply_rope(
         k, cos, sin, seqlen_offset, block_t, interleaved, inplace, conjugate
     )
     return out_q, out_k
+
 
 def triton_apply_rope_pair(
     q: torch.Tensor,  # [B, Hq, T, D]
@@ -288,73 +367,23 @@ def triton_apply_rope_pair(
 
 
 def triton_apply_rope_bthd(
-    x: torch.Tensor,  # [B, T, H, D]
-    cos: torch.Tensor,  # [T, D//2]
-    sin: torch.Tensor,  # [T, D//2]
+    x: torch.Tensor,
+    cos: torch.Tensor,
+    sin: torch.Tensor,
     seqlen_offset: int | torch.Tensor = 0,
     block_t: int | None = None,
     interleaved: bool = False,
     inplace: bool = False,
     conjugate: bool = False,
 ) -> torch.Tensor:
-    if not _TRITON_AVAILABLE:
-        raise RuntimeError("Triton is not available")
-    if not x.is_cuda:
-        raise RuntimeError("Triton RoPE requires CUDA tensors")
-    if cos.dim() != 2 or sin.dim() != 2:
-        raise ValueError("triton_apply_rope_bthd expects 2D cos/sin caches")
-
-    B, T, H, D = x.shape
-    if D % 2 != 0:
-        raise ValueError("RoPE head_dim must be even")
-
-    if cos.dtype != sin.dtype or x.dtype != cos.dtype:
-        raise ValueError("x, cos, and sin must have matching dtypes")
-
-    TR, R = cos.shape
-    ro_dim = R * 2
-    if ro_dim > D:
-        raise ValueError("RoPE rotary dimension cannot exceed head_dim")
-    if isinstance(seqlen_offset, torch.Tensor):
-        if seqlen_offset.shape != (B,) or seqlen_offset.dtype not in (
-            torch.int32,
-            torch.int64,
-        ):
-            raise ValueError("tensor seqlen_offset must have shape [B] and int dtype")
-    elif seqlen_offset + T > TR:
-        raise ValueError("cos/sin cache is shorter than seqlen_offset + T")
-
-    out = x if inplace else torch.empty_like(x)
-    if ro_dim < D and not inplace:
-        out[..., ro_dim:].copy_(x[..., ro_dim:])
-    block_t = _default_block_t(x, T) if block_t is None else block_t
-    block_r = _next_power_of_2(R)
-    grid = (B, H, triton.cdiv(T, block_t))
-
-    _rope_apply_kernel[grid](
-        x,
+    """Apply differentiable RoPE to [B, T, H, D] without copying layouts."""
+    return _triton_apply_rope_single_bhtd(
+        x.transpose(1, 2),
         cos,
         sin,
-        out,
         seqlen_offset,
-        stride_xb=x.stride(0),
-        stride_xh=x.stride(2),  # head is dim-2 in BTHD
-        stride_xt=x.stride(1),  # time is dim-1 in BTHD
-        stride_xd=x.stride(3),
-        stride_ob=out.stride(0),
-        stride_oh=out.stride(2),
-        stride_ot=out.stride(1),
-        stride_od=out.stride(3),
-        stride_cos_t=cos.stride(0),
-        stride_cos_d=cos.stride(1),
-        T=T,
-        D=D,
-        R=R,
-        TR=TR,
-        BLOCK_T=block_t,
-        BLOCK_R=block_r,
-        IS_SEQLEN_OFFSETS_TENSOR=isinstance(seqlen_offset, torch.Tensor),
-        INTERLEAVED=interleaved,
-        CONJUGATE=conjugate,
-    )
-    return out
+        block_t,
+        interleaved,
+        inplace,
+        conjugate,
+    ).transpose(1, 2)

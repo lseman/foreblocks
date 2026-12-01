@@ -5,7 +5,7 @@ import torch
 
 from foreblocks.nn.attention.algorithms.linear import ModernLinearAttention
 
-BACKENDS = ("rda", "gla", "deltanet", "gated_delta", "gated_deltanet2", "kimi")
+BACKENDS = ("pgdn", "rda", "gla", "deltanet", "gated_delta", "gated_deltanet2", "kimi")
 DEVICES = ["cpu"] + (["cuda"] if torch.cuda.is_available() else [])
 
 

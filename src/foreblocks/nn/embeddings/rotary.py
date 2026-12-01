@@ -17,6 +17,7 @@ Core API:
 
 """
 
+import math
 from functools import partial
 
 import torch
@@ -100,7 +101,6 @@ def apply_rotary(
             sin,
             cu_seqlens,
             seqlen_offsets,
-            max_seqlen,
             ro_dim,
             interleaved,
             inplace,
@@ -219,7 +219,16 @@ def _apply_rotary_batch(
             except Exception:
                 pass
 
-    # Fast eager path: no offset, cos/sin 2D, same for all batch
+    # A shared scalar offset is a contiguous slice for either cache layout.
+    if isinstance(seqlen_offsets, int) and seqlen_offsets != 0:
+        end = seqlen_offsets + seqlen
+        if seqlen_offsets < 0 or end > cos.size(-2) or end > sin.size(-2):
+            raise ValueError("rotary position range exceeds the cached sequence")
+        cos = cos[..., seqlen_offsets:end, :]
+        sin = sin[..., seqlen_offsets:end, :]
+        seqlen_offsets = 0
+
+    # Fast eager path for tables shared across the batch.
     if isinstance(seqlen_offsets, int) and seqlen_offsets == 0 and cos.dim() == 2:
         if conjugate:
             sin = -sin
@@ -248,10 +257,6 @@ def _apply_rotary_batch(
 
     # General path with offsets and/or 3D cos/sin
     if isinstance(seqlen_offsets, int):
-        if seqlen_offsets != 0:
-            raise ValueError(
-                "seqlen_offsets must be 0 or a tensor when cu_seqlens is None"
-            )
         seqlen_offsets = None
     else:
         assert seqlen_offsets.dim() == 1 and seqlen_offsets.shape[0] == batch
@@ -296,7 +301,6 @@ def _apply_rotary_cu_seqlens(
     sin: Tensor,
     cu_seqlens: Tensor,
     seqlen_offsets: int | Tensor,
-    max_seqlen: int | None,
     ro_dim: int,
     interleaved: bool,
     inplace: bool,
@@ -307,44 +311,27 @@ def _apply_rotary_cu_seqlens(
     batch = cu_seqlens.shape[0] - 1
     device = x.device
 
-    if isinstance(seqlen_offsets, int):
-        if seqlen_offsets != 0:
-            raise ValueError(
-                "If cu_seqlens is provided, seqlen_offsets must be a tensor or 0"
-            )
-        seqlen_offsets = torch.zeros(
-            batch,
-            dtype=torch.int64,
-            device=cu_seqlens.device,
-        )
-    else:
+    if not isinstance(seqlen_offsets, int):
         assert seqlen_offsets.dim() == 1 and seqlen_offsets.shape[0] == batch
 
-    seq_lens = cu_seqlens[1:] - cu_seqlens[:-1]  # (batch,)
-    # Build flat indices for each (batch,pos)
-    positions = torch.cat(
-        [
-            torch.arange(seq_lens[b].item(), device=device) + seqlen_offsets[b].item()
-            for b in range(batch)
-        ],
-        dim=0,
-    )  # (total_seqlen,)
+    # Map packed token indices to rows without reading per-row lengths back
+    # to the host. Repeated boundaries naturally skip empty sequences.
+    boundaries = cu_seqlens.to(device=device)
+    tokens = torch.arange(total_seqlen, device=device)
+    batch_indices = torch.searchsorted(boundaries[1:], tokens, right=True)
+    offsets = (
+        seqlen_offsets
+        if isinstance(seqlen_offsets, int)
+        else seqlen_offsets.to(device=device)[batch_indices]
+    )
+    positions = tokens - boundaries[batch_indices] + offsets
 
     if cos.dim() == 2:
-        if max_seqlen is None:
-            max_seqlen = total_seqlen + int(seqlen_offsets.max().item())
-        cos = cos[:max_seqlen]
-        sin = sin[:max_seqlen]
-
-        cos = cos[positions]  # (total_seqlen, d/2)
+        cos = cos[positions]
         sin = sin[positions]
     elif cos.dim() == 3:
         assert cos.shape[0] == batch and sin.shape[0] == batch
         assert cos.shape[2] * 2 == ro_dim
-        max_needed = total_seqlen + int(seqlen_offsets.max().item())
-        assert cos.shape[1] >= max_needed and sin.shape[1] >= max_needed
-
-        batch_indices = torch.arange(batch, device=device).repeat_interleave(seq_lens)
         cos = cos[batch_indices, positions]  # (total_seqlen, d/2)
         sin = sin[batch_indices, positions]
     else:
@@ -691,9 +678,9 @@ class RotaryEmbedding(torch.nn.Module):
         interleaved: bool = False,
         scale_base: float | None = None,
         device=None,
-        # ── Dynamic RoPE scaling (YaRN / NTK / linear) ─────────────
         scaling_type: str = "none",  # "none" | "yarn" | "ntk" | "linear"
         scaling_factor: float = 1.0,  # context scaling factor for frequency rotation
+        original_context_length: int = 4096,
     ):
         super().__init__()
         self.dim = dim
@@ -705,6 +692,15 @@ class RotaryEmbedding(torch.nn.Module):
             raise ValueError(
                 f"scaling_type must be 'none'|'yarn'|'ntk'|'linear', got {scaling_type}"
             )
+
+        if not math.isfinite(self.scaling_factor) or self.scaling_factor <= 0:
+            raise ValueError("scaling_factor must be finite and positive")
+        if original_context_length <= 0:
+            raise ValueError("original_context_length must be positive")
+        self.original_context_length = original_context_length
+        self.attention_scale = 1.0
+        if scaling_type == "yarn" and self.scaling_factor > 1:
+            self.attention_scale += 0.1 * math.log(self.scaling_factor)
 
         inv_freq = self._compute_inv_freq(device)
         self.register_buffer("inv_freq", inv_freq, persistent=False)
@@ -726,63 +722,20 @@ class RotaryEmbedding(torch.nn.Module):
         self._sin_k_cached: Tensor | None = None
 
     def _compute_inv_freq(self, device=None) -> Tensor:
-        return 1.0 / (
-            self.base
-            ** (
-                torch.arange(0, self.dim, 2, device=device, dtype=torch.float32)
-                / self.dim
-            )
-        )
-
-    def _apply_rope_scaling(
-        self,
-        freqs: Tensor,
-        seqlen: int,
-    ) -> Tensor:
-        if self.scaling_type == "none" or self.scaling_factor == 1.0:
-            return freqs
-
-        if self.scaling_type == "linear":
-            # Simple linear scaling of positions
-            t = torch.arange(seqlen, device=freqs.device, dtype=freqs.dtype)
-            t_scaled = t / self.scaling_factor
-            return torch.outer(t_scaled, freqs[0])
-
-        elif self.scaling_type == "ntk":
-            # NTK (Neural Token Kit) scaling: scale base frequency
-            # freq_new = freq_old / scaling_factor
-            return freqs / self.scaling_factor
-
-        elif self.scaling_type == "yarn":
-            # YaRN (Yet another RoPE extension) from Llama 3
-            # m = scaling_factor^(dim / (dim - 2))
-            # base_yarn = base * m
-            # inv_freq = 1.0 / (base_yarn ** (arange(0, dim, 2) / dim))
-            dim = self.dim
-            if dim <= 2:
-                # Fallback for very small dimensions
-                return freqs / self.scaling_factor
-
-            # Compute YaRN scaling factor m
-            # m = scaling_factor^(dim / (dim - 2))
-            m = self.scaling_factor ** (dim / (dim - 2))
-
-            # Compute scaled inv_freq
-            # Original: inv_freq = 1.0 / (base ** (arange / dim))
-            # YaRN: inv_freq_yarn = 1.0 / ((base * m) ** (arange / dim))
-            # Which is equivalent to: inv_freq / m**(arange / dim)
-            arange = torch.arange(0, dim, 2, device=freqs.device, dtype=torch.float32)
-            exponent = arange / dim
-            # m^exponent
-            m_exp = m**exponent
-            # scaled inv_freq
-            inv_freq_scaled = self.inv_freq.to(freqs.device) / m_exp
-
-            # Recompute freqs with scaled inv_freq
-            t = torch.arange(seqlen, device=freqs.device, dtype=torch.float32)
-            return torch.outer(t, inv_freq_scaled)
-
-        return freqs
+        indices = torch.arange(0, self.dim, 2, device=device, dtype=torch.float32)
+        inv_freq = 1.0 / (self.base ** (indices / self.dim))
+        if self.scaling_type == "none" or self.scaling_factor == 1:
+            return inv_freq
+        if self.scaling_type == "ntk" and self.dim > 2:
+            # Static NTK base change, expressed per frequency pair.
+            return inv_freq / (self.scaling_factor ** (indices / (self.dim - 2)))
+        interpolated = inv_freq / self.scaling_factor
+        if self.scaling_type == "yarn":
+            # YaRN equations 17–20, with one and 32 rotations as thresholds.
+            rotations = inv_freq * (self.original_context_length / (2 * math.pi))
+            blend = ((rotations - 1) / 31).clamp(0, 1)
+            return torch.lerp(interpolated, inv_freq, blend)
+        return interpolated
 
     def _update_cos_sin_cache(
         self,
@@ -800,7 +753,11 @@ class RotaryEmbedding(torch.nn.Module):
             or self._cos_cached is None
             or self._cos_cached.device != device
             or self._cos_cached.dtype != dtype
-            or (self.training and self._cos_cached.requires_grad)
+            or (
+                torch.is_grad_enabled()
+                and not torch.is_inference_mode_enabled()
+                and self._cos_cached.is_inference()
+            )
         ):
             self._seq_len_cached = seqlen
             t = torch.arange(seqlen, device=device, dtype=torch.float32)
@@ -811,11 +768,12 @@ class RotaryEmbedding(torch.nn.Module):
                 inv_freq = self.inv_freq.to(device)
 
             freqs = torch.outer(t, inv_freq)  # (seqlen, dim/2)
-            freqs = self._apply_rope_scaling(freqs, seqlen)
+            cos, sin = freqs.cos(), freqs.sin()
+            if self.attention_scale != 1.0:
+                cos = cos * self.attention_scale
+                sin = sin * self.attention_scale
 
             if self.scale is None:
-                cos = torch.cos(freqs)
-                sin = torch.sin(freqs)
                 self._cos_cached = cos.to(dtype)
                 self._sin_cached = sin.to(dtype)
                 self._cos_k_cached = None
@@ -831,8 +789,6 @@ class RotaryEmbedding(torch.nn.Module):
                 ) / self.scale_base
                 scale = self.scale.to(power.device) ** rearrange(power, "s -> s 1")
 
-                cos = torch.cos(freqs)
-                sin = torch.sin(freqs)
                 self._cos_cached = (cos * scale).to(dtype)
                 self._sin_cached = (sin * scale).to(dtype)
                 self._cos_k_cached = (cos / scale).to(dtype)

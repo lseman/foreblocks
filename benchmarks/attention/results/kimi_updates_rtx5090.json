@@ -1,0 +1,184 @@
+{
+  "environment": {
+    "torch": "2.14.0+cu130",
+    "gpu": "NVIDIA GeForce RTX 5090",
+    "dtype": "float32",
+    "backend": "kimi",
+    "fla": false,
+    "chunk_size": 64,
+    "tf32": false,
+    "batch": 2,
+    "heads": 4,
+    "width": 64,
+    "warmup": 3,
+    "rounds": 4,
+    "min_run_time": 0.2,
+    "shortconv_mode": "depthwise",
+    "gate_formula": "-exp(A_log) * softplus(f_proj(x) + dt_bias)",
+    "gate_formula_same_in_both_models": true
+  },
+  "results": [
+    {
+      "length": 32,
+      "mode": "inference",
+      "measurements": {
+        "two_updates": {
+          "latency_ms": [
+            2.6369729021098465,
+            2.648158898227848,
+            2.645031100837514,
+            2.642535147606395
+          ],
+          "median_ms": 2.6437831242219545,
+          "peak_extra_mib": 0.1650390625
+        },
+        "combined": {
+          "latency_ms": [
+            1.4198972602025608,
+            1.4246965249185448,
+            1.4989287449861879,
+            1.442424345004838
+          ],
+          "median_ms": 1.4335604349616915,
+          "peak_extra_mib": 0.1650390625
+        }
+      },
+      "speedup": 1.8442076523216848
+    },
+    {
+      "length": 32,
+      "mode": "forward_backward",
+      "measurements": {
+        "two_updates": {
+          "latency_ms": [
+            11.881056847050786,
+            11.905739601934327,
+            11.488575249677524,
+            11.518693299149163
+          ],
+          "median_ms": 11.699875073099975,
+          "peak_extra_mib": 1.40966796875
+        },
+        "combined": {
+          "latency_ms": [
+            9.052055899519473,
+            9.052378800697625,
+            8.756787498714402,
+            8.781163301318884
+          ],
+          "median_ms": 8.916609600419179,
+          "peak_extra_mib": 0.92529296875
+        }
+      },
+      "speedup": 1.312143919876222
+    },
+    {
+      "length": 128,
+      "mode": "inference",
+      "measurements": {
+        "two_updates": {
+          "latency_ms": [
+            9.537303901743144,
+            9.488854196388274,
+            9.511277102865279,
+            9.499135700752959
+          ],
+          "median_ms": 9.505206401809119,
+          "peak_extra_mib": 0.63671875
+        },
+        "combined": {
+          "latency_ms": [
+            4.816158598987386,
+            4.784201201982796,
+            4.8086308990605175,
+            4.79826939990744
+          ],
+          "median_ms": 4.803450149483979,
+          "peak_extra_mib": 0.63671875
+        }
+      },
+      "speedup": 1.9788289887488968
+    },
+    {
+      "length": 128,
+      "mode": "forward_backward",
+      "measurements": {
+        "two_updates": {
+          "latency_ms": [
+            40.746552986092865,
+            40.81412899540737,
+            41.087576013524085,
+            40.78380099963397
+          ],
+          "median_ms": 40.79896499752067,
+          "peak_extra_mib": 5.62255859375
+        },
+        "combined": {
+          "latency_ms": [
+            30.168035998940468,
+            30.0437820260413,
+            30.133488995488733,
+            30.10278003057465
+          ],
+          "median_ms": 30.11813451303169,
+          "peak_extra_mib": 3.68505859375
+        }
+      },
+      "speedup": 1.3546312099730988
+    },
+    {
+      "length": 256,
+      "mode": "inference",
+      "measurements": {
+        "two_updates": {
+          "latency_ms": [
+            18.87885498581454,
+            18.884306016843766,
+            18.919062975328416,
+            18.816838040947914
+          ],
+          "median_ms": 18.881580501329154,
+          "peak_extra_mib": 1.265625
+        },
+        "combined": {
+          "latency_ms": [
+            9.35102510266006,
+            9.358894696924835,
+            9.422812500270084,
+            9.343387401895598
+          ],
+          "median_ms": 9.354959899792448,
+          "peak_extra_mib": 1.265625
+        }
+      },
+      "speedup": 2.0183496993662224
+    },
+    {
+      "length": 256,
+      "mode": "forward_backward",
+      "measurements": {
+        "two_updates": {
+          "latency_ms": [
+            79.05689702602103,
+            79.1332529624924,
+            79.11950297420844,
+            80.21635899785906
+          ],
+          "median_ms": 79.12637796835043,
+          "peak_extra_mib": 11.23974609375
+        },
+        "combined": {
+          "latency_ms": [
+            57.92063754051924,
+            57.775479508563876,
+            57.90939851431176,
+            57.54614152829163
+          ],
+          "median_ms": 57.84243901143782,
+          "peak_extra_mib": 7.36474609375
+        }
+      },
+      "speedup": 1.3679640644597282
+    }
+  ]
+}

@@ -107,3 +107,35 @@ def test_uncached_full_forward_reaches_native_sdpa_and_matches_eager():
     expected_grad = torch.autograd.grad(expected.square().sum(), value)[0]
     torch.testing.assert_close(actual, expected)
     torch.testing.assert_close(actual_grad, expected_grad)
+
+
+def test_composed_shared_mask_uses_one_plane_per_batch():
+    from foreblocks.nn.attention.preparation.masking import (
+        build_attention_mask,
+        to_additive_mask,
+    )
+
+    q = torch.empty(3, 8, 7, 4)
+    pattern = torch.rand(7, 9) < 0.3
+    padding = torch.rand(3, 9) < 0.2
+    actual = build_attention_mask(
+        query=q,
+        key_length=9,
+        attention_mask=pattern,
+        padding_mask=padding,
+        is_causal=True,
+    )
+    expected = pattern | padding[:, None, None, :] | torch.ones(7, 9).triu(1).bool()
+    torch.testing.assert_close(actual, expected.expand(3, 8, 7, 9))
+    assert actual.stride(1) == 0
+    assert to_additive_mask(actual, dtype=q.dtype).shape == (3, 1, 7, 9)
+
+
+@pytest.mark.parametrize("shape", [(6, 4), (2, 6, 4)])
+def test_mask_with_transposed_dimensions_rejected(shape):
+    from foreblocks.nn.attention.preparation.masking import normalize_blocked_mask
+
+    with pytest.raises(ValueError, match="attention mask shape"):
+        normalize_blocked_mask(
+            torch.zeros(shape), batch_size=2, num_heads=4, query_length=4, key_length=6
+        )

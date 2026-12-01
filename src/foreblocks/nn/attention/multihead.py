@@ -168,7 +168,9 @@ class MultiAttention(
             position.rope_base,
             position.rope_scaling_type,
             position.rope_scaling_factor,
+            position.rope_original_context_length,
         )
+        self._cache_prepared_keys = self.use_sype
         self.position_encoding_applier = self._build_position_encoding_applier()
         self._paged_stream_decode = paged_stream_decode_standard
         self._triton_paged_decode = triton_paged_decode
@@ -250,6 +252,7 @@ class MultiAttention(
         rope_base: float = 10000.0,
         rope_scaling_type: str = "none",
         rope_scaling_factor: float = 1.0,
+        rope_original_context_length: int = 4096,
     ):
         if attention_type in [
             "standard",
@@ -306,6 +309,7 @@ class MultiAttention(
                     base=rope_base,
                     scaling_type=rope_scaling_type,
                     scaling_factor=rope_scaling_factor,
+                    original_context_length=rope_original_context_length,
                 )
             else:
                 self.rotary_emb = None
@@ -579,16 +583,7 @@ class MultiAttention(
         value: torch.Tensor,
         layer_state: dict | None,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        q, k, v, kv_latent, provider, _ = self._prepare_qkv_with_provider(
-            query,
-            key,
-            value,
-            layer_state,
-        )
-
-        if not self.cross_attention:
-            k, v = provider.get_kv(k, v, kv_latent=kv_latent)
-
+        q, k, v, _ = self._prepare_qkv_attention(query, key, value, layer_state)
         k = self._repeat_kv(k)
         v = self._repeat_kv(v)
         return q, k, v
@@ -600,17 +595,9 @@ class MultiAttention(
         value: torch.Tensor,
         layer_state: dict,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        q, k, v, kv_latent, provider, _ = self._prepare_qkv_with_provider(
-            query,
-            key,
-            value,
-            layer_state,
-            force_paged=True,
+        q, k, v, _ = self._prepare_qkv_attention(
+            query, key, value, layer_state, force_paged=True
         )
-
-        if not self.cross_attention:
-            k, v = provider.get_kv(k, v, kv_latent=kv_latent)
-
         k = self._repeat_kv(k)
         v = self._repeat_kv(v)
         return q, k, v
@@ -621,16 +608,21 @@ class MultiAttention(
         key: torch.Tensor,
         value: torch.Tensor,
         layer_state: dict | None,
+        *,
+        force_paged: bool | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor | None]:
         q, k, v, kv_latent, provider, q_start_pos = self._prepare_qkv_with_provider(
             query,
             key,
             value,
             layer_state,
+            force_paged=force_paged,
         )
 
-        if not self.cross_attention:
+        if not self.cross_attention and layer_state is not None:
             k, v = provider.get_kv(k, v, kv_latent=kv_latent)
+            if kv_latent is not None and getattr(provider, "use_mla", False):
+                k = self._restore_latent_keys(k)
 
         return q, k, v, q_start_pos
 
