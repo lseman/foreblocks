@@ -13,6 +13,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from foreblocks.kernels.attention.pgdn import HAS_TRITON, pgdn_step
 from foreblocks.nn.attention.algorithms.linear.base import (
     RoPEMixin,
     mask_padded_tokens,
@@ -31,8 +32,8 @@ class PreconditionedGatedDeltaNetBackend(RoPEMixin, nn.Module):
     Uses Foreblocks' GDN projections, short convolutions and output gate, with
     the PGDN recurrence from the paper. ``layer_state['pgdn_state']`` contains
     ``(memory [B,H,Dk,Dv], statistic [B,H,Dk])``. Both accumulate in at least
-    FP32 and retain their autograd history. This is a PyTorch implementation;
-    ordinary GDN kernels cannot represent its distinct read and write keys.
+    FP32 and retain their autograd history. Short-sequence CUDA inference can fuse both state
+    updates and the readout into one Triton kernel.
     """
 
     def __init__(
@@ -128,8 +129,34 @@ class PreconditionedGatedDeltaNetBackend(RoPEMixin, nn.Module):
     ) -> tuple[torch.Tensor, PGDNState]:
         """Consume normalized [B,H,T,D] tensors and scalar [B,H,T] gates."""
         memory, statistic = state
-        outputs = []
         length = q.size(2)
+        if (
+            1 <= length <= 16
+            and HAS_TRITON
+            and q.is_cuda
+            and q.size(0) > 0
+            and self.dk <= 128
+            and not torch.is_grad_enabled()
+            and q.dtype == torch.float32
+            and self.log_atk_scale.is_contiguous()
+            and memory.is_contiguous()
+            and statistic.is_contiguous()
+        ):
+            return pgdn_step(
+                q,
+                k,
+                v,
+                g,
+                beta,
+                g_atk,
+                beta_atk,
+                memory,
+                statistic,
+                self.log_atk_scale,
+                self.squash_eps,
+                self.squash_x,
+            )
+        outputs = []
         chunk = self.chunk_size if self.chunk_size > 1 else 1
         for start in range(0, length, chunk):
             end = min(start + chunk, length)

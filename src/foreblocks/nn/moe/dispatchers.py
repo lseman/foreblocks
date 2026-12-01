@@ -234,7 +234,8 @@ class ExpertChoiceDispatcher:
             0, (E + 1) * cap, step=cap, device=device, dtype=torch.long
         )
 
-        not_selected = int((token_denom == 0).sum().item())
+        # At full capacity each expert selected every token.
+        not_selected = 0 if cap == T else int((token_denom == 0).sum().item())
 
         return packed_x, packed_w, experts_seq, tokens_seq, offsets, not_selected
 

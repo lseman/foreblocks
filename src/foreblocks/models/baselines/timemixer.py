@@ -435,16 +435,11 @@ class TimeMixer(nn.Module):
                 if m.bias is not None:
                     nn.init.zeros_(m.bias)
 
-    def _downsample(self, x: torch.Tensor, level: int) -> torch.Tensor:
-        out = x
-        for _ in range(level):
-            B, L, C = out.shape
-            # Pad to even
-            if L % 2 != 0:
-                out = F.pad(out, (0, 0, 0, 1))
-            B2, L2, C = out.shape
-            out = out.view(B2, L2 // 2, 2, C).mean(dim=2)  # avg pool stride 2
-        return out
+    def _downsample(self, x: torch.Tensor) -> torch.Tensor:
+        if x.size(1) % 2:
+            x = F.pad(x, (0, 0, 0, 1))
+        batch, length, channels = x.shape
+        return x.reshape(batch, length // 2, 2, channels).mean(dim=2)
 
     def _upsample_to(self, x: torch.Tensor, target_L: int) -> torch.Tensor:
         B, L, C = x.shape
@@ -468,8 +463,10 @@ class TimeMixer(nn.Module):
 
         seasonal_parts = []
         trend_parts = []
+        lvl_z = z
         for level in range(self.n_levels):
-            lvl_z = self._downsample(z, level)
+            if level:
+                lvl_z = self._downsample(lvl_z)
             lvl_out = self.granularities[level](lvl_z)
             trend, seasonal = self.decomp(lvl_out)
             seasonal_parts.append(

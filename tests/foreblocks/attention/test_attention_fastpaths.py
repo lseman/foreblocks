@@ -508,3 +508,25 @@ def test_static_cache_chunk_masks_keep_past_visible_and_block_current_keys(full)
             x[:, 4:], attn_mask=m, key_padding_mask=p, is_causal=True, layer_state=state
         )[0]
     torch.testing.assert_close(actual, expected[:, 4:], atol=1e-5, rtol=1e-5)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.float32])
+def test_fused_attention_softmax_handles_blocked_and_nonfinite_rows(dtype, monkeypatch):
+    from foreblocks.kernels.attention import softmax
+
+    if not softmax.HAS_TRITON:
+        pytest.skip("requires Triton")
+    scores = torch.randn(8, 127, device="cuda", dtype=dtype)
+    scores[0] = -torch.inf
+    scores[1, 0] = torch.nan
+    scores[2, 1] = torch.inf
+    scores[3, ::2] = -torch.inf
+    scores[4] = -torch.inf
+    scores[4, -1] = torch.nan
+    with torch.inference_mode():
+        actual = softmax.attention_softmax(scores, dtype)
+        monkeypatch.setattr(softmax, "HAS_TRITON", False)
+        expected = softmax.attention_softmax(scores, dtype)
+    torch.testing.assert_close(actual, expected, equal_nan=True)
+    assert torch.count_nonzero(actual[0]) == 0
