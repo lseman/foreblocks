@@ -2,7 +2,7 @@
 
 Multi-backend attention: dense SDPA/flash/flex kernels, sparse variants
 (sliding window, NSA, MoBA, ProbSparse), linear-attention backends (GLA,
-DeltaNet, GatedDeltaNet, GatedDeltaNet2, Kimi/KDA, RDA), spectral attention
+DeltaNet, GatedDeltaNet, GatedDeltaNet2, PGDN, Kimi/KDA, RDA), spectral attention
 (Fourier/DWT/autocorrelation), and paged/static KV caching with optional
 attention-matching compaction.
 
@@ -87,7 +87,12 @@ masked short convolutions compact valid tokens per sequence before dispatch.
 
 For noncausal RDA and the gated-delta cross-attention approximation, the mask
 applies to encoder keys/values only; query positions are independent of that
-memory mask.
+memory mask. GatedDeltaNet and GDN2 summarize encoder memory in blocks of
+64 with a unit-triangular solve, then read all decoder queries from the final
+state in one matrix multiplication. Both paths accumulate in at least FP32.
+The uniform write rates are 0.5 for GatedDeltaNet and 1.0 for GDN2. A causal
+pairwise mask over distinct encoder memory is rejected because each query
+reads the same completed memory state.
 
 RFF projections are registered buffers and move with the module's device and
 dtype. Their random basis is saved in checkpoints. Kimi short convolution uses
@@ -242,3 +247,360 @@ mask behavior differ; it is not an alias for `MultiAttention`. Keep its public
 constructor and checkpoint structure separate until an explicit migration is
 provided. Algorithm implementations remain grouped by mathematical family;
 cache storage stays independent of transformer stack state and generation.
+
+## Execution fast paths
+
+Unmasked causal calls use native causality for SDPA and registered backends
+that declare `supports_native_causal=True`. Custom backends default to the
+existing explicit-mask contract. FlashAttention uses SDPA for rectangular
+uncached causal calls to preserve this API's upper-left causal alignment.
+
+Explicit `backend="sdpa"` supports per-batch cache offsets, static-cache padding,
+and ALiBi through an additive bias. In low precision, the bias is centered on
+the closest visible key before conversion to the kernel dtype. Requests for
+weights or learned score transforms use eager execution.
+
+For cached single-token CUDA inference, `auto` can use a two-stage Triton
+kernel. It handles FP16 and BF16, head widths 32/64/128, 128–8,192 keys,
+grouped KV heads, per-batch offsets, and optional padding and ALiBi. The first
+stage reads KV heads directly and computes FP32 softmax statistics per 64 keys.
+The second merges the numerators and denominators. Fully blocked rows return
+zero. Training, pairwise masks, and unsupported shapes retain their existing paths.
+
+On an RTX 5090, batch 4, eight query heads, two KV heads, width 64 per head,
+4,096 cached keys and FP16, the whole static-cache attention module took
+0.275 ms eager and 0.172 ms with automatic dispatch for RoPE. With ALiBi it
+took 0.247 ms eager and 0.129 ms with automatic dispatch. The isolated ALiBi
+kernel dispatch took 0.112 ms eager and 0.023 ms with the split-K kernel.
+Module timings include projections, position handling, cache writes, padding
+and output projection. They exclude decoder cross-attention and feedforward.
+
+Run `PYTHONPATH=src python benchmarks/attention/bench_cached_sdpa.py` with
+and without `--alibi` to reproduce. Raw latency and peak allocation are in
+`benchmarks/attention/results/cached_decode_rtx5090.json`.
+
+Static caches snapshot each sequence's start position before writing a chunk.
+Chunk-local attention and padding masks are placed at that sequence's write
+offset. Supply a full-capacity padding mask to also block previously cached
+keys. Standard RoPE can build its tables for the static capacity up front.
+
+With multi-head latent attention (MLA), uncached calls use the prepared keys
+directly. Dense and paged latent caches reapply key normalization and RoPE
+after up-projection. SyPE and custom position transforms use projected KV
+storage for new caches because they can depend on the original token inputs.
+Paged streaming attention accumulates its softmax denominator before dropout
+and applies ALiBi, learned temperature and soft capping to the reconstructed
+scores. These corrections can change outputs from existing weights.
+
+## Stateful linear attention
+
+RDA multi-token stateful calls use chunked normalized attention rather than
+materializing a cumulative `[B,H,T,F,D]` key/value outer product. The shared
+`chunked_causal_linear_attn` operator accepts keyword-only `initial_state=(z,S)`
+and `output_final_state=True`, where `z` is `[B,H,F]` and `S` is `[B,H,F,D]`.
+Defaults preserve the existing output-only API. States accumulate in at least
+FP32 (FP64 input remains FP64), input states are not modified, and gradients
+flow through state into preceding chunks. Single-token no-grad CUDA execution
+retains its fused recurrent Triton dispatch. Padding and positional offsets
+continue to be handled by the module.
+
+Gated DeltaNet and Gated DeltaNet2 share `HeadRMSNorm`: their fallback now uses
+FP32 intermediates for FP16/BF16 and broadcasts per-head weights instead of
+repeating them for each batch. Both explicit `[B,H,T,D]` and flattened
+`[B*H,T,D]` head layouts retain output and weight gradients.
+
+Run `PYTHONPATH=src python benchmarks/attention/bench_stateful_rda.py` from the
+repository root. It compares complete RDA modules with identical weights and
+initial states, including projections and feature maps. It verifies outputs,
+final states, and all parameter gradients, alternates timing order across four
+rounds, and reports peak extra CUDA allocations. Training includes gradient
+clearing, loss, and backward, excluding optimizer updates and transfers.
+
+RTX 5090, PyTorch 2.14.0+cu130, FP32 with TF32 disabled, batch 4, width 256,
+four heads, 1,024-token stateful call, dropout 0:
+
+| Workload | Cumulative state | Chunked state | Speedup | Peak extra allocation |
+| --- | ---: | ---: | ---: | ---: |
+| Inference | 1.776 ms | 0.802 ms | 2.21x | 792.00 → 32.25 MiB |
+| Forward/backward | 4.661 ms | 3.340 ms | 1.40x | 1,312.25 → 73.16 MiB |
+
+The bounded-memory path trades latency for memory on short chunks: at 128
+tokens, inference was 0.154 → 0.170 ms and forward/backward 0.656 → 0.749 ms.
+These measurements cover stateful multi-token RDA, not other linear-attention
+algorithms or end-to-end transformers. Raw samples and smaller workloads are
+in `benchmarks/attention/results/stateful_rda_rtx5090.json`.
+
+## DeltaNet and GLA chunk fallbacks
+
+DeltaNet solves its unit-lower-triangular WY system directly for pseudo-values,
+rather than forming an explicit inverse and multiplying it by the update.
+The solve uses at least FP32 and preserves FP64 inputs. DeltaNet and GLA both
+process partial chunks at their actual length, concatenate chunk outputs, and
+apply `tril` directly to attention scores. They no longer pad all projected
+sequences or recreate repeated identities and causal-mask tensors per chunk.
+Initial states remain unmodified and gradients pass across streamed calls.
+FLA dispatch and parameter/checkpoint layouts are unchanged.
+
+Benchmark complete modules with the FLA path disabled explicitly:
+
+```sh
+PYTHONPATH=src python benchmarks/attention/bench_linear_chunk_fallbacks.py --backend deltanet
+PYTHONPATH=src python benchmarks/attention/bench_linear_chunk_fallbacks.py --backend gla
+```
+
+The baseline implementations live only in `benchmarks/attention/delta_reference.py`
+and `gla_reference.py`. The benchmark checks outputs, final state, and all
+parameter gradients, alternates four timing rounds, and reports peak extra CUDA
+allocation. Optimizer updates and data transfers are excluded. Independent tests
+compare outputs, final states, and gradients of inputs, gates, and initial state
+against sequential recurrences on CPU and CUDA in FP32 and FP64.
+
+RTX 5090, PyTorch 2.14.0+cu130, FP32, TF32 off, FLA disabled, batch 4,
+width 128, four heads, chunk size 64, sequence length 1,024, dropout 0:
+
+| Backend | Workload | Previous fallback | Optimized fallback | Speedup |
+| --- | --- | ---: | ---: | ---: |
+| DeltaNet | Inference | 2.670 ms | 1.887 ms | 1.41x |
+| DeltaNet | Forward/backward | 9.591 ms | 8.039 ms | 1.19x |
+| GLA | Inference | 2.415 ms | 1.898 ms | 1.27x |
+| GLA | Forward/backward | 9.284 ms | 7.905 ms | 1.17x |
+
+DeltaNet's peak extra forward/backward allocation fell from 65.54 to 59.17 MiB;
+GLA's fell from 59.59 to 57.47 MiB. These measurements cover full attention
+modules using the fallback, not FLA or full transformer stacks. Raw samples,
+including shorter sequences and partial chunks, are recorded in
+`benchmarks/attention/results/linear_chunk_fallbacks_rtx5090.json`.
+
+## Batched padded short convolution
+
+The shared padded `streaming_causal_conv1d` path compacts valid tokens with
+batched cumulative positions and scatter/gather operations. It no longer loops
+over batch rows or uses per-row `nonzero()`, removing CUDA synchronization and
+multiple convolution launches per sequence. Padding neither contributes to
+convolution nor advances its raw-input history. History is gathered at each
+sequence's valid-token count, including entirely padded rows. Input, weight,
+bias, and initial-history gradients remain differentiable. This helper serves
+DeltaNet, Gated DeltaNet, Gated DeltaNet2, and Kimi; their separate module and
+checkpoint layouts remain intact. The unmasked path is unchanged.
+
+Benchmark the effect in complete padded DeltaNet modules:
+
+```sh
+PYTHONPATH=src python benchmarks/attention/bench_masked_short_conv.py
+```
+
+The baseline uses the previous row-wise helper retained only in
+`benchmarks/attention/short_conv_reference.py`. Both models use the same current
+DeltaNet chunk implementation, weights, inputs, initial recurrent state, and
+padding mask. The benchmark checks outputs, recurrent and convolution states,
+and all parameter gradients, alternates four rounds, and excludes transfers and
+optimizer updates.
+
+RTX 5090, PyTorch 2.14.0+cu130, FP32, TF32 off, FLA disabled, width 128,
+four heads, sequence length 128, 32 sequences, dropout 0, random 30% padding
+with the first sequence entirely padded:
+
+| Workload | Row-wise | Batched | Speedup | Peak extra allocation |
+| --- | ---: | ---: | ---: | ---: |
+| Inference | 5.740 ms | 0.704 ms | 8.15x | 25.70 → 25.70 MiB |
+| Forward/backward | 21.060 ms | 2.339 ms | 9.00x | 63.94 → 75.96 MiB |
+
+Batched buffers trade additional training memory for reduced latency. These
+measurements cover padded DeltaNet modules, not end-to-end transformer stacks
+or a measured speedup for every consumer of the helper. Raw timing samples and
+batch sizes 4 and 16 are in
+`benchmarks/attention/results/masked_short_conv_rtx5090.json`.
+
+## Kimi decay correctness and recurrent fallback
+
+Kimi's decay gate uses `g = -exp(A_log) * softplus(f_proj(x) + dt_bias)`,
+matching the parameter's log-rate initialization and the module's documented
+formula. The previous implementation multiplied by `A_log` itself; negative
+learned values could produce positive log-decay before clamping. Gate arithmetic
+now uses at least FP32 while preserving FP64 inputs, and `safe_updates` still
+clamps the per-step decay to `[alpha_min, 1]`. Analytical tests verify decay
+values and the log-rate gradient. **Existing Kimi checkpoints remain loadable,
+but this correctness fix changes their decay behavior and predictions.**
+
+The fallback recurrence combines erase and write into
+`S_next = alpha * S + k outer (beta * (v - k^T(alpha * S)))`, avoiding a second
+outer-product update and sharing the same step between chunk and sequential
+fallbacks. The fallback still executes sequentially within each chunk; FLA
+dispatch is unchanged. Kimi's separate head-normalization interface remains in
+place, with FP32 intermediates for FP16/BF16.
+
+```sh
+PYTHONPATH=src python benchmarks/attention/bench_kimi_updates.py
+```
+
+The benchmark uses the corrected decay formula in both models and compares
+only the old two-update recurrence with the combined update. It checks outputs,
+final state, and all parameter gradients, alternates four timing rounds, and
+excludes optimizer updates and transfers. Independent FP64 tests compare
+outputs, final states, and gradients of all six recurrence inputs on CPU/CUDA.
+
+RTX 5090, PyTorch 2.14.0+cu130, FP32, TF32 off, FLA disabled, batch 2,
+width 64, four heads, depthwise short convolution, sequence length 256, dropout 0:
+
+| Workload | Two updates | Combined update | Speedup | Peak extra allocation |
+| --- | ---: | ---: | ---: | ---: |
+| Inference | 18.882 ms | 9.355 ms | 2.02x | 1.27 → 1.27 MiB |
+| Forward/backward | 79.126 ms | 57.842 ms | 1.37x | 11.24 → 7.36 MiB |
+
+These are full Kimi-module fallback measurements, not FLA or transformer-stack
+speedups. Raw samples and shorter workloads are in
+`benchmarks/attention/results/kimi_updates_rtx5090.json`.
+
+## Gated DeltaNet2 strong-decay stability
+
+The GDN2 chunk fallback no longer forms inverse cumulative decays for the
+module's shared per-head decay. With a valid per-step decay of 0.01 and a
+64-token chunk, those inverses overflowed even though the sequential recurrence
+remained finite. The replacement computes causal decay ratios in log space,
+clears noncausal exponents before exponentiation, and solves a unit-triangular
+WY system. Prefix decay may underflow to zero without producing infinite
+intermediates. Padding preserves the scalar gate's broadcast layout so masked
+batches use the same stable path.
+
+Genuinely channel-varying decay tensors use the exact sequential recurrence
+instead of the unsafe inverse-prefix formula. This generic fallback can be
+slower; the module's learned decay is shared across key channels and uses the
+bounded-ratio chunk path. FLA dispatch, checkpoint shapes, and the mathematical
+recurrence are unchanged. Tests cover strong and ordinary decay, FP32/FP64,
+CPU/CUDA, scalar and channel-varying gates, padding, initial state, and gradients
+of inputs, gates, initial state, and full-module parameters.
+
+```sh
+PYTHONPATH=src python benchmarks/attention/bench_gdn2_decay.py
+```
+
+Full-module benchmark: RTX 5090, PyTorch 2.14.0+cu130, FP32, TF32 off,
+FLA disabled, batch 2, width 64, four heads, depthwise short convolution,
+1,024 tokens, chunk size 64, dropout 0. Both models use `A_log=-2` to keep
+the old baseline finite; the overflowing case is a separate correctness test.
+Four alternating timing rounds exclude optimizer updates and transfers.
+
+| Workload | Inverse prefix | Bounded ratios | Speedup | Peak extra allocation |
+| --- | ---: | ---: | ---: | ---: |
+| Inference | 2.788 ms | 2.619 ms | 1.06x | 6.57 → 6.57 MiB |
+| Forward/backward | 12.567 ms | 12.090 ms | 1.04x | 21.41 → 25.01 MiB |
+
+This primarily fixes numerical correctness, with a modest fallback speed gain
+and larger training buffers. Raw samples are in
+`benchmarks/attention/results/gdn2_decay_rtx5090.json`.
+
+For a sequence that fits inside one chunk, GDN2 training now executes the
+triangular solve whenever there are at least two tokens. Inference prefers the
+available recurrent kernel and uses the chunk fallback from eight tokens.
+On the same GPU and width, with FLA disabled, 64-token inference dropped from
+3.300 to 0.469 ms, and forward/backward from 19.715 to 2.008 ms. At eight
+tokens the corresponding speedups were 1.46× and 2.10×. GDN and GDN2 keep
+the chunk solve in at least FP32 under autocast.
+
+Reproduce with `bench_gdn2_decay.py --baseline recurrent --lengths 8 32 64`.
+Raw samples are in `benchmarks/attention/results/gdn2_short_rtx5090.json`.
+
+## Preconditioned Gated DeltaNet
+
+`ModernLinearAttention(..., backend="pgdn")` adds the bounded apply-to-key
+(ATK) recurrence from [Preconditioned DeltaNet](https://arxiv.org/abs/2604.21100),
+Eq. 9. The scalar preconditioner gates are independent of the main memory
+gates. Each step updates a running diagonal key statistic, maps its log value
+through a bounded squash, and modifies the **write** key. Prediction still uses
+the original read key. The recurrence and squash also follow FLA's
+[PGDN reference](https://github.com/fla-org/flash-linear-attention/blob/main/fla/ops/precond_gated_delta_rule/naive.py).
+This backend reuses Foreblocks' GDN projections, short convolutions, sigmoid
+output gate, and query scaling convention; it is not an FLA checkpoint adapter.
+
+```python
+from foreblocks.nn.attention.algorithms.linear import ModernLinearAttention
+
+attention = ModernLinearAttention(
+    128, 4, backend="pgdn", dropout=0, chunk_size=64,
+    squash_x=1.5, squash_eps=1e-6, log_atk_scale_init=-0.2,
+)
+state = {}
+y, _, state = attention(x, x, x, is_causal=True, layer_state=state)
+# Reuse state for the next chunk; clear it for an independent sequence.
+attention.reset_state(state)
+```
+
+`TransformerConfig(attention="pgdn")` selects the same backend for transformer
+layers, including their default RoPE configuration. PGDN always runs causally;
+cross-attention and arbitrary pairwise masks are rejected. `none` and external
+`sinusoidal` positions are also supported; ALiBi is unsupported. RoPE positions
+count valid tokens independently for each sequence when padding is present.
+
+`pgdn_state` holds `(memory [B,H,Dk,Dv], statistic [B,H,Dk])`; `pgdn_conv` holds
+short-convolution history and `pgdn_position` holds the RoPE offset when used.
+Padding freezes both recurrent states and convolution history. States accumulate
+in at least FP32, preserve FP64, and retain gradients across calls. Detach both
+recurrent tensors and convolution history explicitly for truncated training.
+Use `layer_state` for streaming: the standalone interface returns the two
+recurrent tensors but does not include convolution history or position offsets.
+
+`mode="chunk"` uses a bidiagonal triangular solve for key statistics and a WY
+triangular solve for memory updates. It avoids inverse prefix decays, including
+under strong forgetting. `mode="recurrent"` uses the sequential recurrence.
+`squash_x` must lie in `[1,2]`; `1` gives an identity preconditioner and reduces
+the recurrence to GDN. This implementation uses PyTorch on CPU/CUDA and does
+not require or dispatch to FLA kernels.
+
+Run the complete-module latency comparison:
+
+```sh
+PYTHONPATH=src OMP_NUM_THREADS=1 python benchmarks/attention/bench_pgdn.py --iterations 20
+```
+
+The benchmark checks PGDN chunk/recurrent outputs, final states and parameter
+gradients before timing. GDN uses identical core weights but computes a different
+operator. Twenty alternating-order samples follow three warmups per model;
+CUDA timings synchronize each call. Forward/backward includes gradient clearing
+and loss, excluding optimizer updates and transfers. Dropout is zero and TF32
+is disabled. This measures module cost, not forecasting accuracy.
+
+RTX 5090, PyTorch 2.14.0+cu130, FP32, batch 2, width 64, four heads,
+256 tokens, chunk size 64:
+
+| Workload | GDN chunk | PGDN chunk | PGDN recurrent |
+| --- | ---: | ---: | ---: |
+| Inference | 1.197 ms | 1.518 ms | 22.279 ms |
+| Forward/backward | 4.662 ms | 5.557 ms | 104.607 ms |
+
+PGDN's chunk path was 14.7x faster than its recurrence for inference and 18.8x
+for forward/backward in this workload, while costing 27% and 19% more than GDN,
+respectively. Raw samples are in `benchmarks/attention/results/pgdn_rtx5090.json`.
+### Held-out ETTh1 forecast
+
+A three-seed comparison used 96 hourly observations of all seven ETTh1 variables
+to forecast the next 24 oil-temperature values. A width-32 block and direct
+forecast head trained for 300 AdamW updates. Both backends received the same
+minibatches per seed. Validation MSE selected a checkpoint every 100 steps.
+Scaling used the first 8,640 training hours. Validation and test each covered
+the following 2,880 hours, scoring all forecast windows fully inside each split.
+
+| Model | Test MSE (training-standardized target, seeds 17 / 29 / 43) |
+| --- | --- |
+| Previous day's temperatures | 0.0458 |
+| Gated DeltaNet | 0.0666 / 0.0688 / 0.0753 |
+| Preconditioned Gated DeltaNet | 0.0845 / 0.0701 / 0.0786 |
+
+The daily seasonal baseline had the lowest error in this short training run.
+PGDN remains opt-in. Reproduce with
+`PYTHONPATH=src python benchmarks/attention/forecast_etth1.py /path/to/ETTh1.csv`.
+The script checks the source file hash. Per-seed checkpoint choices and MAE in
+original units are in `benchmarks/attention/results/etth1_gdn_pgdn.json`.
+
+### Paged cache decode
+
+The cache shares a physical page pool across batch rows. Each row owns its
+allocated pages, including duplicated beams after reordering. A batched append
+checks capacity for every active row before consuming pages.
+
+On an RTX 5090 with eight 512-token FP16 sequences, eight query heads, two KV
+heads, head dimension 64, and 16-token pages, the dense page pool used 2.05 MiB
+versus 16.38 MiB at baseline revision `1c2ed808`. Median single-token paged
+decode took 0.028 ms versus 0.076 ms. Batched latent-cache read and projection
+took 0.057 ms versus 3.380 ms. These measurements cover individual operations.
+The benchmark and recorded timings are in `benchmarks/attention/bench_page_pool.py`
+and `benchmarks/attention/results/paged_pool_rtx5090.json`.

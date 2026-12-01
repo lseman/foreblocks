@@ -1,0 +1,184 @@
+{
+  "environment": {
+    "torch": "2.14.0+cu130",
+    "gpu": "NVIDIA GeForce RTX 5090",
+    "dtype": "float32",
+    "backend": "gated_deltanet2",
+    "A_log": -2,
+    "fla": false,
+    "chunk_size": 64,
+    "tf32": false,
+    "batch": 2,
+    "heads": 4,
+    "width": 64,
+    "warmup": 3,
+    "rounds": 4,
+    "min_run_time": 0.2,
+    "shared_head_decay": true,
+    "comparison_note": "Moderate decay keeps the legacy inverse-prefix baseline finite; strong decay is validated separately against sequential recurrence."
+  },
+  "results": [
+    {
+      "length": 128,
+      "mode": "inference",
+      "measurements": {
+        "inverse_prefix": {
+          "latency_ms": [
+            0.6550184250227176,
+            0.650415500276722,
+            0.64893517002929,
+            0.6488653350970708
+          ],
+          "median_ms": 0.649675335153006,
+          "peak_extra_mib": 1.7265625
+        },
+        "bounded_ratios": {
+          "latency_ms": [
+            0.6107114150654525,
+            0.6089599549886769,
+            0.6121626449748874,
+            0.6122861849144101
+          ],
+          "median_ms": 0.6114370300201699,
+          "peak_extra_mib": 1.458984375
+        }
+      },
+      "speedup": 1.0625384189301958
+    },
+    {
+      "length": 128,
+      "mode": "forward_backward",
+      "measurements": {
+        "inverse_prefix": {
+          "latency_ms": [
+            2.9770946013741195,
+            2.9987695976160467,
+            3.0298819998279214,
+            3.117235697573051
+          ],
+          "median_ms": 3.014325798721984,
+          "peak_extra_mib": 2.91552734375
+        },
+        "bounded_ratios": {
+          "latency_ms": [
+            2.994803700130433,
+            2.862492299755104,
+            3.0257053032983094,
+            3.0894709983840585
+          ],
+          "median_ms": 3.010254501714371,
+          "peak_extra_mib": 3.13037109375
+        }
+      },
+      "speedup": 1.0013524760133385
+    },
+    {
+      "length": 256,
+      "mode": "inference",
+      "measurements": {
+        "inverse_prefix": {
+          "latency_ms": [
+            0.9458568796981126,
+            0.9456027898704633,
+            0.9465094504412264,
+            0.9441890596644953
+          ],
+          "median_ms": 0.945729834784288,
+          "peak_extra_mib": 2.296875
+        },
+        "bounded_ratios": {
+          "latency_ms": [
+            0.8919572399463505,
+            0.8914615696994588,
+            0.8937460504239425,
+            0.8915246598189697
+          ],
+          "median_ms": 0.8917409498826601,
+          "peak_extra_mib": 2.029296875
+        }
+      },
+      "speedup": 1.060543238379635
+    },
+    {
+      "length": 256,
+      "mode": "forward_backward",
+      "measurements": {
+        "inverse_prefix": {
+          "latency_ms": [
+            4.573832603637129,
+            4.5692837971728295,
+            4.584992001764476,
+            4.543610999826342
+          ],
+          "median_ms": 4.571558200404979,
+          "peak_extra_mib": 5.35693359375
+        },
+        "bounded_ratios": {
+          "latency_ms": [
+            4.412848502397537,
+            4.4449549983255565,
+            4.402545100310817,
+            4.436420398997143
+          ],
+          "median_ms": 4.42463445069734,
+          "peak_extra_mib": 6.25537109375
+        }
+      },
+      "speedup": 1.0332058504142605
+    },
+    {
+      "length": 1024,
+      "mode": "inference",
+      "measurements": {
+        "inverse_prefix": {
+          "latency_ms": [
+            2.7873674989677966,
+            2.7819457493023947,
+            2.788119498291053,
+            2.7893723978195344
+          ],
+          "median_ms": 2.7877434986294247,
+          "peak_extra_mib": 6.5703125
+        },
+        "bounded_ratios": {
+          "latency_ms": [
+            2.6200453517958526,
+            2.614607050782069,
+            2.625904549495317,
+            2.61850290116854
+          ],
+          "median_ms": 2.619274126482196,
+          "peak_extra_mib": 6.5703125
+        }
+      },
+      "speedup": 1.06431910674943
+    },
+    {
+      "length": 1024,
+      "mode": "forward_backward",
+      "measurements": {
+        "inverse_prefix": {
+          "latency_ms": [
+            12.553704049787484,
+            12.609881249954924,
+            12.57931280415505,
+            12.546038400614634
+          ],
+          "median_ms": 12.566508426971268,
+          "peak_extra_mib": 21.41162109375
+        },
+        "bounded_ratios": {
+          "latency_ms": [
+            12.14393230038695,
+            12.098657048773019,
+            12.080627950490452,
+            12.048972048796715
+          ],
+          "median_ms": 12.089642499631736,
+          "peak_extra_mib": 25.00537109375
+        }
+      },
+      "speedup": 1.0394441711038236
+    }
+  ]
+}

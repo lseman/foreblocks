@@ -37,6 +37,8 @@ def can_use_fla_gated_delta_rule(
 ) -> bool:
     if os.environ.get("FOREBLOCKS_DISABLE_FLA_GATED_DELTA_RULE", "") == "1":
         return False
+    if any(t.dtype == torch.float64 for t in (q, k, v, g, beta, initial_state)):
+        return False
     if not recurrent and chunk_size != 64:
         return False
     if not is_fla_available("fla.ops.gated_delta_rule"):

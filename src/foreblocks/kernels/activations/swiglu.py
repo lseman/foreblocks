@@ -53,11 +53,12 @@ if HAS_TRITON:
         stride_bc,
         stride_tc,
         stride_dc,
+        T,
         Dhidden: tl.constexpr,
         BLOCK: tl.constexpr,
     ):
-        b = tl.program_id(0)
-        t = tl.program_id(1)
+        row = tl.program_id(0)
+        b, t = row // T, row % T
         offs = tl.arange(0, BLOCK)
         pa = A + b * stride_ba + t * stride_ta + offs * stride_da
         pb = B + b * stride_bb + t * stride_tb + offs * stride_db
@@ -88,11 +89,12 @@ if HAS_TRITON:
         stride_gb,
         stride_gt,
         stride_gd,
+        T,
         Dhidden: tl.constexpr,
         BLOCK: tl.constexpr,
     ):
-        batch = tl.program_id(0)
-        time = tl.program_id(1)
+        row = tl.program_id(0)
+        batch, time = row // T, row % T
         offs = tl.arange(0, BLOCK)
         mask = offs < Dhidden
 
@@ -131,7 +133,7 @@ if HAS_TRITON:
             y = torch.empty((B, T, Dh), device=a.device, dtype=a.dtype)
             BLOCK = triton.next_power_of_2(Dh)
             num_warps = 2 if BLOCK <= 64 else (4 if BLOCK <= 512 else 8)
-            _swiglu_gate_forward[(B, T)](
+            _swiglu_gate_forward[(B * T,)](
                 a,
                 b,
                 y,
@@ -144,6 +146,7 @@ if HAS_TRITON:
                 y.stride(0),
                 y.stride(1),
                 y.stride(2),
+                T,
                 Dh,
                 BLOCK=BLOCK,
                 num_warps=num_warps,
@@ -154,12 +157,7 @@ if HAS_TRITON:
         @staticmethod
         def backward(ctx, dy):
             a, b = ctx.saved_tensors
-            if not (
-                HAS_TRITON
-                and a.is_cuda
-                and a.dtype in (torch.float16, torch.bfloat16, torch.float32)
-                and not torch.jit.is_scripting()
-            ):
+            if torch.is_grad_enabled():  # differentiable backward for higher derivatives
                 with torch.amp.autocast("cuda", enabled=False):
                     a32, b32, dy32 = a.float(), b.float(), dy.float()
                     sig = torch.sigmoid(a32)
@@ -173,7 +171,7 @@ if HAS_TRITON:
             db = torch.empty((B, T, Dh), device=b.device, dtype=b.dtype)
             BLOCK = triton.next_power_of_2(Dh)
             num_warps = 2 if BLOCK <= 64 else (4 if BLOCK <= 512 else 8)
-            _swiglu_gate_backward[(B, T)](
+            _swiglu_gate_backward[(B * T,)](
                 da,
                 db,
                 a,
@@ -191,6 +189,7 @@ if HAS_TRITON:
                 da.stride(0),
                 da.stride(1),
                 da.stride(2),
+                T,
                 Dh,
                 BLOCK=BLOCK,
                 num_warps=num_warps,
@@ -208,7 +207,13 @@ def swiglu_gate(a, b):
     if (
         HAS_TRITON
         and a.is_cuda
-        and b.is_cuda
+        and not torch.jit.is_scripting()
+        and a.device == b.device
+        and a.ndim == 3
+        and a.shape == b.shape
+        and a.numel() > 0
+        and a.dtype == b.dtype
+        and a.dtype in (torch.float16, torch.bfloat16, torch.float32)
         and _swiglu_row_fits(a.shape[-1], a.element_size())
     ):
         return TritonSwiGLUGate.apply(a, b)
@@ -294,20 +299,9 @@ def grouped_mlp_swiglu(
         allow_triton_training=allow_triton_training,
     )
 
-    if (
-        HAS_TRITON
-        and GU.is_cuda
-        and not torch.jit.is_scripting()
-        and _swiglu_row_fits(H, GU.element_size())
-    ):
-        # Strided views into the fused [S, 2H] projection — no copies; the
-        # gate kernel reads via explicit strides.
-        G_3d = GU[:, :H].unsqueeze(0)
-        U_3d = GU[:, H:].unsqueeze(0)
-        H_act = TritonSwiGLUGate.apply(G_3d, U_3d).squeeze(0)
-    else:
-        G, U = GU.split(H, dim=-1)
-        H_act = F.silu(G) * U
+    # The gate reads both strided halves of the packed projection directly.
+    G, U = GU.split(H, dim=-1)
+    H_act = swiglu_gate(G.unsqueeze(0), U.unsqueeze(0)).squeeze(0)
 
     if training and dropout_p > 0:
         H_act = F.dropout(H_act, p=dropout_p, training=True)

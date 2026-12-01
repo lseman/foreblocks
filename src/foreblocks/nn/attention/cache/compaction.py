@@ -61,6 +61,8 @@ class AttentionMatchingCompactor:
         kv_repeat: int,
         scale: float,
         t_new: int,
+        update_mask: torch.Tensor | None = None,
+        transform_scores=None,
     ) -> None:
         if cache.use_latent_cache:
             raise RuntimeError(
@@ -69,12 +71,18 @@ class AttentionMatchingCompactor:
         if kv_repeat <= 0:
             raise ValueError(f"kv_repeat must be > 0, got {kv_repeat}")
 
-        for b in range(cache.B):
+        rows = (
+            range(cache.B)
+            if update_mask is None
+            else update_mask.bool().nonzero(as_tuple=True)[0].tolist()
+        )
+        for b in rows:
             if not self.should_compact(cache, b, t_new=t_new):
                 continue
             compacted = self._compact_sequence(
                 cache=cache,
                 batch_idx=b,
+                transform_scores=transform_scores,
                 q_bhtd=q_bhtd[b],
                 q_start=int(q_start_pos[b].item()),
                 kv_repeat=kv_repeat,
@@ -102,6 +110,7 @@ class AttentionMatchingCompactor:
         cache: PagedKVCache,
         batch_idx: int,
         q_bhtd: torch.Tensor,
+        transform_scores,
         q_start: int,
         kv_repeat: int,
         scale: float,
@@ -117,30 +126,45 @@ class AttentionMatchingCompactor:
             return None
 
         q_ref = self._select_query_budget(q_bhtd, self.query_budget)
-        q_pos = q_start + torch.arange(q_ref.size(1), device=q_ref.device)
-
-        kept_indices = self._select_kept_indices(
-            q_ref=q_ref,
-            q_pos=q_pos,
-            k_full=k_full,
-            pos_full=pos_full,
-            kv_repeat=kv_repeat,
-            scale=scale,
-            target_keep=target_keep,
+        q_pos = (
+            q_start
+            + q_bhtd.size(1)
+            - q_ref.size(1)
+            + torch.arange(q_ref.size(1), device=q_ref.device)
         )
-        if kept_indices.numel() == 0:
-            return None
+
+        # Accumulate probabilities in at least FP32 across each KV head's query group.
+        dtype = torch.promote_types(k_full.dtype, torch.float32)
+        keys = k_full.to(dtype)
+        beta = cache.gather_beta_for_seq(batch_idx).to(dtype)
+        grouped_q = q_ref.to(dtype).reshape(cache.Hkv, kv_repeat * q_ref.size(1), -1)
+        with torch.autocast(keys.device.type, enabled=False):
+            scores = grouped_q @ keys.transpose(1, 2) * scale
+        if transform_scores is not None:
+            per_head = scores.reshape(q_ref.size(0), q_ref.size(1), seq_len)
+            scores = transform_scores(per_head, batch_idx, pos_full).reshape_as(scores)
+        scores = scores + beta[:, None, :]
+        future = pos_full[None, :] > q_pos.repeat(kv_repeat)[:, None]
+        probabilities = scores.masked_fill(future, -torch.inf).softmax(-1)
+        mass = probabilities.nan_to_num().sum(1)
+        kept_indices = mass.sum(0).topk(target_keep, sorted=False).indices.sort().values
 
         k_comp = k_full.index_select(1, kept_indices)
-        v_comp, beta_comp = self._aggregate_values_and_bias(
-            q_ref=q_ref,
-            q_pos=q_pos,
-            k_full=k_full,
-            v_full=v_full,
-            pos_full=pos_full,
-            kept_indices=kept_indices,
-            kv_repeat=kv_repeat,
-            scale=scale,
+        anchors = keys.index_select(1, kept_indices)
+        cluster = (keys @ anchors.transpose(1, 2)).argmax(-1)
+        # A retained token represents itself even when keys coincide.
+        cluster[:, kept_indices] = torch.arange(target_keep, device=keys.device)
+        mass = mass.clamp_min(1e-9)
+        cluster_mass = mass.new_zeros(cache.Hkv, target_keep).scatter_add_(
+            1, cluster, mass
+        )
+        weights = mass / cluster_mass.gather(1, cluster)
+        values = v_full.to(dtype) * weights.unsqueeze(-1)
+        v_comp = values.new_zeros(cache.Hkv, target_keep, values.size(-1))
+        v_comp.scatter_add_(1, cluster.unsqueeze(-1).expand_as(values), values)
+        v_comp = v_comp.to(v_full.dtype)
+        beta_comp = (
+            beta[:, kept_indices] + cluster_mass.log() - mass[:, kept_indices].log()
         )
         pos_comp = pos_full.index_select(0, kept_indices)
         logical_len = cache.get_logical_seq_len(batch_idx)
@@ -154,72 +178,3 @@ class AttentionMatchingCompactor:
         if q_bhtd.size(1) <= query_budget:
             return q_bhtd
         return q_bhtd[:, -query_budget:, :]
-
-    def _select_kept_indices(
-        self,
-        q_ref: torch.Tensor,
-        q_pos: torch.Tensor,
-        k_full: torch.Tensor,
-        pos_full: torch.Tensor,
-        kv_repeat: int,
-        scale: float,
-        target_keep: int,
-    ) -> torch.Tensor:
-        repeated_k = k_full.repeat_interleave(kv_repeat, dim=0)
-        scores = torch.matmul(q_ref, repeated_k.transpose(-2, -1)) * scale
-        causal_mask = pos_full.view(1, 1, -1) > q_pos.view(1, -1, 1)
-        scores = scores.masked_fill(causal_mask, float("-inf"))
-        attn = torch.softmax(scores, dim=-1)
-        attn = torch.where(torch.isfinite(attn), attn, torch.zeros_like(attn))
-        key_mass = attn.sum(dim=(0, 1))
-        target_keep = min(target_keep, key_mass.numel())
-        topk = torch.topk(key_mass, k=target_keep, largest=True, sorted=False).indices
-        return torch.sort(topk).values.to(dtype=torch.long)
-
-    def _aggregate_values_and_bias(
-        self,
-        q_ref: torch.Tensor,
-        q_pos: torch.Tensor,
-        k_full: torch.Tensor,
-        v_full: torch.Tensor,
-        pos_full: torch.Tensor,
-        kept_indices: torch.Tensor,
-        kv_repeat: int,
-        scale: float,
-    ) -> tuple[torch.Tensor, torch.Tensor]:
-        h_kv, _, _ = k_full.shape
-        keep = int(kept_indices.numel())
-        v_comp = v_full.new_zeros((h_kv, keep, v_full.size(-1)))
-        beta_comp = v_full.new_zeros((h_kv, keep))
-
-        for h in range(h_kv):
-            q_group = q_ref[h * kv_repeat : (h + 1) * kv_repeat]
-            if q_group.numel() == 0:
-                q_group = q_ref[h : h + 1]
-            scores = torch.matmul(q_group, k_full[h].transpose(-2, -1)) * scale
-            causal_mask = pos_full.view(1, 1, -1) > q_pos.view(1, -1, 1)
-            scores = scores.masked_fill(causal_mask, float("-inf"))
-            attn = torch.softmax(scores, dim=-1)
-            attn = torch.where(torch.isfinite(attn), attn, torch.zeros_like(attn))
-            mass = attn.sum(dim=(0, 1)).clamp_min(1e-9)
-
-            kept_keys = k_full[h].index_select(0, kept_indices)
-            sim = torch.matmul(k_full[h], kept_keys.transpose(0, 1))
-            nearest = sim.argmax(dim=-1)
-
-            for j in range(keep):
-                cluster = torch.nonzero(nearest == j, as_tuple=False).squeeze(-1)
-                if cluster.numel() == 0:
-                    cluster = kept_indices.new_tensor([int(kept_indices[j].item())])
-                weights = mass.index_select(0, cluster)
-                weights = weights / weights.sum().clamp_min(1e-9)
-                v_comp[h, j] = (
-                    weights.unsqueeze(-1) * v_full[h].index_select(0, cluster)
-                ).sum(dim=0)
-
-                sel_idx = int(kept_indices[j].item())
-                sel_mass = mass[sel_idx]
-                cluster_mass = mass.index_select(0, cluster).sum()
-                beta_comp[h, j] = torch.log(cluster_mass / sel_mass.clamp_min(1e-9))
-
-        return v_comp, beta_comp

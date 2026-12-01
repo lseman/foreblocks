@@ -27,28 +27,6 @@ class DroplessPackedDispatcher:
         self.top_k = int(top_k)
         self.capacity_factor = float(capacity_factor)
 
-        # Reusable buffers (grown as needed)
-        self._buffer_size = 0
-        self._sort_buffer: torch.Tensor | None = None
-        self._offsets_buffer: torch.Tensor | None = None
-        self._arange_buffer: torch.Tensor | None = None
-        self._tokens_buffer: torch.Tensor | None = None
-
-    def _ensure_buffers(self, size: int, device: torch.device):
-        cur_device = self._sort_buffer.device if self._sort_buffer is not None else None
-        if (
-            self._sort_buffer is None
-            or self._buffer_size < size
-            or cur_device != device
-        ):
-            self._buffer_size = size
-            self._sort_buffer = torch.empty(size, dtype=torch.long, device=device)
-            self._offsets_buffer = torch.empty(
-                self.num_experts + 1, dtype=torch.long, device=device
-            )
-            self._arange_buffer = torch.arange(size, dtype=torch.long, device=device)
-            self._tokens_buffer = torch.empty(size, dtype=torch.long, device=device)
-
     def pack(
         self,
         x_flat: torch.Tensor,  # [T, D]
@@ -69,42 +47,33 @@ class DroplessPackedDispatcher:
             empty = x_flat.new_zeros((0, D))
             empty_long = x_flat.new_zeros((0,), dtype=torch.long)
             empty_offsets = x_flat.new_zeros((self.num_experts + 1,), dtype=torch.long)
-            return empty, empty, empty_long, empty_long, empty_offsets, 0
+            return (
+                empty,
+                x_flat.new_empty((0, 1)),
+                empty_long,
+                empty_long,
+                empty_offsets,
+                0,
+            )
 
-        self._ensure_buffers(S, device)
-
-        # Flatten routing decisions
-        experts = topk_i.reshape(-1)  # [S]
-        weights = topk_p.reshape(-1)  # [S]
-        torch.div(
-            self._arange_buffer[:S],  # type: ignore[index]
-            K,
-            rounding_mode="floor",
-            out=self._tokens_buffer[:S],  # type: ignore[index]
-        )
-        tokens = self._tokens_buffer[:S]  # type: ignore[index]
-
-        # Drop masked/zero-weight routes (used for adaptive K)
+        experts = topk_i.reshape(-1)
+        weights = topk_p.reshape(-1)
         if filter_zero_weights:
-            keep = weights > 0
-            experts = experts[keep]
-            weights = weights[keep]
-            tokens = tokens[keep]
-            S = int(weights.numel())
-            self._ensure_buffers(S, device)
+            routes = (weights > 0).nonzero(as_tuple=True)[0]
+            order = experts.index_select(0, routes).argsort(stable=True)
+            routes = routes.index_select(0, order)
+        else:
+            routes = experts.argsort(stable=True)
+        experts_sorted = experts.index_select(0, routes)
+        weights_sorted = weights.index_select(0, routes)
+        tokens_sorted = routes // K
 
-        # Sort by expert (stable)
-        torch.argsort(experts, stable=True, out=self._sort_buffer[:S])
-        sort_idx = self._sort_buffer[:S].clone()
-        experts_sorted = experts[sort_idx]  # [S]
-        weights_sorted = weights[sort_idx]  # [S]
-        tokens_sorted = tokens[sort_idx]  # [S]
-
-        # Offsets via bincount
-        counts = torch.bincount(experts_sorted, minlength=self.num_experts)  # [E]
-        self._offsets_buffer.zero_()
-        torch.cumsum(counts, 0, out=self._offsets_buffer[1:])
-        offsets = self._offsets_buffer.clone()  # [E+1]
+        # Sorted expert IDs let us find even empty segments without a CUDA
+        # bincount (which synchronizes to determine its output size).
+        boundaries = torch.arange(
+            self.num_experts + 1, device=device, dtype=experts.dtype
+        )
+        offsets = torch.searchsorted(experts_sorted, boundaries)
 
         # Pack inputs and weights
         packed_x = x_flat.index_select(0, tokens_sorted)  # [S, D]
@@ -173,8 +142,12 @@ class ConfidenceCapacityDispatcher(DroplessPackedDispatcher):
         tokens = tokens.index_select(0, kept)
         packed_x = packed_x.index_select(0, kept)
         packed_w = packed_w.index_select(0, kept)
-        counts = torch.bincount(experts, minlength=self.num_experts)
-        offsets = torch.cumsum(torch.cat([counts.new_zeros(1), counts]), dim=0)
+        offsets = torch.searchsorted(
+            experts,
+            torch.arange(
+                self.num_experts + 1, device=experts.device, dtype=experts.dtype
+            ),
+        )
         return (
             packed_x,
             packed_w,
@@ -220,7 +193,14 @@ class ExpertChoiceDispatcher:
             empty = x_flat.new_zeros((0, D))
             empty_long = x_flat.new_zeros((0,), dtype=torch.long)
             empty_offsets = x_flat.new_zeros((E + 1,), dtype=torch.long)
-            return empty, empty, empty_long, empty_long, empty_offsets, 0
+            return (
+                empty,
+                x_flat.new_empty((0, 1)),
+                empty_long,
+                empty_long,
+                empty_offsets,
+                0,
+            )
 
         # Per-expert top tokens: logits [T, E] -> [E, T]
         expert_logits = logits.transpose(0, 1).contiguous()
@@ -236,20 +216,25 @@ class ExpertChoiceDispatcher:
         packed_x = x_flat.index_select(0, tokens_seq)
 
         # Token-wise normalize selected expert scores into combine weights.
-        flat_scores = top_v.reshape(-1).float()
-        flat_exp = torch.exp(flat_scores.clamp(min=-60.0, max=60.0))
+        flat_scores = top_v.reshape(-1)
+        if flat_scores.dtype in (torch.float16, torch.bfloat16):
+            flat_scores = flat_scores.float()
+        limit = torch.finfo(flat_scores.dtype).max
+        flat_scores = flat_scores.clamp(-limit, limit)
+        # A per-token shift preserves softmax even for large negative logits.
+        maxima = flat_scores.new_full((T,), -torch.inf)
+        maxima.scatter_reduce_(0, tokens_seq, flat_scores.detach(), reduce="amax")
+        flat_exp = (flat_scores - maxima.index_select(0, tokens_seq)).exp()
         token_denom = flat_exp.new_zeros((T,))
         token_denom.index_add_(0, tokens_seq, flat_exp)
-        flat_w = flat_exp / (token_denom.index_select(0, tokens_seq) + 1e-12)
+        flat_w = flat_exp / token_denom.index_select(0, tokens_seq)
         packed_w = flat_w.to(dtype=x_flat.dtype).unsqueeze(1)
 
         offsets = torch.arange(
             0, (E + 1) * cap, step=cap, device=device, dtype=torch.long
         )
 
-        token_counts = torch.zeros((T,), device=device, dtype=torch.long)
-        token_counts.index_add_(0, tokens_seq, torch.ones_like(tokens_seq))
-        not_selected = int((token_counts == 0).sum().item())
+        not_selected = int((token_denom == 0).sum().item())
 
         return packed_x, packed_w, experts_seq, tokens_seq, offsets, not_selected
 

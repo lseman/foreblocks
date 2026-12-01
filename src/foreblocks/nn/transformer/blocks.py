@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 
 @dataclass(frozen=True)
@@ -28,6 +28,12 @@ class GQA:
 @dataclass(frozen=True)
 class GatedDeltaNet:
     heads: int
+
+
+@dataclass(frozen=True)
+class GatedDeltaNet2:
+    heads: int
+    position: RoPE | None = None
 
 
 @dataclass(frozen=True)
@@ -73,13 +79,16 @@ class AttnRes:
 class EncoderBlock:
     """Describe one transformer layer; repeated descriptions have independent weights."""
 
-    mixer: GQA | GatedDeltaNet
+    mixer: GQA | GatedDeltaNet | GatedDeltaNet2
     ffn: SwiGLU | MoE
     norm: RMSNorm | LayerNorm = RMSNorm()
     residual: Residual | MHC | AttnRes = Residual()
 
     def __post_init__(self):
-        if not isinstance(self.mixer, (GQA, GatedDeltaNet)) or self.mixer.heads < 1:
+        if (
+            not isinstance(self.mixer, (GQA, GatedDeltaNet, GatedDeltaNet2))
+            or self.mixer.heads < 1
+        ):
             raise ValueError("mixer must specify a positive head count")
         expert = self.ffn
         if isinstance(expert, MoE):
@@ -95,12 +104,15 @@ class EncoderBlock:
 
     @property
     def attention_name(self) -> str:
+        if isinstance(self.mixer, GatedDeltaNet2):
+            return "gdn2"
         return "standard" if isinstance(self.mixer, GQA) else "gated_deltanet"
 
     def layer_options(self) -> dict[str, Any]:
         moe = isinstance(self.ffn, MoE)
         width = self.ffn.expert.hidden_dim if moe else self.ffn.hidden_dim
         gqa = isinstance(self.mixer, GQA)
+        rope = getattr(self.mixer, "position", None)
         residual_name = {Residual: "standard", MHC: "mhc", AttnRes: "attention"}[
             type(self.residual)
         ]
@@ -108,8 +120,8 @@ class EncoderBlock:
             attention=self.attention_name,
             n_heads=self.mixer.heads,
             n_kv_heads=self.mixer.kv_heads if gqa else None,
-            position="rope" if gqa else "none",
-            rope_base=self.mixer.position.base if gqa else 10000.0,
+            position="rope" if rope is not None else "none",
+            rope_base=rope.base if rope is not None else 10000.0,
             attention_options={"use_mla": False, "qk_norm": self.mixer.qk_norm}
             if gqa
             else {},
@@ -128,7 +140,7 @@ class EncoderBlock:
         data = asdict(self)
         for key in ("mixer", "ffn", "norm", "residual"):
             data[key]["kind"] = type(getattr(self, key)).__name__
-        if isinstance(self, DecoderBlock):
+        if isinstance(self, DecoderBlock) and isinstance(self.cross_attention, GQA):
             data["cross_attention"]["kind"] = "GQA"
         return data
 
@@ -139,7 +151,7 @@ class EncoderBlock:
             kind = values.pop("kind")
             if kind not in types:
                 raise ValueError(f"Unknown block component: {kind}")
-            if kind == "GQA":
+            if kind in {"GQA", "GatedDeltaNet2"} and values.get("position") is not None:
                 values["position"] = RoPE(**values["position"])
             if kind == "MoE":
                 values["expert"] = SwiGLU(**values["expert"])
@@ -147,12 +159,25 @@ class EncoderBlock:
 
         block_type = DecoderBlock if "cross_attention" in data else EncoderBlock
         cross = (
-            {"cross_attention": component(data["cross_attention"], {"GQA": GQA})}
+            {
+                "cross_attention": (
+                    component(data["cross_attention"], {"GQA": GQA})
+                    if isinstance(data["cross_attention"], dict)
+                    else data["cross_attention"]
+                )
+            }
             if block_type is DecoderBlock
             else {}
         )
         return block_type(
-            component(data["mixer"], {"GQA": GQA, "GatedDeltaNet": GatedDeltaNet}),
+            component(
+                data["mixer"],
+                {
+                    "GQA": GQA,
+                    "GatedDeltaNet": GatedDeltaNet,
+                    "GatedDeltaNet2": GatedDeltaNet2,
+                },
+            ),
             component(data["ffn"], {"SwiGLU": SwiGLU, "MoE": MoE}),
             component(data["norm"], {"RMSNorm": RMSNorm, "LayerNorm": LayerNorm}),
             component(
@@ -166,12 +191,15 @@ class EncoderBlock:
 class DecoderBlock(EncoderBlock):
     """Causal target mixer followed by cross-attention over encoder memory."""
 
-    cross_attention: GQA = field(kw_only=True)
+    cross_attention: GQA | Literal["gated_delta", "gdn2"] = field(kw_only=True)
 
     def __post_init__(self):
         super().__post_init__()
-        if not isinstance(self.cross_attention, GQA):
-            raise TypeError("cross_attention must be a GQA description")
+        if not isinstance(self.cross_attention, GQA) and self.cross_attention not in (
+            "gated_delta",
+            "gdn2",
+        ):
+            raise TypeError("cross_attention must be GQA, gated_delta, or gdn2")
 
 
 # Compatibility with the original encoder-only spelling and pickles.

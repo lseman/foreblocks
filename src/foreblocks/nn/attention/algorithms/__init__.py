@@ -12,6 +12,7 @@ if TYPE_CHECKING:
         GLABackend as GLABackend,
         KimiAttentionBackend as KimiAttentionBackend,
         ModernLinearAttention as ModernLinearAttention,
+        PreconditionedGatedDeltaNetBackend as PreconditionedGatedDeltaNetBackend,
         RDABackend as RDABackend,
         RoPEMixin as RoPEMixin,
     )
@@ -29,6 +30,7 @@ if TYPE_CHECKING:
     )
 
 _EXPORTS = {
+    "PreconditionedGatedDeltaNetBackend": "foreblocks.nn.attention.algorithms.linear",
     "AutoCorrelation": "foreblocks.nn.attention.algorithms.spectral.autocorrelation",
     "AutoCorrelationLayer": "foreblocks.nn.attention.algorithms.spectral.autocorrelation",
     "DWTAttention": "foreblocks.nn.attention.algorithms.spectral.wavelet",

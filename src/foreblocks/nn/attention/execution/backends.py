@@ -21,6 +21,7 @@ class AttentionBackendSpec:
     supports_attention_weights: bool = True
     supports_compile: bool = True
     supports_boolean_mask: bool = True
+    supports_native_causal: bool = False
     devices: tuple[str, ...] = ("cpu", "cuda", "mps")
     available: bool = True
     unavailable_reason: str | None = None
@@ -121,6 +122,18 @@ def register_attention_backend(
 def _flash_attention_runner(
     q, k, v, *, attention_mask=None, dropout_p=0.0, scale=None, causal=False, **_
 ):
+    # FlashAttention aligns rectangular causal masks to the bottom right;
+    # this API uses SDPA's upper-left convention for uncached attention.
+    if causal and attention_mask is None and q.size(2) != k.size(2):
+        return F.scaled_dot_product_attention(
+            q,
+            k,
+            v,
+            dropout_p=dropout_p,
+            scale=scale,
+            is_causal=True,
+            enable_gqa=q.size(1) != k.size(1),
+        )
     if attention_mask is not None:
         additive = torch.full_like(
             attention_mask, float("-inf"), dtype=q.dtype
@@ -208,6 +221,7 @@ except (ImportError, AttributeError):
         _flash_attention_runner,
         build_attention_mask,
         supports_attention_weights=False,
+        supports_native_causal=True,
         devices=("cuda",),
         available=False,
         unavailable_reason="flash-attn with flash_attn_func is not installed",
@@ -218,6 +232,7 @@ else:
         _flash_attention_runner,
         build_attention_mask,
         supports_attention_weights=False,
+        supports_native_causal=True,
         devices=("cuda",),
     )
 
@@ -231,6 +246,7 @@ except ImportError:
         _flex_attention_runner,
         build_attention_mask,
         supports_attention_weights=False,
+        supports_native_causal=True,
         devices=("cuda",),
         available=False,
         unavailable_reason="torch FlexAttention is unavailable",
@@ -241,6 +257,7 @@ else:
         _flex_attention_runner,
         build_attention_mask,
         supports_attention_weights=False,
+        supports_native_causal=True,
         devices=("cuda",),
     )
 

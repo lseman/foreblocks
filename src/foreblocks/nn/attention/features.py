@@ -150,18 +150,22 @@ class _AttentionFeatures:
         T_k: int,
         device: torch.device,
         is_causal: bool = True,
+        query_offset: torch.Tensor | None = None,
     ) -> torch.Tensor:
         if not self.use_multiscale_mask:
             return None
 
         cache_key = (T_q, T_k, bool(is_causal), device)
         cached = getattr(self, "_multiscale_mask_cache", None)
-        if cached is not None and cached[0] == cache_key:
+        if query_offset is None and cached is not None and cached[0] == cache_key:
             return cached[1]
 
         window_size = max(1, int(T_k * self.multiscale_window_ratio))
         i = torch.arange(T_q, device=device).unsqueeze(1)  # [T_q, 1]
         j = torch.arange(T_k, device=device).unsqueeze(0)  # [1, T_k]
+
+        if query_offset is not None:
+            i = i + query_offset[:, None, None]
 
         # Local window
         if is_causal:
@@ -173,13 +177,12 @@ class _AttentionFeatures:
         if is_causal:
             limit = (i - window_size).clamp(min=0)  # [T_q, 1]
             stride = (limit // self.multiscale_topk).clamp(min=1)  # [T_q, 1]
-            ks = torch.arange(self.multiscale_topk, device=device).unsqueeze(0)
-            pos = ks * stride  # [T_q, K]
-            valid = pos < limit  # implies i > window_size
-            rows = i.expand_as(pos)
-            local_mask[rows[valid], pos[valid]] = True
+            local_mask |= (
+                (j < limit) & (j % stride == 0) & (j < stride * self.multiscale_topk)
+            )
 
-        self._multiscale_mask_cache = (cache_key, local_mask)
+        if query_offset is None:
+            self._multiscale_mask_cache = (cache_key, local_mask)
         return local_mask  # True = attend, False = mask
 
     def _apply_head_importance_mask(

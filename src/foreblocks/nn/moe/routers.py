@@ -32,12 +32,15 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from foreblocks.nn.moe.utils import RoutingStateModule
+
 
 def _compute_router_entropy(logits: torch.Tensor) -> torch.Tensor:
-    probs = F.softmax(logits, dim=-1)
-    log_probs = F.log_softmax(logits, dim=-1)
-    entropy = -(probs * log_probs).sum(dim=-1).mean()
-    return entropy.detach()
+    scores = logits.detach()
+    if scores.dtype in (torch.float16, torch.bfloat16):
+        scores = scores.float()
+    probs = F.softmax(scores, dim=-1)
+    return torch.special.entr(probs).sum(dim=-1).mean()
 
 
 @dataclass
@@ -69,7 +72,9 @@ class RouterOutput:
         return len(tuple(dataclasses.fields(self)))
 
 
-class Router(nn.Module, ABC):
+class Router(RoutingStateModule, ABC):
+    _fp32_buffer_names = ("expert_bias",)
+
     def __init__(self, num_experts: int):
         super().__init__()
         self.num_experts = int(num_experts)
@@ -178,7 +183,7 @@ class NoisyTopKRouter(Router):
                 self.clamp_min, self.clamp_max
             )
         else:
-            logits = raw.clamp_(self.clamp_min, self.clamp_max)
+            logits = raw.clamp(self.clamp_min, self.clamp_max)
         return raw, logits
 
     def forward(
@@ -263,14 +268,16 @@ class AdaptiveNoisyTopKRouter(NoisyTopKRouter):
 
         k_feat = self.k_head(x)
         k_logits = self.k_logits(k_feat)
+        work = k_logits.to(torch.promote_types(k_logits.dtype, torch.float32))
         use_tau = self.k_tau if tau is None else float(tau)
+        policy_logits = work / max(use_tau, 1e-3)
+        k_probs = F.softmax(policy_logits, dim=-1)
         if self.training:
-            k_probs = F.softmax(k_logits / max(use_tau, 1e-3), dim=-1)
-            k_sample = F.gumbel_softmax(k_logits, tau=max(use_tau, 1e-3), hard=True)
-            per_token_k = (k_sample.argmax(-1) + 1).long()
+            # Gumbel-max samples the same temperature-scaled categorical policy.
+            noise = torch.empty_like(work).exponential_().log()
+            per_token_k = (policy_logits.detach() - noise).argmax(-1) + 1
         else:
-            k_probs = F.softmax(k_logits, dim=-1)
-            per_token_k = (k_logits.argmax(-1) + 1).long()
+            per_token_k = k_logits.argmax(-1) + 1
 
         self.last_k_logits = k_logits.detach()
         self.last_k = per_token_k.detach()
@@ -326,17 +333,16 @@ class StraightThroughTopKRouter(NoisyTopKRouter):
 
         raw, logits = self._compute_logits(x)
         temp = max(float(self.temperature if tau is None else tau), 1e-3)
-        soft = F.softmax(logits / temp, dim=-1)
+        scaled = logits.to(torch.promote_types(logits.dtype, torch.float32)) / temp
+        soft = F.softmax(scaled, dim=-1)
         k_eff = int(min(max(self.top_k, 1), logits.size(-1)))
         top_i = torch.topk(
             logits + self.expert_bias, k_eff, dim=-1, sorted=False
         ).indices
 
-        mask = torch.zeros_like(soft).scatter(1, top_i, 1.0)
-        hard_sparse = mask * soft
-        row_sums = hard_sparse.sum(dim=-1, keepdim=True)
-        hard_sparse = torch.where(row_sums > 1e-12, hard_sparse / row_sums, hard_sparse)
-        st_sparse = hard_sparse + (soft - soft.detach())
+        selected = F.softmax(scaled.gather(1, top_i), dim=-1)
+        hard_sparse = torch.zeros_like(soft).scatter_(1, top_i, selected)
+        st_sparse = (hard_sparse.detach() + (soft - soft.detach())).to(logits.dtype)
         top_p = st_sparse.gather(1, top_i)
 
         entropy = _compute_router_entropy(logits) if self.training else 0.0
@@ -397,14 +403,18 @@ class ContinuousTopKRouter(NoisyTopKRouter):
                 relaxed_logits + torch.randn_like(relaxed_logits) * self.perturb_std
             )
 
-        soft_probs = F.softmax(relaxed_logits / temp, dim=-1)
+        scaled = (
+            relaxed_logits.to(torch.promote_types(logits.dtype, torch.float32)) / temp
+        )
+        soft_probs = F.softmax(scaled, dim=-1).to(logits.dtype)
         k_eff = int(min(max(self.top_k, 1), soft_probs.size(-1)))
         top_i = torch.topk(
-            relaxed_logits / temp + self.expert_bias, k_eff, dim=-1, sorted=False
+            scaled + self.expert_bias, k_eff, dim=-1, sorted=False
         ).indices
-        top_p = soft_probs.gather(-1, top_i)
-        if k_eff > 1:
-            top_p = top_p / top_p.sum(dim=-1, keepdim=True).clamp_min(1e-12)
+        if k_eff == 1:
+            top_p = soft_probs.gather(-1, top_i)
+        else:
+            top_p = F.softmax(scaled.gather(-1, top_i), dim=-1).to(logits.dtype)
 
         entropy = _compute_router_entropy(logits) if self.training else 0.0
         return RouterOutput(
@@ -493,11 +503,10 @@ class HashTopKRouter(NoisyTopKRouter):
         bucket_idx = torch.floor(torch.sigmoid(hash_logits) * self.num_buckets).long()
         bucket_idx = bucket_idx.clamp_(0, self.num_buckets - 1)
 
-        chunks = []
-        for h in range(self.num_hashes):
-            ht = self.hash_tables[h]  # type: ignore[operator]
-            chunks.append(ht.index_select(0, bucket_idx[:, h]))
-        return torch.cat(chunks, dim=-1)
+        tables = self.hash_tables.flatten(0, 1)
+        offsets = torch.arange(self.num_hashes, device=x.device) * self.num_buckets
+        rows = (bucket_idx + offsets).flatten()
+        return tables.index_select(0, rows).reshape(x.size(0), -1)
 
     def forward(
         self,
@@ -511,15 +520,22 @@ class HashTopKRouter(NoisyTopKRouter):
 
         raw, logits = self._compute_logits(x)
         candidates = self._hash_candidates(x)
-        cand_scores = (logits + self.expert_bias).gather(1, candidates)
-
-        k_eff = int(min(max(self.top_k, 1), cand_scores.size(-1)))
-        top_v, top_pos = torch.topk(cand_scores, k_eff, dim=-1, sorted=False)
-        top_i = candidates.gather(1, top_pos)
+        # The same expert may occur in several hashes or even within an older
+        # checkpoint's bucket. Select over the union so it consumes one slot.
+        eligible = torch.zeros_like(logits, dtype=torch.bool)
+        eligible.scatter_(1, candidates, True)
+        scores = (logits + self.expert_bias).masked_fill(~eligible, -torch.inf)
+        k_eff = min(max(self.top_k, 1), self.num_experts, candidates.size(1))
+        top_i = scores.topk(k_eff, dim=-1, sorted=False).indices
+        active = eligible.gather(1, top_i)
+        per_token_k = active.sum(dim=-1)
+        work = logits.to(torch.promote_types(logits.dtype, torch.float32))
         if k_eff == 1:
-            top_p = F.softmax(logits.float(), dim=-1).gather(1, top_i)
+            top_p = F.softmax(work, dim=-1).gather(1, top_i)
         else:
-            top_p = F.softmax(logits.float().gather(1, top_i), dim=-1)
+            selected = work.gather(1, top_i).masked_fill(~active, -torch.inf)
+            single = F.softmax(work, dim=-1).gather(1, top_i).masked_fill(~active, 0)
+            top_p = torch.where(per_token_k[:, None] == 1, single, selected.softmax(-1))
         top_p = top_p.to(logits.dtype)
 
         entropy = _compute_router_entropy(logits) if self.training else 0.0
@@ -528,7 +544,7 @@ class HashTopKRouter(NoisyTopKRouter):
             raw_logits=raw if return_raw_logits else None,
             sparse_assignments=logits if return_raw_logits else None,
             k_logits=None,
-            per_token_k=None,
+            per_token_k=per_token_k if return_raw_logits else None,
             k_probs=None,
             top_p=top_p if return_raw_logits else None,
             top_i=top_i if return_raw_logits else None,
@@ -580,7 +596,8 @@ class SoftDenseRouter(Router):
             return self._empty_out(x, return_raw_logits=return_raw_logits)
         logits = self._compute_logits(x)
         temp = max(self.temperature if tau is None else tau, 1e-3)
-        gate_probs = F.softmax(logits / temp, dim=-1)
+        work = logits.to(torch.promote_types(logits.dtype, torch.float32))
+        gate_probs = F.softmax(work / temp, dim=-1).to(logits.dtype)
         # Gate probs serve as continuous assignment weights [T, E]
         entropy = _compute_router_entropy(logits) if self.training else 0.0
         return RouterOutput(
@@ -668,7 +685,8 @@ class AuxiliaryTokenRouter(Router):
             return self._empty_out(x, return_raw_logits=return_raw_logits)
         logits = self._compute_logits(x)
         temp = max(self.temperature if tau is None else tau, 1e-3)
-        gate_probs = F.softmax(logits / temp, dim=-1)
+        work = logits.to(torch.promote_types(logits.dtype, torch.float32))
+        gate_probs = F.softmax(work / temp, dim=-1).to(logits.dtype)
         entropy = _compute_router_entropy(logits) if self.training else 0.0
         return RouterOutput(
             logits=logits,

@@ -35,6 +35,8 @@ class LayerAttentionBackendSpec:
     module_cls: type[nn.Module] | str
     extra_kwargs: AttentionKwargsFactory = field(default=lambda config: {})
 
+    supports_implicit_causal: bool = False
+
     def build(self, config: AttentionConfig) -> nn.Module:
         module_cls = self.module_cls
         if isinstance(module_cls, str):
@@ -63,11 +65,16 @@ class LayerAttentionBackendSpec:
 
 
 def _linear_kwargs(config: AttentionConfig) -> dict[str, object]:
-    return {"backend": "rda", "state": "elu"}
+    return {"backend": "rda", "state": "elu", "position_config": config.position}
 
 
 def _gla_kwargs(config: AttentionConfig) -> dict[str, object]:
-    return {"backend": "gla", "mode": "chunk", "chunk_size": 64}
+    return {
+        "backend": "gla",
+        "mode": "chunk",
+        "chunk_size": 64,
+        "position_config": config.position,
+    }
 
 
 def _deltanet_kwargs(config: AttentionConfig) -> dict[str, object]:
@@ -79,34 +86,58 @@ def _gdn_modern_kwargs(config: AttentionConfig) -> dict[str, object]:
 
 
 LAYER_ATTENTION_BACKENDS: dict[str, LayerAttentionBackendSpec] = {
-    "standard": LayerAttentionBackendSpec("standard", _MULTI_ATTENTION_PATH),
+    "standard": LayerAttentionBackendSpec(
+        "standard", _MULTI_ATTENTION_PATH, supports_implicit_causal=True
+    ),
     "sype": LayerAttentionBackendSpec("sype", _MULTI_ATTENTION_PATH),
     "linear": LayerAttentionBackendSpec(
         "linear",
         "foreblocks.nn.attention.algorithms.linear.wrapper.ModernLinearAttention",
         _linear_kwargs,
+        supports_implicit_causal=True,
     ),
     "gla": LayerAttentionBackendSpec(
         "gla",
         "foreblocks.nn.attention.algorithms.linear.wrapper.ModernLinearAttention",
         _gla_kwargs,
+        supports_implicit_causal=True,
     ),
     "deltanet": LayerAttentionBackendSpec(
         "deltanet",
         "foreblocks.nn.attention.algorithms.linear.wrapper.ModernLinearAttention",
         _deltanet_kwargs,
+        supports_implicit_causal=True,
+    ),
+    **{
+        name: LayerAttentionBackendSpec(
+            name,
+            "foreblocks.nn.attention.algorithms.linear.gated_deltanet2.GatedDeltaNet2Backend",
+            lambda config: {"position_config": config.position},
+            supports_implicit_causal=True,
+        )
+        for name in ("gdn2", "gated_deltanet2")
+    },
+    "pgdn": LayerAttentionBackendSpec(
+        "pgdn",
+        "foreblocks.nn.attention.algorithms.linear.pgdn.PreconditionedGatedDeltaNetBackend",
+        lambda config: {"position_config": config.position},
+        supports_implicit_causal=True,
     ),
     "gated_deltanet": LayerAttentionBackendSpec(
         "gated_deltanet",
         "foreblocks.nn.attention.algorithms.linear.gated_delta.GatedDeltaNetBackend",
         _gdn_modern_kwargs,
+        supports_implicit_causal=True,
     ),
     "kimi": LayerAttentionBackendSpec(
-        "kimi", "foreblocks.nn.attention.algorithms.linear.kimi.KimiAttentionBackend"
+        "kimi",
+        "foreblocks.nn.attention.algorithms.linear.kimi.KimiAttentionBackend",
+        supports_implicit_causal=True,
     ),
     "gated_delta": LayerAttentionBackendSpec(
         "gated_delta",
         "foreblocks.nn.attention.algorithms.linear.gated_delta.GatedDeltaNetBackend",
+        supports_implicit_causal=True,
     ),
 }
 

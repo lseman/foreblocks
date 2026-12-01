@@ -63,6 +63,7 @@ from foreblocks.nn.moe.routers import (
     StraightThroughTopKRouter,
 )
 from foreblocks.nn.moe.utils import (
+    RoutingStateModule,
     eager_topk_routing,
     maybe_compile,
     optimized_topk_routing,
@@ -105,7 +106,9 @@ fused_router_topk = None
 # -----------------------------------------------------------------------------
 # dMoE FFN (fast path)
 # -----------------------------------------------------------------------------
-class MoEFeedForwardDMoE(nn.Module):
+class MoEFeedForwardDMoE(RoutingStateModule):
+    _fp32_buffer_names = ("momentum", "expert_usage", "adaptive_k_baseline")
+
     def __init__(
         self,
         d_model: int,
@@ -603,6 +606,8 @@ class MoEFeedForwardDMoE(nn.Module):
         self._last_num_assignments = 0
         self.last_per_token_k: torch.Tensor | None = None
         self.last_log_prob_k: torch.Tensor | None = None
+        self._policy_valid_indices: torch.Tensor | None = None
+        self._policy_token_count = 0
         self.register_buffer("adaptive_k_baseline", torch.tensor(0.0))
         self.last_mtp_loss = torch.tensor(0.0)
         self.last_routing_state: MoERoutingState | None = None
@@ -746,37 +751,42 @@ class MoEFeedForwardDMoE(nn.Module):
         bias = self._get_router_expert_bias()
         scores = logits if bias is None else logits + bias
         top_i = torch.topk(scores, self.top_k, dim=-1, sorted=True).indices
-        top_v = logits.gather(-1, top_i)
+        work = logits.to(torch.promote_types(logits.dtype, torch.float32))
+        top_v = work.gather(-1, top_i)
         ranks = torch.arange(self.top_k, device=logits.device).unsqueeze(0)
         mask = ranks < per_token_k.unsqueeze(1)
-        route_dtype = top_v.dtype
-        masked_top_v = top_v.float().masked_fill(~mask, float("-inf"))
+        route_dtype = logits.dtype
+        masked_top_v = top_v.masked_fill(~mask, float("-inf"))
         m = masked_top_v.max(dim=-1, keepdim=True).values
         expv = torch.exp(masked_top_v - m) * mask
         top_p = expv / (expv.sum(dim=-1, keepdim=True) + 1e-12)
-        single_p = F.softmax(logits.float(), dim=-1).gather(-1, top_i) * mask
+        single_p = F.softmax(work, dim=-1).gather(-1, top_i) * mask
         top_p = torch.where((per_token_k == 1).unsqueeze(-1), single_p, top_p)
         return top_p.to(route_dtype), top_i
 
     def _update_expert_usage_ema(self, top_p: torch.Tensor, top_i: torch.Tensor):
         with torch.no_grad():
-            cur = torch.zeros(self.num_routed_experts, device=top_p.device)
+            cur = torch.zeros(self.num_routed_experts, device=top_p.device, dtype=torch.float32)
             active = (top_p > 0).to(cur.dtype)
             cur.scatter_add_(0, top_i.reshape(-1), active.reshape(-1))
             cur = cur / active.sum().clamp_min(1)
-            decay = float(self.momentum)
-            self.expert_usage.mul_(decay).add_(cur, alpha=1.0 - decay)
+            self._blend_expert_usage(cur)
 
     def _update_expert_usage_ema_from_assignments(self, experts_seq: torch.Tensor):
         with torch.no_grad():
             if experts_seq.numel() == 0:
                 return
             cur = torch.bincount(experts_seq, minlength=self.num_routed_experts).to(
-                dtype=self.expert_usage.dtype
+                dtype=torch.promote_types(self.expert_usage.dtype, torch.float32)
             )
-            cur = cur / cur.sum().clamp_min(1.0)
-            decay = float(self.momentum)
-            self.expert_usage.mul_(decay).add_(cur, alpha=1.0 - decay)
+            cur = cur / experts_seq.numel()
+            self._blend_expert_usage(cur)
+
+    def _blend_expert_usage(self, current: torch.Tensor) -> None:
+        dtype = torch.promote_types(current.dtype, self.expert_usage.dtype)
+        usage = self.expert_usage.to(dtype)
+        weight = 1.0 - self.momentum.to(dtype)
+        self.expert_usage.copy_(torch.lerp(usage, current.to(dtype), weight))
 
     def _get_router_expert_bias(self) -> torch.Tensor | None:
         r = self.router
@@ -810,7 +820,7 @@ class MoEFeedForwardDMoE(nn.Module):
             return
 
         with torch.no_grad():
-            usage = self.expert_usage.clone()
+            usage = self.expert_usage.to(torch.promote_types(self.expert_usage.dtype, torch.float32))
             usage_sum = usage.sum()
             valid = ((usage.max() >= 1e-6) & (usage_sum >= 1e-12)).to(usage)
             usage = usage / usage_sum.clamp_min(1e-12)
@@ -864,7 +874,11 @@ class MoEFeedForwardDMoE(nn.Module):
         return tgt
 
     def _compute_mtp_loss(
-        self, out_flat: torch.Tensor, mtp_targets: torch.Tensor | None
+        self,
+        out_flat: torch.Tensor,
+        mtp_targets: torch.Tensor | None,
+        token_shape: torch.Size,
+        valid_indices: torch.Tensor | None,
     ) -> torch.Tensor:
         if (
             (not self.training)
@@ -874,19 +888,35 @@ class MoEFeedForwardDMoE(nn.Module):
         ):
             return out_flat.new_zeros(())
 
+        if mtp_targets.dim() == 4:
+            if len(token_shape) == 2 and mtp_targets.shape[:2] != token_shape:
+                raise ValueError("mtp_targets batch and length must match the input")
+            mtp_targets = mtp_targets.flatten(0, 1)
+        if (
+            valid_indices is not None
+            and mtp_targets.dim() == 3
+            and mtp_targets.size(0) == token_shape.numel()
+        ):
+            mtp_targets = mtp_targets.index_select(
+                0, valid_indices.to(mtp_targets.device)
+            )
+
         mtp_preds = self.mtp_heads(out_flat)  # [N, H, D]
         if mtp_preds.size(1) == 0:
             return out_flat.new_zeros(())
 
-        target = self._reshape_mtp_targets(mtp_targets, out_flat.size(0)).to(
-            device=mtp_preds.device, dtype=mtp_preds.dtype
-        )
+        target = self._reshape_mtp_targets(mtp_targets, out_flat.size(0))
         if target.size(1) < mtp_preds.size(1):
             raise ValueError(
                 f"mtp_targets horizon {target.size(1)} < mtp_num_heads {mtp_preds.size(1)}"
             )
         target = target[:, : mtp_preds.size(1), :]
-        return self.mtp_loss_weight * F.mse_loss(mtp_preds, target)
+        dtype = torch.promote_types(mtp_preds.dtype, torch.float32)
+        if target.is_floating_point():
+            dtype = torch.promote_types(dtype, target.dtype)
+        return self.mtp_loss_weight * F.mse_loss(
+            mtp_preds.to(dtype), target.to(device=mtp_preds.device, dtype=dtype)
+        )
 
     # ---------- Forward ----------
     def forward(
@@ -1029,7 +1059,7 @@ class MoEFeedForwardDMoE(nn.Module):
             packed_x, packed_w, experts_seq, tokens_seq, offsets, dropped = (
                 self.expert_choice_dispatcher.pack(routed_x, logits)
             )
-            if self.training:
+            if self.training and experts_seq.numel() > 0:
                 self._update_expert_usage_ema_from_assignments(experts_seq)
                 self._maybe_update_router_bias()
         else:
@@ -1044,7 +1074,9 @@ class MoEFeedForwardDMoE(nn.Module):
                 self.last_log_prob_k = None
             elif _router_top_p is not None and _router_top_i is not None:
                 top_p, top_i = _router_top_p, _router_top_i
-                self.last_per_token_k = None
+                self.last_per_token_k = (
+                    per_token_k.detach() if per_token_k is not None else None
+                )
                 self.last_log_prob_k = None
             elif per_token_k is None:
                 bias = self._get_router_expert_bias()
@@ -1093,14 +1125,20 @@ class MoEFeedForwardDMoE(nn.Module):
                     raise RuntimeError("router returned per_token_k without k_logits")
                 top_p, top_i = self._adaptive_topk_routing(logits, per_token_k)
                 # Cache K stats for REINFORCE-style loss
-                log_probs = F.log_softmax(_k_logits, dim=-1)
-                log_prob_k = log_probs.gather(
-                    -1, (per_token_k - 1).unsqueeze(-1)
-                ).squeeze(-1)
+                selected_k = (per_token_k - 1).unsqueeze(-1)
+                if _k_probs is None:
+                    # Legacy routers may expose only their unscaled logits.
+                    log_prob_k = _k_logits.log_softmax(-1).gather(-1, selected_k)
+                else:
+                    prob_k = _k_probs.gather(-1, selected_k)
+                    log_prob_k = prob_k.clamp_min(torch.finfo(prob_k.dtype).tiny).log()
+                log_prob_k = log_prob_k.squeeze(-1)
                 self.last_per_token_k = per_token_k.detach()
                 self.last_log_prob_k = log_prob_k
+                self._policy_valid_indices = valid_indices
+                self._policy_token_count = all_x_flat.size(0)
 
-            if self.training:
+            if self.training and Toks > 0:
                 self._update_expert_usage_ema(top_p, top_i)
                 self._maybe_update_router_bias()
 
@@ -1258,22 +1296,14 @@ class MoEFeedForwardDMoE(nn.Module):
                 Toks,
                 experts_seq,
                 num_assignments=self._last_num_assignments,
-                routing_indices=top_i,
+                routing_indices=top_i if self.routing_mode == "token_choice" else None,
                 routing_weights=(
                     top_p if self.routing_mode == "token_choice" else None
                 ),
             )
-            if valid_indices is not None and mtp_targets is not None:
-                target_shape = mtp_targets.shape
-                if mtp_targets.dim() == 4:
-                    mtp_targets = mtp_targets.reshape(
-                        -1, target_shape[-2], target_shape[-1]
-                    ).index_select(0, valid_indices)
-                elif mtp_targets.dim() == 3 and mtp_targets.size(0) == all_x_flat.size(
-                    0
-                ):
-                    mtp_targets = mtp_targets.index_select(0, valid_indices)
-            mtp_loss = self._compute_mtp_loss(out_flat, mtp_targets)
+            mtp_loss = self._compute_mtp_loss(
+                out_flat, mtp_targets, x.shape[:-1], valid_indices
+            )
             aux = aux + mtp_loss
             self.last_mtp_loss = mtp_loss.detach()
             if (
@@ -1281,22 +1311,13 @@ class MoEFeedForwardDMoE(nn.Module):
                 and downstream_loss is not None
                 and self.last_log_prob_k is not None
                 and self.last_per_token_k is not None
-                and self.adaptive_k_sparsity_lambda != 0.0
             ):
-                reward = -downstream_loss + self.adaptive_k_sparsity_lambda * (
-                    self.top_k - self.last_per_token_k.float().mean()
+                reward = -self._align_policy_reward(
+                    downstream_loss
+                ) + self.adaptive_k_sparsity_lambda * (
+                    self.top_k - self.last_per_token_k
                 )
-                baseline = self.adaptive_k_baseline.clone()
-                with torch.no_grad():
-                    r_mean: Tensor = reward.detach().mean()
-                    self.adaptive_k_baseline.mul_(
-                        self.adaptive_k_baseline_momentum
-                    ).add_(r_mean, alpha=1.0 - self.adaptive_k_baseline_momentum)
-                advantage = (reward - baseline).detach()
-                if advantage.dim() == 0:
-                    advantage = advantage.expand_as(self.last_log_prob_k)
-                reinforce_loss = -(advantage * self.last_log_prob_k).mean()
-                aux = aux + reinforce_loss
+                aux = aux + self.compute_adaptive_k_reinforce_loss(reward)
             self.aux_loss = aux.detach()
         else:
             aux = x.new_zeros(())
@@ -1356,47 +1377,39 @@ class MoEFeedForwardDMoE(nn.Module):
         aux = logits.new_zeros(())
         num_routed = self.num_routed_experts
 
+        work = logits.to(torch.promote_types(logits.dtype, torch.float32))
         # ── 1. Z-loss (Qwen2.5 / DeepSeek style) ────────────────────────
         if self.z_loss_weight > 0:
-            log_z = torch.logsumexp(logits.view(-1, num_routed), dim=-1)
+            log_z = torch.logsumexp(work.reshape(-1, num_routed), dim=-1)
             aux = aux + self.z_loss_weight * 0.5 * (log_z**2).mean()
 
         # ── 2. Standard load-balancing auxiliary loss (GShard / Mixtral) ─
+        if self.moe_aux_loss_weight > 0 or self.moe_entropy_reg_weight > 0:
+            gate_probs = F.softmax(work, dim=-1)
         if self.moe_aux_loss_weight > 0:
-            # Gate probs over experts: [T, E]
-            # Router statistics are intentionally fp32.  This follows the
-            # Transformers Mixtral/Qwen MoE implementations and prevents
-            # low-precision softmax from weakening the balancing signal.
-            gate_probs = F.softmax(logits.float(), dim=-1)  # [T, E]
             # Fraction of tokens routed to each expert (from top-k assignments)
             expert_freq = torch.zeros(
                 num_routed, device=logits.device, dtype=gate_probs.dtype
             )
-            decisions = experts_seq
-            if routing_indices is not None:
-                decisions = routing_indices.reshape(-1)
-                if routing_weights is not None:
-                    decisions = decisions[routing_weights.reshape(-1) > 0]
-            if decisions.numel() > 0:
-                expert_freq = torch.bincount(decisions, minlength=num_routed).to(
-                    dtype=gate_probs.dtype
-                )
-            expert_freq = expert_freq / max(int(decisions.numel()), 1)  # [E]
+            decisions = experts_seq if routing_indices is None else routing_indices
+            counts = (
+                torch.ones_like(decisions, dtype=expert_freq.dtype)
+                if routing_weights is None or routing_indices is None
+                else (routing_weights > 0).to(expert_freq.dtype)
+            )
+            expert_freq.scatter_add_(0, decisions.reshape(-1), counts.reshape(-1))
+            expert_freq = expert_freq / expert_freq.sum().clamp_min(1)
             # Average gate probability per expert: [E]
             avg_gate = gate_probs.mean(dim=0)  # [E]
             if self.moe_num_groups > 1:
                 # Group-wise: balance within each group
                 group_size = num_routed // self.moe_num_groups
-                group_aux = 0.0
-                for g in range(self.moe_num_groups):
-                    start = g * group_size
-                    end = start + group_size
-                    freq_g = expert_freq[start:end]
-                    gate_g = avg_gate[start:end]
-                    freq_g = freq_g / freq_g.sum().clamp_min(1e-12)
-                    gate_g = gate_g / gate_g.sum().clamp_min(1e-12)
-                    group_aux = group_aux + group_size * (freq_g * gate_g).sum()
-                aux = aux + self.moe_aux_loss_weight * group_aux / self.moe_num_groups
+                freq_g = expert_freq.reshape(self.moe_num_groups, group_size)
+                gate_g = avg_gate.reshape_as(freq_g)
+                freq_g = freq_g / freq_g.sum(-1, keepdim=True).clamp_min(1e-12)
+                gate_g = gate_g / gate_g.sum(-1, keepdim=True).clamp_min(1e-12)
+                group_aux = group_size * (freq_g * gate_g).sum(-1).mean()
+                aux = aux + self.moe_aux_loss_weight * group_aux
             else:
                 # Standard (global) load-balancing loss
                 aux = (
@@ -1408,8 +1421,7 @@ class MoEFeedForwardDMoE(nn.Module):
 
         # ── 3. Router entropy regularization (encourages diverse routing) ─
         if self.moe_entropy_reg_weight > 0:
-            gate_probs = F.softmax(logits.float(), dim=-1)
-            log_probs = F.log_softmax(logits.float(), dim=-1)
+            log_probs = F.log_softmax(work, dim=-1)
             token_entropy = -(gate_probs * log_probs).sum(dim=-1).mean()  # scalar
             max_entropy = math.log(num_routed)
             # Encourage high entropy: penalty = max_entropy - actual_entropy
@@ -1417,11 +1429,28 @@ class MoEFeedForwardDMoE(nn.Module):
 
         return aux
 
+    def _align_policy_reward(self, reward: torch.Tensor) -> torch.Tensor:
+        """Accept a scalar, a reward per routed token, or a reward per input token."""
+        if reward.numel() == 1:
+            return reward.reshape(())
+        flat = reward.reshape(-1)
+        if flat.numel() == self.last_log_prob_k.numel():
+            return flat
+        if (
+            self._policy_valid_indices is not None
+            and flat.numel() == self._policy_token_count
+        ):
+            return flat.index_select(0, self._policy_valid_indices)
+        raise ValueError(
+            "Adaptive routing expects a scalar or one reward per input or routed token"
+        )
+
     def compute_adaptive_k_reinforce_loss(
         self, reward: torch.Tensor, detach_reward: bool = True
     ) -> torch.Tensor:
-        if self.last_log_prob_k is None:
+        if self.last_log_prob_k is None or self.last_log_prob_k.numel() == 0:
             return reward.new_zeros(())
+        reward = self._align_policy_reward(reward)
         if detach_reward:
             reward_t = reward.detach()
         else:
@@ -1445,9 +1474,8 @@ class MoEFeedForwardDMoE(nn.Module):
     # ---------- Stats ----------
     @torch.no_grad()
     def get_expert_stats(self) -> dict[str, torch.Tensor]:
-        eps = float(self._eps)
-        usage = self.expert_usage.clamp_min(eps)
-        entropy = -(usage * usage.log()).sum()
+        usage = self.expert_usage.to(torch.promote_types(self.expert_usage.dtype, torch.float32))
+        entropy = -torch.xlogy(usage, usage).sum()
         target = torch.full_like(usage, 1.0 / max(self.num_routed_experts, 1))
         uniform_mse = (usage - target).pow(2).mean()
         bias = self._get_router_expert_bias()
@@ -1463,14 +1491,7 @@ class MoEFeedForwardDMoE(nn.Module):
         }
         # ── Group-wise stats (Qwen2.5-MoE style) ────────────────────────
         if self.moe_num_groups > 1:
-            group_usage = torch.zeros(
-                self.moe_num_groups, device=usage.device, dtype=usage.dtype
-            )
-            group_size = self.num_routed_experts // self.moe_num_groups
-            for g in range(self.moe_num_groups):
-                start = g * group_size
-                end = start + group_size
-                group_usage[g] = usage[start:end].mean()
+            group_usage = usage.reshape(self.moe_num_groups, -1).sum(-1)
             stats["group_usage"] = group_usage
             group_target = torch.full_like(group_usage, 1.0 / self.moe_num_groups)
             stats["group_uniform_mse"] = (group_usage - group_target).pow(2).mean()

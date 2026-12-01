@@ -157,13 +157,48 @@ assert TransformerEncoder(config).config is config
 | --- | --- |
 | Shape | `input_size`, `output_size`, `d_model`, `n_heads`, `n_kv_heads`, `num_layers`, `ff_dim`, `dropout`, `activation`, `swiglu`, `max_seq_len` |
 | Attention | `attention`, `attention_pattern`, `attention_kernel`, `frequency_modes`, `attention_options` |
-| Positions | `position`, `position_scale`, `rope_base`, `rope_scaling`, `rope_scaling_factor`, `time_encoding` |
+| Positions | `position`, `position_scale`, `rope_base`, `rope_scaling`, `rope_scaling_factor`, `rope_original_context_length`, `time_encoding` |
 | Normalization | `norm`, `norm_placement`, `norm_eps`, `final_norm` |
 | Mixture of experts | `moe_experts` (0 = dense), `moe_top_k`, `moe_latent`, `moe_latent_dim`, `moe_latent_ff_dim`, `moe_aux_weight`, `moe_options` |
 | Residual | `residual`, `gate_*`, `mhc_*`, `mod_aux_weight`, `attention_residual_*` |
 | Execution | `share_layers`, `gradient_checkpointing`, `init_std`, `depth_scaled_init` |
 | Encoder input | `patching`, `patch_len`, `patch_stride`, `patch_pad_end`, `channel_fuse`, `variate_*`, `contiguous_decoding`, `quantiles` |
 | Decoder | `informer`, `label_len`, `kv_cache` |
+
+Set `cross_attention="gated_delta"` or `cross_attention="gdn2"` on a decoder
+or a `DecoderBlock` to read encoder memory using uniform delta writes. The
+write rate is 0.5 or 1.0, respectively. Each query reads the same memory
+summary. Use `memory_key_padding_mask` to exclude encoder tokens. During incremental evaluation with gradients disabled, the layer reuses the
+summary while the encoder memory, padding mask, projection weights, and
+autocast dtype are unchanged. Inputs created in `torch.inference_mode()`
+have no mutation counter, so the layer recomputes their summary. Training,
+cache reordering, and cache restoration also recompute it.
+
+The `linear` (RDA), `gla`, `gdn2`, and `pgdn` layers also use the configured RoPE
+base and scaling when `position="rope"`. Earlier versions used the default
+base of 10000 and unscaled frequencies for RDA, GLA, and PGDN.
+
+Select `attention="gdn2"` (alias `gated_deltanet2`) for causal self-attention
+with separate channel-wise erase and write gates. In a declarative block, use
+`GatedDeltaNet2(heads=4, position=RoPE())` for the same mixer with rotary
+positions, or omit `position` for its native recurrence. Decoder state carries the
+recurrent matrix, short-convolution history, and valid-token RoPE positions.
+GDN2 and GatedDeltaNet store their recurrent matrices in FP32 for FP16 and BF16 activations. This
+uses four bytes per state element and preserves small decays across decoder
+calls. Existing half-precision states are promoted when read.
+Previously the standalone GDN2 backend ignored its RoPE setting. To reproduce
+that behavior for existing checkpoints, select `pos_encoding_type="none"`.
+
+For YaRN, set `rope_original_context_length` to the pretraining context length
+(default 4096). `rope_scaling_factor` controls the extension factor. The
+implementation uses the frequency blend in equations 17–20 and the logarithmic
+attention scale in the [YaRN paper](https://arxiv.org/html/2309.00071v2).
+The `ntk` option uses a fixed scale throughout cached decoding.
+
+**Checkpoint compatibility.** For scaling factors above one, older Foreblocks
+checkpoints configured with `ntk` used linear interpolation. Select `linear`
+to reproduce that behavior. Older `yarn` configurations used static NTK
+frequencies. Select `ntk` to reproduce that frequency schedule.
 
 Settings that only some backends use go through two validated mappings:
 `attention_options` (fields of `foreblocks.nn.attention.config`, e.g.
@@ -335,3 +370,98 @@ split — module vs. protocol vs. execution mixin.
 encoder doesn't (KV cache, incremental decoding), so `DecoderState`,
 `DecoderCacheManager`, and `build_decoder_output` have no encoder counterpart;
 only add one if the encoder grows a matching need.
+
+## Dense SwiGLU execution and benchmarks
+
+Dense CUDA FFNs use native linear projections and the existing Triton SwiGLU
+gate, avoiding per-forward transposes/copies of all three weight matrices and
+a CUDA offsets allocation for a single GEMM group. Parameter names, shapes,
+and checkpoint layout are unchanged. Autocast and specialized FP16 accumulation
+or shared-weight settings retain the grouped execution path. MoE continues to
+use its existing grouped kernels.
+
+Run from the repository root:
+
+```sh
+PYTHONPATH=src python benchmarks/attention/bench_transformer.py
+PYTHONPATH=src python benchmarks/attention/bench_transformer.py --model decoder --sizes 128:128 256:512
+```
+
+The baseline restores the previous grouped dense FFN implementation with
+identical weights. The benchmark checks full-stack outputs and parameter
+gradients, warms each model, alternates timing order across four rounds, and
+reports individual round medians and peak extra CUDA memory. Add `--profile`
+for GPU operator timings. Training measurements include gradient clearing,
+forward, loss, and backward; they exclude optimizer updates and data transfer.
+
+The benchmark requires finite, nonzero Q/K/V and FFN gradients in both models
+and compares unscaled parameter gradients. Explicit FP16 runs use a fixed
+loss scale of 1024; no optimizer update or unscaling pass is timed. Both models
+include the corrected RoPE and residual-add autograd paths. Earlier backward
+timings that used detached attention/residual outputs are withdrawn.
+
+On RTX 5090, PyTorch 2.14.0+cu130, FP16, batch 4, two layers, dropout 0,
+representative width 256 / sequence length 512 measurements were:
+
+| Stack | Workload | Grouped FFN | Dense FFN + Triton gate | Speedup |
+| --- | --- | ---: | ---: | ---: |
+| Encoder | Inference | 0.760 ms | 0.542 ms | 1.40x |
+| Encoder | Forward/backward | 2.451 ms | 1.963 ms | 1.25x |
+| Decoder | Inference | 1.159 ms | 0.910 ms | 1.27x |
+| Decoder | Forward/backward | 3.440 ms | 2.859 ms | 1.20x |
+
+Across encoder width/length pairs 128/128, 256/512, and 512/1024, inference
+speedups ranged from 1.11x to 1.40x and forward/backward from 1.15x to 1.25x.
+At width 512 / length 1024, peak extra forward/backward allocation decreased
+from 241.19 MiB to 233.88 MiB. These are steady-state measurements for explicit
+FP16 models, not AMP training or cached generation. Raw samples and environment
+details are in `benchmarks/attention/results/transformer_dense_swiglu_rtx5090.json`.
+
+### Training kernel contracts
+
+Triton RoPE propagates input gradients with the transposed rotation kernel.
+Both BHTD and BTHD layouts, partial rotary dimensions, interleaved dimensions,
+conjugate mode, separate Q/K tables, and per-batch offsets retain their input
+gradients. Cosine/sine caches are fixed; trainable caches are rejected. In-place
+RoPE supports nonleaf tensors and rejects leaves (including leaf views) before
+modifying them. RoPE caches created in inference mode are rebuilt before a
+gradient-enabled forward, including evaluation with gradients.
+
+The zero-dropout Triton residual-add path passes gradients to both inputs.
+Small FP16/BF16 RMSNorm fallbacks accumulate in FP32 to avoid intermediate
+overflow in forward and backward. CUDA transformer tests compare against
+differentiable RoPE and residual-add reference paths and explicitly require
+nonzero attention-projection gradients. The native RoPE path also preserves
+projection strides, avoiding layout copies before SDPA.
+
+### Frozen-checkpoint context extension on ETTh1
+
+A one-layer, 32-dimensional Transformer encoder trained on 96 hourly observations
+predicts the next 24 oil temperatures as corrections to the previous day's values.
+At evaluation, each of three frozen checkpoints uses identical forecast origins
+for every history length and scaling method. Validation at the training length
+selects the checkpoint. The longer runs use 192 hours and a scaling factor of two.
+
+| History | RoPE scaling | Standard MSE | GDN2 MSE | Standard latency (ms) | GDN2 latency (ms) |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 96 | None | 0.05918 | 0.08017 | 0.306 | 1.062 |
+| 192 | None | 0.05929 | 0.08143 | 0.306 | 1.186 |
+| 192 | Linear | 0.05927 | 0.10393 | 0.306 | 1.182 |
+| 192 | Static NTK | 0.05932 | 0.08477 | 0.307 | 1.188 |
+| 192 | YaRN | 0.05930 | 0.10359 | 0.306 | 1.174 |
+
+MSE uses the training set's target variance for normalization. The previous-day
+forecast alone scored 0.04582. Both encoders had their lowest mean error at the
+96-hour training length. For GDN2, switching to linear or YaRN scaling at
+evaluation increased the 192-hour error. This experiment uses frozen weights.
+
+Both encoders use the same training windows, optimizer settings and model width.
+The standard forecaster has 21,592 parameters and GDN2 has 17,188. Latency covers
+one full FP32 forecast for 32 windows on an RTX 5090. Values are medians across
+three checkpoints, each measured over 50 synchronized runs after 10 warmups.
+Input preparation and host transfers are outside the timed region.
+
+Reproduce with `PYTHONPATH=src python benchmarks/attention/forecast_rope_extension.py ETTh1.csv --attention standard`
+and repeat with `--attention gdn2`.
+[Standard results](../../../../benchmarks/attention/results/etth1_rope_extension.json) ·
+[GDN2 results](../../../../benchmarks/attention/results/etth1_gdn2_rope_extension.json)

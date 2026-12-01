@@ -28,8 +28,8 @@ if TRITON_AVAILABLE:
         tl.store(out_ptr + offs, a + b, mask=mask)
 
 
-def triton_add(residual: torch.Tensor, update: torch.Tensor) -> torch.Tensor:
-    out = torch.empty_like(residual)
+def _launch_add(residual: torch.Tensor, update: torch.Tensor) -> torch.Tensor:
+    out = torch.empty(residual.shape, device=residual.device, dtype=residual.dtype)
     r = residual.contiguous().view(-1)
     u = update.contiguous().view(-1)
     o = out.view(-1)
@@ -40,3 +40,23 @@ def triton_add(residual: torch.Tensor, update: torch.Tensor) -> torch.Tensor:
     return out
 
 
+class _TritonAdd(torch.autograd.Function):
+    @staticmethod
+    def forward(ctx, residual, update):
+        return _launch_add(residual, update)
+
+    @staticmethod
+    def backward(ctx, grad_output):
+        return grad_output, grad_output
+
+
+def triton_add(residual: torch.Tensor, update: torch.Tensor) -> torch.Tensor:
+    if residual.shape != update.shape:
+        raise ValueError("Triton add requires matching shapes")
+    if residual.device != update.device or residual.dtype != update.dtype:
+        raise ValueError("Triton add requires matching devices and dtypes")
+    if not TRITON_AVAILABLE or not residual.is_cuda:
+        return residual + update
+    if residual.numel() == 0:
+        return residual + update
+    return _TritonAdd.apply(residual, update)

@@ -14,7 +14,6 @@ Core API:
 
 from __future__ import annotations
 
-from math import ceil
 from typing import Literal
 
 import torch
@@ -27,6 +26,7 @@ from foreblocks.nn.attention.algorithms.linear.base import (
     validate_key_padding_mask,
     validate_linear_attention_mask,
 )
+from foreblocks.nn.attention.config import AttentionPositionConfig
 from foreblocks.ops.attention import can_use_fla_gla, fla_gla_forward
 
 
@@ -43,6 +43,7 @@ class GLABackend(RoPEMixin, nn.Module):
         mode: Literal["chunk", "recurrent"] = "chunk",
         chunk_size: int = 64,
         pos_encoding_type: str = "sinusoidal",
+        position_config: AttentionPositionConfig | None = None,
     ):
         super().__init__()
         self.d_model = d_model
@@ -50,7 +51,7 @@ class GLABackend(RoPEMixin, nn.Module):
         self.d_head = d_model // n_heads
         self.scale = self.d_head**-0.5
         self.pos_encoding_type = pos_encoding_type
-        self._init_pos_encoding()
+        self._init_pos_encoding(position_config)
 
         if n_heads <= 0 or d_model % n_heads:
             raise ValueError("n_heads must be positive and divide d_model")
@@ -82,69 +83,32 @@ class GLABackend(RoPEMixin, nn.Module):
         self.out_proj = nn.Linear(d_model, d_model, bias=False)
         self.dropout = nn.Dropout(dropout)
 
-    def _chunk_forward(
-        self,
-        q: torch.Tensor,  # [B, H, L, D]
-        k: torch.Tensor,  # [B, H, L, D]
-        v: torch.Tensor,  # [B, H, L, D]
-        gk: torch.Tensor,  # [B, H, L, D]  (log-decay)
-        S: torch.Tensor,  # [B, H, D, D]
-    ) -> torch.Tensor:
-        B, H, L, D = q.shape
-        n_chunks = ceil(L / self.chunk_size)
-        last_size = L % self.chunk_size if L % self.chunk_size > 0 else self.chunk_size
+    def _chunk_forward(self, q, k, v, gk, S):
+        if self.chunk_size <= 0:
+            raise ValueError("chunk_size must be positive")
+        length = q.size(2)
+        outputs = []
+        for start in range(0, length, self.chunk_size):
+            end = min(start + self.chunk_size, length)
+            Q, K, V, gates = (x[:, :, start:end] for x in (q, k, v, gk))
+            G = gates.cumsum(2)
 
-        padding = self.chunk_size - last_size if last_size > 0 else 0
-        # Right-pad the sequence dim (not head_dim): real tokens stay at [:L] so
-        # chunk indices align with real positions; trailing pad is cropped away.
-        q_p, k_p, v_p, gk_p = (
-            F.pad(x, (0, 0, 0, padding)) for x in (q, k, v, gk)
-        )  # each [B, H, L+pad, D]
+            # Local log-decays restart at each chunk; state carries the prefix.
+            qg = (Q * self.scale) * G.exp()
+            out_inter = qg @ S
+            base = G[:, :, :1]
+            Q_hat = Q * (G - base).exp() * self.scale
+            K_hat = K * (base - G).exp()
+            attention = torch.tril(Q_hat @ K_hat.transpose(-1, -2))
+            outputs.append(out_inter + attention @ V)
 
-        # Local cumulative sum of gk within each chunk
-        gk_cumsum = gk_p.reshape(B, H, n_chunks, self.chunk_size, D).cumsum(3)
-        gk_cumsum = gk_cumsum.reshape(B, H, L + padding, D)
+            last = G[:, :, -1]
+            weighted_keys = K * (last.unsqueeze(2) - G).exp()
+            S = S * last.exp().unsqueeze(-1) + weighted_keys.transpose(-1, -2) @ V
 
-        L_padded = L + padding
-        o = torch.zeros(B, H, L_padded, D, device=q.device, dtype=q.dtype)
-        S = S.clone()
-
-        for idx in range(n_chunks):
-            s = idx * self.chunk_size
-            e = s + self.chunk_size  # full chunk; trailing pad cropped at the end
-            C = e - s  # actual chunk size
-
-            Q = q_p[:, :, s:e]
-            K = k_p[:, :, s:e]
-            V = v_p[:, :, s:e]
-            G = gk_cumsum[:, :, s:e]
-
-            # Inter-chunk: (Q*scale)*exp(G) @ S
-            qg = (Q * self.scale) * torch.exp(G)
-            o_inter = torch.einsum("bhlk,bhkv->bhlv", qg, S)
-
-            # Intra-chunk: A = Q_hat @ K_hat^T
-            G_base = gk_cumsum[:, :, idx * self.chunk_size]  # [B, H, D]
-            Q_hat = Q * torch.exp(G - G_base.unsqueeze(2)) * self.scale
-            K_hat = K * torch.exp(G_base.unsqueeze(2) - G)
-            A = torch.matmul(Q_hat, K_hat.transpose(-1, -2))  # [B, H, C, C]
-            A_mask = torch.tril(
-                torch.ones(1, 1, C, C, device=q.device, dtype=torch.bool)
-            )
-            A = A.masked_fill(~A_mask, 0.0)
-            o_intra = torch.einsum("bhls,bhsv->bhlv", A, V)
-
-            o[:, :, s:e] = o_inter + o_intra
-
-            # State carry
-            gk_last = G[:, :, -1]
-            S = S * torch.exp(gk_last).unsqueeze(-1)
-
-            w = torch.exp(gk_last.unsqueeze(2) - G)
-            K_scaled = K * w
-            S = S + torch.einsum("bhlk,bhlv->bhkv", K_scaled, V)
-
-        return o[:, :, :L], S  # crop trailing padding
+        if not outputs:
+            return v[:, :, :0], S
+        return torch.cat(outputs, dim=2), S
 
     def _recurrent_forward(
         self,

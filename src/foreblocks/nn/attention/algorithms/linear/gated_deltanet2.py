@@ -26,6 +26,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from foreblocks.nn.attention.algorithms.linear.base import (
+    RoPEMixin,
     mask_padded_tokens,
     validate_key_padding_mask,
     validate_linear_attention_mask,
@@ -35,6 +36,7 @@ from foreblocks.nn.attention.algorithms.linear.gated_common import (
     GatedDeltaExecutionMixin,
     HeadRMSNorm,
 )
+from foreblocks.nn.attention.config import AttentionPositionConfig
 from foreblocks.ops.attention import (
     can_use_fla_gdn2,
     can_use_fla_gdn2_chunk,
@@ -49,7 +51,7 @@ from foreblocks.ops.attention import (
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-class GatedDeltaNet2Backend(GatedDeltaExecutionMixin, nn.Module):
+class GatedDeltaNet2Backend(RoPEMixin, GatedDeltaExecutionMixin, nn.Module):
     def __init__(
         self,
         d_model: int,
@@ -68,6 +70,7 @@ class GatedDeltaNet2Backend(GatedDeltaExecutionMixin, nn.Module):
         eps: float = 1e-6,
         allow_neg_eigval: bool = False,
         pos_encoding_type: str = "sinusoidal",
+        position_config: AttentionPositionConfig | None = None,
     ):
         super().__init__()
         if n_heads <= 0 or d_model % n_heads:
@@ -80,6 +83,8 @@ class GatedDeltaNet2Backend(GatedDeltaExecutionMixin, nn.Module):
         self.chunk_size = int(chunk_size) if chunk_size and chunk_size > 1 else 0
         self.allow_neg_eigval = allow_neg_eigval
         self.pos_encoding_type = pos_encoding_type
+        self.d_head = self.dk
+        self._init_pos_encoding(position_config)
 
         # ── Projections ────────────────────────────────────────────────────
         self.q_proj = nn.Linear(d_model, self.h * self.dk, bias=False)
@@ -160,11 +165,11 @@ class GatedDeltaNet2Backend(GatedDeltaExecutionMixin, nn.Module):
         # Decay: α = exp(−exp(A_log) · softplus(gk + dt_bias)) ∈ (0, 1]
         # Computed per-head, then tiled across dk channels (each head's
         # α_h is shared by all dk/h key channels in that head).
-        g_raw = self.gk_proj(x)  # [B, T, H]
+        work = torch.promote_types(x.dtype, torch.float32)
+        g_raw = self.gk_proj(x).to(work)
         if self.dt_bias is not None:
-            g_log = -self.A_log.exp() * F.softplus(g_raw + self.dt_bias)
-        else:
-            g_log = -self.A_log.exp() * F.softplus(g_raw)
+            g_raw = g_raw + self.dt_bias.to(work)
+        g_log = -self.A_log.to(work).exp() * F.softplus(g_raw)
         alpha = g_log.exp().clamp(max=1.0)  # [B, T, H]
         # [B, T, H] → [B, H, T] → [BH, T, 1] → [BH, T, dk, 1]
         # Tile across dk so each head's α is shared by all its channels
@@ -220,92 +225,62 @@ class GatedDeltaNet2Backend(GatedDeltaExecutionMixin, nn.Module):
 
     # ── Chunk-parallel forward (exact WY representation, GDN-2 style) ──────
 
-    def _chunk_parallel(
-        self,
-        S0: torch.Tensor,  # [BH, Dk, Dv]  incoming state
-        Q: torch.Tensor,  # [BH, T, Dk]   normalised query
-        K: torch.Tensor,  # [BH, T, Dk]   normalised key
-        V: torch.Tensor,  # [BH, T, Dv]   value
-        b: torch.Tensor,  # [BH, T, dk, 1]  erase gate
-        w: torch.Tensor,  # [BH, T, dv, 1]  write gate
-        alpha: torch.Tensor,  # [BH, T, dk, 1]  channel-wise decay
-        out: torch.Tensor,  # [BH, T, Dv]  output buffer
-        C: int,
-    ) -> torch.Tensor:
-        T = Q.shape[1]
+    def _chunk_parallel(self, S0, Q, K, V, b, w, alpha, out, C):
         dtype = S0.dtype
-        work = torch.float32 if dtype in (torch.float16, torch.bfloat16) else dtype
-
-        # Promote to working precision and squeeze gate trailing dims.
-        # Gates arrive as [BH, T, dk|dv, 1]; squeeze the trailing singleton.
+        work = torch.promote_types(dtype, torch.float32)
         Qf, Kf, Vf = Q.to(work), K.to(work), V.to(work)
-        bf = b.to(work).squeeze(-1)  # [BH, T, dk]  erase gate
-        wf = w.to(work).squeeze(-1)  # [BH, T, dv]  write gate
-        af = alpha.to(work).squeeze(-1)  # [BH, T, dk]  channel-wise decay
+        bf, wf = b.to(work).squeeze(-1), w.to(work).squeeze(-1)
+        state = S0.to(work)
 
-        S0f = S0.to(work)
-        eye_cache = torch.eye(C, device=Qf.device, dtype=work)
+        # Module gates broadcast one decay per head over key channels. Test
+        # layout before casting, which can materialize the expanded dimension.
+        scalar_decay = alpha.size(-2) == 1 or alpha.stride(-2) == 0
+        if not scalar_decay:
+            # Generic channel-wise gates cannot share one pairwise ratio. Use
+            # the exact recurrence instead of overflowing inverse prefixes.
+            af = alpha.to(work)
+            for t in range(Q.size(1)):
+                value, state = self._delta_step_gdn2(
+                    state,
+                    Kf[:, t],
+                    Vf[:, t],
+                    Qf[:, t],
+                    bf[:, t, :, None],
+                    wf[:, t, :, None],
+                    af[:, t],
+                )
+                out[:, t] = value.to(dtype)
+            return state.to(dtype)
 
-        for s in range(0, T, C):
-            e = min(s + C, T)
-            L = e - s
-            Qc, Kc, Vc = Qf[:, s:e], Kf[:, s:e], Vf[:, s:e]  # [BH, L, dk|dv]
-            bc, wc = bf[:, s:e], wf[:, s:e]  # [BH, L, dk|dv]
-            ac = af[:, s:e]  # [BH, L, dk]
-
-            # ── 1. Cumulative within-chunk decay γ_r = ∏_{i≤r} α_i ─────────
-            # log-space cumsum for stability; γ is the decay from chunk start
-            # (exclusive of the token's own step is handled by indexing below).
-            log_alpha = ac.clamp_min(1e-12).log()  # [BH, L, dk]
-            log_gamma = torch.cumsum(log_alpha, dim=1)  # [BH, L, dk]  (inclusive)
-            gamma = log_gamma.exp()  # [BH, L, dk]
-
-            # Gated erase/write directions.
-            e_dir = bc * Kc  # e_r = b_r ⊙ k_r   [BH, L, dk]
-            z_tgt = wc * Vc  # z_r = w_r ⊙ v_r   [BH, L, dv]
-
-            # ── 2. Decay-normalised vectors (Mamba2 / KDA trick) ───────────
-            # Pull all decay onto a common frame so cross-token interactions
-            # use bounded ratios γ_r/γ_j ∈ (0,1] for r ≥ j.
-            #   k̄_j = γ_j^{-1} ⊙ k_j ,  ē_r = γ_r ⊙ e_r ,  q̄_r = γ_r ⊙ q_r
-            inv_gamma = (-log_gamma).exp()  # γ^{-1}            [BH, L, dk]
-            K_bar = Kc * inv_gamma  # [BH, L, dk]
-            E_bar = e_dir * gamma  # [BH, L, dk]
-            Q_bar = Qc * gamma  # [BH, L, dk]
-
-            # ── 3. WY transform: A = (I + tril(Ē K̄ᵀ, -1))⁻¹ ───────────────
-            # The within-chunk delta interactions (token r erases content
-            # written by earlier tokens j<r along direction e_r).
-            EK = torch.einsum("bik,bjk->bij", E_bar, K_bar)  # [BH, L, L]
-            Tmat = torch.tril(EK, diagonal=-1)
-            I_L = eye_cache[:L, :L]
-            A_mat = I_L + Tmat  # lower-tri, unit diag
-
-            # Pseudo-write U = A·Z and pseudo-erase Y = A·(Ē·S0-readout coeff).
-            #   For each token r: w-update is z_r minus what e_r reads from S0
-            #   and from earlier in-chunk writes. Solve the triangular systems.
-            # Readout of S0 along the (decayed) erase direction:
-            E_S0 = torch.einsum("bik,bkd->bid", E_bar, S0f)  # [BH, L, dv]
-            rhs = z_tgt - E_S0  # [BH, L, dv]
-            U = torch.linalg.solve_triangular(A_mat, rhs, upper=False)  # [BH, L, dv]
-
-            # ── 4. Output O_r = q_r·S_r ───────────────────────────────────
-            # Inter-chunk part: q̄_r · S0  (decayed readout of incoming state)
-            O_inter = torch.einsum("bik,bkd->bid", Q_bar, S0f)  # [BH, L, dv]
-            # Intra-chunk part: causal attention over this chunk's pseudo-writes,
-            #   coeff_{rj} = 1_{r≥j} · (q̄_r · k̄_j)   (bounded decay ratios)
-            QK = torch.einsum("bik,bjk->bij", Q_bar, K_bar)  # [BH, L, L]
-            QK = torch.tril(QK, diagonal=0)
-            O_intra = torch.einsum("bij,bjd->bid", QK, U)  # [BH, L, dv]
-            out[:, s:e] = (O_inter + O_intra).to(dtype)
-
-            # ── 5. State carry S_C = Diag(γ_L)·S0 + Σ_j (γ_L/γ_j ⊙ k_j) uⱼᵀ ─
-            gamma_end = gamma[:, -1:, :]  # [BH, 1, dk]  γ at chunk end
-            K_tail = Kc * (gamma_end * inv_gamma)  # (γ_L/γ_j) ⊙ k_j  [BH, L, dk]
-            Kt_U = torch.einsum("bjk,bjd->bkd", K_tail, U)  # [BH, dk, dv]
-            S0f = gamma_end.transpose(1, 2) * S0f + Kt_U  # [BH, dk, dv]
-
-        return S0f.to(dtype)
+        af = alpha[:, :, 0, 0].to(work)
+        for start in range(0, Q.size(1), C):
+            end = min(start + C, Q.size(1))
+            q, k, v = Qf[:, start:end], Kf[:, start:end], Vf[:, start:end]
+            erase = bf[:, start:end] * k
+            target = wf[:, start:end] * v
+            log_prefix = af[:, start:end].clamp_min(1e-12).log().cumsum(1)
+            prefix = log_prefix.exp()
+            # Clear the noncausal exponents before exp; masking infinities
+            # afterwards would still produce NaN gradients through inf * 0.
+            differences = (log_prefix[:, :, None] - log_prefix[:, None, :]).tril()
+            ratios = differences.exp()
+            coefficients = torch.tril(
+                ratios * (erase @ k.transpose(-1, -2)), diagonal=-1
+            )
+            rhs = target - prefix[:, :, None] * (erase @ state)
+            updates = torch.linalg.solve_triangular(
+                coefficients, rhs, upper=False, unitriangular=True
+            )
+            scores = torch.tril(ratios * (q @ k.transpose(-1, -2)))
+            out[:, start:end] = (
+                prefix[:, :, None] * (q @ state) + scores @ updates
+            ).to(dtype)
+            tail = (log_prefix[:, -1, None] - log_prefix).exp()
+            state = (
+                prefix[:, -1, None, None] * state
+                + (k * tail[:, :, None]).transpose(-1, -2) @ updates
+            )
+        return state.to(dtype)
 
     # ── Core recurrent forward (standalone, x-in) ────────────────────────────
 
@@ -319,6 +294,7 @@ class GatedDeltaNet2Backend(GatedDeltaExecutionMixin, nn.Module):
         skip_gate_norm: bool = False,
         conv_cache: dict | None = None,
         padding_mask: torch.Tensor | None = None,
+        position_offset: int | torch.Tensor = 0,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         B, T, _ = x.shape
         validate_key_padding_mask(padding_mask, B, T, x.device)
@@ -340,16 +316,13 @@ class GatedDeltaNet2Backend(GatedDeltaExecutionMixin, nn.Module):
             )
 
         # Reshape to [BH, T, D*] and normalise Q, K
-        Q = self._l2_norm(
-            q_raw.view(B, T, self.h, self.dk)
-            .permute(0, 2, 1, 3)
-            .reshape(BH, T, self.dk)
+        q_heads = q_raw.view(B, T, self.h, self.dk).transpose(1, 2)
+        k_heads = k_raw.view(B, T, self.h, self.dk).transpose(1, 2)
+        q_heads, k_heads = self._apply_rope(
+            q_heads, k_heads, position_offset, padding_mask
         )
-        K = self._l2_norm(
-            k_raw.view(B, T, self.h, self.dk)
-            .permute(0, 2, 1, 3)
-            .reshape(BH, T, self.dk)
-        )
+        Q = self._l2_norm(q_heads.reshape(BH, T, self.dk))
+        K = self._l2_norm(k_heads.reshape(BH, T, self.dk))
         V = (
             v_raw.view(B, T, self.h, self.dv)
             .permute(0, 2, 1, 3)
@@ -360,90 +333,57 @@ class GatedDeltaNet2Backend(GatedDeltaExecutionMixin, nn.Module):
         if padding_mask is not None:
             pad = padding_mask[:, None, :].expand(B, self.h, T).reshape(BH, T, 1)
             pad = pad.unsqueeze(-1)
-            alpha = alpha.masked_fill(pad, 1)
+            alpha = alpha[:, :, :1].masked_fill(pad, 1).expand(-1, -1, self.dk, -1)
             b = b.masked_fill(pad, 0)
             w = w.masked_fill(pad, 0)
-            g_log = g_log.masked_fill(pad, 0)
+            g_log = g_log[:, :, :1].masked_fill(pad, 0).expand(-1, -1, self.dk, -1)
 
-        # Initialise / reshape state
+        # Keep slow decays and recurrent memory in at least FP32 across calls.
+        state_dtype = torch.promote_types(dtype, torch.float32)
         S = (
-            state.reshape(BH, self.dk, self.dv).contiguous().to(dtype=dtype)
+            state.reshape(BH, self.dk, self.dv).contiguous().to(dtype=state_dtype)
             if state is not None
-            else self._init_state(BH, device, dtype)
+            else self._init_state(BH, device, state_dtype)
         )
 
         out = torch.zeros(BH, T, self.dv, device=device, dtype=dtype)
         C = self.chunk_size
 
-        if C and T > C:
-            Qh = Q.reshape(B, self.h, T, self.dk)
-            Kh = K.reshape(B, self.h, T, self.dk)
-            Vh = V.reshape(B, self.h, T, self.dv)
-            gh = g_log.squeeze(-1).reshape(B, self.h, T, self.dk)
-            bh = b.squeeze(-1).reshape(B, self.h, T, self.dk)
-            wh = w.squeeze(-1).reshape(B, self.h, T, self.dv)
-            Sh = S.reshape(B, self.h, self.dk, self.dv)
-            if can_use_fla_gdn2_chunk(Qh, Kh, Vh, gh, bh, wh, Sh, C):
-                out_h, S_h = fla_gdn2_chunk_forward(
-                    Qh,
-                    Kh,
-                    Vh,
-                    gh,
-                    bh,
-                    wh,
-                    Sh,
-                    scale=1.0,
-                    chunk_size=C,
-                )
-                out = out_h.reshape(BH, T, self.dv).to(dtype=dtype)
-                S = S_h.reshape(BH, self.dk, self.dv).to(dtype=dtype)
-            else:
+        Qh = Q.reshape(B, self.h, T, self.dk)
+        Kh = K.reshape_as(Qh)
+        Vh = V.reshape(B, self.h, T, self.dv)
+        gh = g_log.reshape_as(Qh)
+        bh = b.reshape_as(Qh)
+        wh = w.reshape_as(Vh)
+        Sh = S.reshape(B, self.h, self.dk, self.dv)
+        long_chunk = C > 0 and T > C
+        if long_chunk and can_use_fla_gdn2_chunk(Qh, Kh, Vh, gh, bh, wh, Sh, C):
+            out_h, S_h = fla_gdn2_chunk_forward(
+                Qh, Kh, Vh, gh, bh, wh, Sh, scale=1.0, chunk_size=C
+            )
+            out = out_h.reshape(BH, T, self.dv).to(dtype)
+            S = S_h.reshape(BH, self.dk, self.dv).to(state_dtype)
+        elif (
+            not long_chunk
+            and not torch.is_grad_enabled()
+            and can_use_fla_gdn2(Qh, Kh, Vh, gh, bh, wh, Sh, 0, recurrent=True)
+        ):
+            out_h, S_h = fla_gdn2_forward(
+                Qh, Kh, Vh, gh, bh, wh, Sh, scale=1.0, chunk_size=0, recurrent=True
+            )
+            out = out_h.reshape(BH, T, self.dv).to(dtype)
+            S = S_h.reshape(BH, self.dk, self.dv).to(state_dtype)
+        elif C and T > 1 and (torch.is_grad_enabled() or T >= 8 or long_chunk):
+            with torch.autocast(device.type, enabled=False):
                 S = self._chunk_parallel(S, Q, K, V, b, w, alpha, out, C)
-        elif not torch.is_grad_enabled():
-            Qh = Q.reshape(B, self.h, T, self.dk)
-            Kh = K.reshape(B, self.h, T, self.dk)
-            Vh = V.reshape(B, self.h, T, self.dv)
-            gh = g_log.squeeze(-1).reshape(B, self.h, T, self.dk)
-            bh = b.squeeze(-1).reshape(B, self.h, T, self.dk)
-            wh = w.squeeze(-1).reshape(B, self.h, T, self.dv)
-            Sh = S.reshape(B, self.h, self.dk, self.dv)
-            if can_use_fla_gdn2(Qh, Kh, Vh, gh, bh, wh, Sh, 0, recurrent=True):
-                out_h, S_h = fla_gdn2_forward(
-                    Qh,
-                    Kh,
-                    Vh,
-                    gh,
-                    bh,
-                    wh,
-                    Sh,
-                    scale=1.0,
-                    chunk_size=0,
-                    recurrent=True,
-                )
-                out = out_h.reshape(BH, T, self.dv).to(dtype=dtype)
-                S = S_h.reshape(BH, self.dk, self.dv).to(dtype=dtype)
-            else:
+        else:
+            with torch.autocast(device.type, enabled=False):
+                Q, K, V = Q.to(state_dtype), K.to(state_dtype), V.to(state_dtype)
+                b, w = b.to(state_dtype), w.to(state_dtype)
                 for t in range(T):
                     out[:, t], S = self._delta_step_gdn2(
-                        S,
-                        K[:, t],
-                        V[:, t],
-                        Q[:, t],
-                        b[:, t],
-                        w[:, t],
-                        alpha[:, t],
+                        S, K[:, t], V[:, t], Q[:, t], b[:, t], w[:, t], alpha[:, t]
                     )
-        else:
-            for t in range(T):
-                out[:, t], S = self._delta_step_gdn2(
-                    S,
-                    K[:, t],
-                    V[:, t],
-                    Q[:, t],
-                    b[:, t],
-                    w[:, t],
-                    alpha[:, t],
-                )
 
         # Output gate + head-wise RMSNorm
         out_h = out.reshape(B, self.h, T, self.dv)
@@ -492,133 +432,55 @@ class GatedDeltaNet2Backend(GatedDeltaExecutionMixin, nn.Module):
         skip_gate_norm: bool = False,
     ) -> tuple[torch.Tensor, None, dict | None]:
         B, Tq, D = query.shape
-        validate_linear_attention_mask(
-            attn_mask, query, key if key is not None else query, True
-        )
-
-        # ── Oryx: pre-projected K/V ────────────────────────────────────────
-        if skip_cross_attention and key is not None and value is not None:
-            x = query
-            y, next_s = self._forward_recurrent(
-                x,
-                state=layer_state.get("gdn2_state")
-                if layer_state is not None
-                else None,
-                k=key,
-                v=value,
-                skip_proj=True,
-                padding_mask=key_padding_mask,
-                skip_gate_norm=skip_gate_norm,
-            )
-            if layer_state is not None:
-                layer_state["gdn2_state"] = next_s
-            return y, None, None
 
         # ── Cross-attention ────────────────────────────────────────────────
         is_cross = (
             key is not query and key is not None and key.data_ptr() != query.data_ptr()
         )
-        if is_cross:
-            y = self._cross_attention_approx(query, key, value, key_padding_mask)
+        validate_linear_attention_mask(
+            attn_mask,
+            query,
+            key if key is not None else query,
+            not is_cross or (skip_cross_attention and value is not None),
+        )
+        preprojected = skip_cross_attention and key is not None and value is not None
+        if is_cross and not preprojected:
+            y = self._cross_attention_approx(
+                query, key, value, key_padding_mask, write_rate=1.0
+            )
             return y, None, None
 
-        x = query
-
-        # ── Incremental multi-step ─────────────────────────────────────────
-        if layer_state is not None:
-            prev_s = layer_state.get("gdn2_state", None)
-            y, next_s = self._forward_recurrent(
-                x,
-                prev_s,
-                skip_gate_norm=skip_gate_norm,
-                conv_cache=layer_state.setdefault("gdn2_conv", {}),
-                padding_mask=key_padding_mask,
-            )
-            layer_state["gdn2_state"] = next_s
-            return y, None, layer_state
-
-        # ── Standard full-sequence forward ─────────────────────────────────
-        conv_cache = {}
+        state = layer_state if layer_state is not None else {}
+        offset = state.get("gdn2_position", 0)
         y, next_s = self._forward_recurrent(
-            x,
-            state=None,
+            query,
+            state.get("gdn2_state"),
+            k=key,
+            v=value,
+            skip_proj=preprojected,
             skip_gate_norm=skip_gate_norm,
+            conv_cache=None if preprojected else state.setdefault("gdn2_conv", {}),
             padding_mask=key_padding_mask,
-            conv_cache=conv_cache,
+            position_offset=offset,
         )
-        return y, None, {"gdn2_state": next_s, "gdn2_conv": conv_cache}
+        state["gdn2_state"] = next_s
+        if self.pos_encoding_type == "rope":
+            state["gdn2_position"] = offset + (
+                Tq if key_padding_mask is None else (~key_padding_mask).sum(-1)
+            )
+        return y, None, None if preprojected else state
 
-    # ── Cross-attention approximation ────────────────────────────────────────
-
-    def _cross_attention_approx(
+    def forward_standalone(
         self,
-        query: torch.Tensor,  # [B, Tq, D]
-        key: torch.Tensor,  # [B, Tm, D]
-        value: torch.Tensor,  # [B, Tm, D]
+        x: torch.Tensor,
+        state: torch.Tensor | None = None,
         key_padding_mask: torch.Tensor | None = None,
-    ) -> torch.Tensor:
-        B, Tq, D = query.shape
-        _, Tm, _ = key.shape
-        validate_key_padding_mask(key_padding_mask, B, Tm, query.device)
-        key, value = (mask_padded_tokens(t, key_padding_mask) for t in (key, value))
-        device, dtype = query.device, query.dtype
-        BH = B * self.h
-
-        k_raw = (
-            self.k_proj(key)
-            .view(B, Tm, self.h, self.dk)
-            .permute(0, 2, 1, 3)
-            .reshape(BH, Tm, self.dk)
+        *,
+        position_offset: int | torch.Tensor = 0,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        return self._forward_recurrent(
+            x, state, padding_mask=key_padding_mask, position_offset=position_offset
         )
-        v_raw = (
-            self.v_proj(value)
-            .view(B, Tm, self.h, self.dv)
-            .permute(0, 2, 1, 3)
-            .reshape(BH, Tm, self.dv)
-        )
-        K_m = self._l2_norm(k_raw)
-        V_m = v_raw
-
-        if key_padding_mask is not None:
-            pad = key_padding_mask.unsqueeze(1).unsqueeze(-1).to(dtype=dtype)
-            pad_bh = pad.expand(B, self.h, Tm, 1).reshape(BH, Tm, 1)
-            K_m = K_m * (1.0 - pad_bh)
-            V_m = V_m * (1.0 - pad_bh)
-
-        # Uniform erase/write; full decay (α=1)
-        ones_1d = torch.ones(BH, self.dk, 1, device=device, dtype=dtype)
-        ones_v = torch.ones(BH, self.dv, 1, device=device, dtype=dtype)
-
-        S = self._init_state(BH, device, dtype)
-        for t in range(Tm):
-            b_t, w_t, alpha_t = (
-                ones_1d,
-                ones_v,
-                torch.ones(BH, self.dk, 1, device=device, dtype=dtype),
-            )
-            _, S = self._delta_step_gdn2(
-                S, K_m[:, t], V_m[:, t], K_m[:, t], b_t, w_t, alpha_t
-            )
-
-        q_raw = (
-            self.q_proj(query)
-            .view(B, Tq, self.h, self.dk)
-            .permute(0, 2, 1, 3)
-            .reshape(BH, Tq, self.dk)
-        )
-        Q = self._l2_norm(q_raw)
-
-        out = torch.zeros(BH, Tq, self.dv, device=device, dtype=dtype)
-        for t in range(Tq):
-            out[:, t] = torch.einsum("bid,bi->bd", S, Q[:, t])
-
-        out_h = out.reshape(B, self.h, Tq, self.dv)
-        out_h = self.h_rms(out_h)
-        g = self._output_gate(query)
-        out_h = out_h * g
-
-        y = out_h.permute(0, 2, 1, 3).contiguous().reshape(B, Tq, self.h * self.dv)
-        return self.drop(self.o_proj(y))
 
     # ── Standalone x-in interface ────────────────────────────────────────────
 

@@ -12,6 +12,8 @@ Core API:
 
 """
 
+import math
+
 import torch
 import torch.nn as nn
 
@@ -55,12 +57,11 @@ class RMSNorm(nn.Module):
         # that removing the learned multiplicative gamma led to no performance degradation.
         # This simplifies the RMS normalization to a satisfying l2norm(x) * sqrt(dim)."
         if self.use_simple_rmsnorm:
-            variance = x.pow(2).mean(dim=-1, keepdim=True)
+            value = x.float() if x.dtype in (torch.float16, torch.bfloat16) else x
+            variance = value.square().mean(dim=-1, keepdim=True)
             return (
-                x
-                * torch.rsqrt(variance + self.eps)
-                * torch.sqrt(torch.tensor(self.d_model, dtype=x.dtype, device=x.device))
-            )
+                value * torch.rsqrt(variance + self.eps) * math.sqrt(self.d_model)
+            ).to(x.dtype)
 
         if (
             self.elementwise_affine
@@ -69,11 +70,16 @@ class RMSNorm(nn.Module):
         ):
             return RMSNormTritonFunction.apply(x, self.weight, self.eps)
 
-        variance = x.pow(2).mean(dim=-1, keepdim=True)
-        x_norm = x * torch.rsqrt(variance + self.eps)
+        # FP16 rsqrt backward can overflow even when the final derivative is
+        # finite. Match the Triton path's FP32 reduction and intermediates.
+        value = x.float() if x.dtype in (torch.float16, torch.bfloat16) else x
+        variance = value.square().mean(dim=-1, keepdim=True)
+        x_norm = value * torch.rsqrt(variance + self.eps)
         if self.weight is not None:
-            x_norm = x_norm * self.weight
-        return x_norm
+            return (x_norm * self.weight).to(
+                torch.promote_types(x.dtype, self.weight.dtype)
+            )
+        return x_norm.to(x.dtype)
 
     def extra_repr(self) -> str:
         return (

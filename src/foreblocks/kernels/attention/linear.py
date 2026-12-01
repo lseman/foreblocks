@@ -35,6 +35,10 @@ if HAS_TRITON:
         s_qh: tl.constexpr,
         s_qt: tl.constexpr,
         s_qf: tl.constexpr,
+        s_kb: tl.constexpr,
+        s_kh: tl.constexpr,
+        s_kt: tl.constexpr,
+        s_kf: tl.constexpr,
         s_vb: tl.constexpr,
         s_vh: tl.constexpr,
         s_vt: tl.constexpr,
@@ -52,9 +56,9 @@ if HAS_TRITON:
         mask_d = offs_d < DV
 
         q_base = Q + b * s_qb + h * s_qh
-        k_base = K + b * s_qb + h * s_qh
+        k_base = K + b * s_kb + h * s_kh
         v_base = V + b * s_vb + h * s_vh
-        o_base = Out + b * s_vb + h * s_vh
+        o_base = Out + (b * H + h) * T * DV
 
         state_base = (b * H + h) * F
         if HAS_INITIAL:
@@ -77,7 +81,7 @@ if HAS_TRITON:
                 other=0.0,
             ).to(tl.float32)
             k = tl.load(
-                k_base + t * s_qt + offs_f * s_qf,
+                k_base + t * s_kt + offs_f * s_kf,
                 mask=mask_f,
                 other=0.0,
             ).to(tl.float32)
@@ -94,7 +98,7 @@ if HAS_TRITON:
             out = numer / denom
 
             tl.store(
-                o_base + t * s_vt + offs_d * s_vd,
+                o_base + t * DV + offs_d,
                 out,
                 mask=mask_d,
             )
@@ -155,9 +159,6 @@ def fused_recurrent_causal_linear_attn(
     if not can_use_fused_recurrent_linear_attn(q, k, v):
         raise RuntimeError("fused_recurrent_causal_linear_attn is not available")
 
-    q = q.contiguous()
-    k = k.contiguous()
-    v = v.contiguous()
     B, H, T, F = q.shape
     DV = v.shape[-1]
     z0 = s0 = None
@@ -190,7 +191,7 @@ def fused_recurrent_causal_linear_attn(
     )
     BF = triton.next_power_of_2(F)
     BD = min(128, triton.next_power_of_2(DV))
-    out = torch.empty_like(v)
+    out = torch.empty_like(v, memory_format=torch.contiguous_format)
     grid = (B, H, triton.cdiv(DV, BD))
     _causal_linear_attn_fwd_kernel[grid](
         q,
@@ -211,6 +212,7 @@ def fused_recurrent_causal_linear_attn(
         q.stride(1),
         q.stride(2),
         q.stride(3),
+        *k.stride(),
         v.stride(0),
         v.stride(1),
         v.stride(2),
