@@ -11,6 +11,7 @@ from foreblocks.kernels.attention.causal_decode import (
     can_use_causal_decode,
     causal_decode,
 )
+from foreblocks.kernels.attention.softmax import attention_softmax
 from foreblocks.nn.attention.execution.backends import ATTENTION_BACKENDS
 from foreblocks.nn.attention.preparation.masking import (
     build_attention_mask,
@@ -330,17 +331,8 @@ class AttentionKernelDispatcher:
                     float("-inf"),
                 )
 
-        # Softmax on an all-blocked row would poison both outputs and gradients.
-        blocked_rows = (
-            torch.isneginf(scores.amax(dim=-1, keepdim=True)) if key_length else None
-        )
-        if blocked_rows is not None:
-            scores = scores.masked_fill(blocked_rows, 0)
-        weights = F.softmax(scores, dim=-1)
-        if blocked_rows is not None:
-            weights = weights.masked_fill(blocked_rows, 0)
         weight_dtype = torch.float16 if autocast_half else v.dtype
-        weights = context._dropout_weights(weights.to(weight_dtype))
+        weights = context._dropout_weights(attention_softmax(scores, weight_dtype))
         out = torch.matmul(weights, v)
         return self._finalize(out), weights if need_weights else None
 
