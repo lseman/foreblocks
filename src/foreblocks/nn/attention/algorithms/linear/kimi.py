@@ -23,6 +23,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from foreblocks.kernels.attention.kimi import HAS_TRITON, kimi_scan
 from foreblocks.kernels.normalization.gated import (
     can_use_fused_rmsnorm_sigmoid_gate,
     fused_rmsnorm_sigmoid_gate,
@@ -100,10 +101,12 @@ class _HeadwiseRMSNorm(nn.Module):
         self.weight = nn.Parameter(torch.ones(num_heads, head_dim))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        var = x.pow(2).mean(dim=-1, keepdim=True)
-        x = x * torch.rsqrt(var + self.eps)
+        dtype = torch.promote_types(x.dtype, self.weight.dtype)
+        value = x.float() if x.dtype in (torch.float16, torch.bfloat16) else x
+        var = value.square().mean(dim=-1, keepdim=True)
+        x = value * torch.rsqrt(var + self.eps)
         w = self.weight.view(1, self.weight.size(0), 1, self.weight.size(1))
-        return x * w
+        return (x * w).to(dtype)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -117,24 +120,12 @@ def _kda_seq_step(
     alpha_t: torch.Tensor,
     beta_t: torch.Tensor,
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    # Step 1: Decay  Diag(α_t) S_{t-1}
-    S = alpha_t.unsqueeze(-1) * S  # [BH, Dk, Dv]
-
-    # Step 2: Forget  S − β_t · k_t (k_t^T S)
-    kTS = torch.bmm(k_t.unsqueeze(1), S).squeeze(1)  # [BH, Dv]
-    S = S - beta_t.unsqueeze(-1) * torch.bmm(
-        k_t.unsqueeze(-1), kTS.unsqueeze(1)
-    ).squeeze(1)  # [BH, Dk, Dv]
-
-    # Step 3: Write  S + β_t · k_t · v_t^T
-    S = S + beta_t.unsqueeze(-1) * torch.bmm(
-        k_t.unsqueeze(-1), v_t.unsqueeze(1)
-    )  # [BH, Dk, Dv]
-
-    # Output: o_t = S_t^T q_t
-    o_t = torch.bmm(S.transpose(1, 2), q_t.unsqueeze(-1)).squeeze(-1)  # [BH, Dv]
-
-    return o_t, S
+    decayed = alpha_t.unsqueeze(-1) * S
+    predicted = torch.bmm(k_t.unsqueeze(1), decayed).squeeze(1)
+    delta = beta_t * (v_t - predicted)
+    next_state = decayed + k_t.unsqueeze(-1) * delta.unsqueeze(-2)
+    output = torch.bmm(next_state.transpose(1, 2), q_t.unsqueeze(-1)).squeeze(-1)
+    return output, next_state
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -159,30 +150,18 @@ def _kda_chunk_parallel(
     Kf = K.view(BH, T, Dk)
     Vf = V.view(BH, T, Dv)
 
-    for s in range(0, T, C):
-        e = min(s + C, T)
-        L = e - s
-
-        for step_idx in range(L):
-            idx = s + step_idx
-            k_t = Kf[:, idx, :]  # [BH, Dk]
-            v_t = Vf[:, idx, :]  # [BH, Dv]
-            q_t = Qf[:, idx, :]  # [BH, Dk]
-            a_t = alpha[:, idx, :]  # [BH, Dk]
-            b_t = beta[:, idx, :]  # [BH, 1]
-
-            # Sequential KDA step
-            # 1) Decay
-            S = a_t.unsqueeze(-1) * S
-            # 2) Forget (rank-1 update)
-            kTS = torch.bmm(k_t.unsqueeze(1), S).squeeze(1)  # [BH, Dv]
-            S = S - b_t.unsqueeze(-1) * torch.bmm(
-                k_t.unsqueeze(-1), kTS.unsqueeze(1)
-            ).squeeze(1)
-            # 3) Write
-            S = S + b_t.unsqueeze(-1) * torch.bmm(k_t.unsqueeze(-1), v_t.unsqueeze(1))
-            # 4) Output
-            out[:, idx, :] = torch.bmm(S.transpose(1, 2), q_t.unsqueeze(-1)).squeeze(-1)
+    # Unbind once so backward assembles each input gradient in one pass.
+    # Indexing full sequences per token creates a full-size scatter per step.
+    for start in range(0, T, C):
+        steps = [
+            values[:, start : start + C].unbind(dim=1)
+            for values in (Kf, Vf, Qf, alpha, beta)
+        ]
+        outputs = []
+        for k_t, v_t, q_t, a_t, b_t in zip(*steps):
+            output, S = _kda_seq_step(S, k_t, v_t, q_t, a_t, b_t)
+            outputs.append(output)
+        out[:, start : start + C] = torch.stack(outputs, dim=1)
 
     return S
 
@@ -204,7 +183,7 @@ class _KDA_Fast(nn.Module):
         chunk_size: int = _DEFAULT_CHUNK_SIZE,
         safe_updates: bool = True,
         alpha_min: float = 0.1,
-        use_triton: bool = False,
+        use_triton: bool = True,
     ):
         super().__init__()
         if d_model % num_heads != 0:
@@ -219,7 +198,7 @@ class _KDA_Fast(nn.Module):
         self.chunk_size = max(int(chunk_size), 0)
         self.safe_updates = bool(safe_updates)
         self.alpha_min = float(alpha_min)
-        self.use_triton = False
+        self.use_triton = use_triton
 
         # ── Short convolutions (causal, mirrors fla.modules.ShortConvolution) ──
         self.use_short_conv = shortconv_mode != "off"
@@ -352,7 +331,7 @@ class _KDA_Fast(nn.Module):
         T: int,
         A_log: torch.Tensor | None = None,
         dt_bias: torch.Tensor | None = None,
-    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         B = x.size(0)
 
         # Gate parameters: per-step decay α and β
@@ -376,7 +355,10 @@ class _KDA_Fast(nn.Module):
             a_l = self.A_log.view(1, 1, self.h, 1)
 
         # g is the log of per-step decay (negative value)
-        g = -a_l * F.softplus(f_out + dt_b)  # [B, T, H, K] (negative)
+        # A_log stores log(rate), not the rate itself. Keep gate arithmetic in
+        # FP32 for low-precision models, preserving FP64 when requested.
+        work = torch.promote_types(f_out.dtype, torch.float32)
+        g = -a_l.to(work).exp() * F.softplus(f_out.to(work) + dt_b.to(work))
 
         # Per-step decay: α_step = exp(g) in (0, 1]
         alpha_step = g.exp()  # [B, T, H, K]
@@ -386,8 +368,10 @@ class _KDA_Fast(nn.Module):
             g = alpha_step.clamp_min(1e-12).log()
 
         # Reshape to [BH, T, D*]
-        alpha_step = alpha_step.permute(0, 2, 1, 3).reshape(BH, T, self.dk)
-        g_flat = g.permute(0, 2, 1, 3).reshape(BH, T, self.dk)  # [BH, T, Dk]
+        alpha_step = alpha_step.to(x.dtype).permute(0, 2, 1, 3).reshape(BH, T, self.dk)
+        g_flat = (
+            g.to(x.dtype).permute(0, 2, 1, 3).reshape(BH, T, self.dk)
+        )  # [BH, T, Dk]
 
         # Beta: sigmoid(b_proj(x))
         b_raw = self.b_proj(x)  # [B, T, H]
@@ -404,7 +388,7 @@ class _KDA_Fast(nn.Module):
         state: torch.Tensor | None = None,  # [B, H, Dk, Dv]
         conv_cache: dict | None = None,
         padding_mask: torch.Tensor | None = None,
-    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+    ) -> tuple[torch.Tensor, torch.Tensor]:
         B, T, D = x.shape
         validate_key_padding_mask(padding_mask, B, T, x.device)
         x = mask_padded_tokens(x, padding_mask)
@@ -440,8 +424,6 @@ class _KDA_Fast(nn.Module):
             if state is not None
             else self._init_state(BH, device, dtype)
         )
-
-        out = torch.zeros(BH, T, self.dv, device=device, dtype=dtype)
 
         C = self.chunk_size if self.chunk_size and self.chunk_size > 1 else 0
         S_final = None
@@ -485,26 +467,24 @@ class _KDA_Fast(nn.Module):
             )
             out = out_h.reshape(BH, T, self.dv).to(dtype=dtype)
             S_final = S_h.reshape(BH, self.dk, self.dv).to(dtype=dtype)
-        elif C:
-            S = _kda_chunk_parallel(S, Q, K, V, alpha_step, beta, out, C)
-            S_final = S
+        elif (
+            self.use_triton
+            and HAS_TRITON
+            and Q.is_cuda
+            and not torch.is_grad_enabled()
+            and BH > 0
+            and 0 < T <= 2048
+            and 0 < self.dk <= 128
+            and 0 < self.dv <= 128
+            and dtype in (torch.float16, torch.bfloat16, torch.float32)
+            and all(t.dtype == dtype for t in (Q, K, V, alpha_step, beta, S))
+        ):
+            out, S_final = kimi_scan(Q, K, V, alpha_step, beta, S)
         else:
-            # Exact sequential mode: use per-step decay
-            # Flatten Q, K, V from [B, H, T, D*] to [BH, T, D*]
-            Q_flat = Q.reshape(BH, T, self.dk)
-            K_flat = K.reshape(BH, T, self.dk)
-            V_flat = V.reshape(BH, T, self.dv)
-            for t in range(T):
-                o_t, S = _kda_seq_step(
-                    S,
-                    K_flat[:, t, :],
-                    V_flat[:, t, :],
-                    Q_flat[:, t, :],
-                    alpha_step[:, t, :],
-                    beta[:, t, :],
-                )
-                out[:, t, :] = o_t
-            S_final = S
+            out = torch.empty(BH, T, self.dv, device=device, dtype=dtype)
+            S_final = _kda_chunk_parallel(
+                S, Q, K, V, alpha_step, beta, out, C or max(T, 1)
+            )
 
         # ── Output head ──
         output_heads = out.reshape(B, self.h, T, self.dv)
@@ -551,7 +531,7 @@ class KimiAttentionBackend(nn.Module):
         conv_kernel: int = 4,
         safe_updates: bool = True,
         alpha_min: float = 0.1,
-        use_triton: bool = False,
+        use_triton: bool = True,
         pos_encoding_type: str = "sinusoidal",
     ):
         super().__init__()

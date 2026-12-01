@@ -22,20 +22,18 @@ from foreblocks.nn.attention.cache.paged import PagedKVCache
 
 def _dense_kv_block(
     cache: PagedKVCache,
-    b: int,
     blk: int,
     blen: int,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-    k_blk = cache.storage_k[b, :, blk, :blen, :]
-    v_blk = cache.storage_v[b, :, blk, :blen, :]
-    pos_blk = cache.storage_pos[b, blk, :blen]
-    beta_blk = cache.storage_beta[b, :, blk, :blen]
+    k_blk = cache._storage.key[0, :, blk, :blen, :]
+    v_blk = cache._storage.value[0, :, blk, :blen, :]
+    pos_blk = cache._storage.position[0, blk, :blen]
+    beta_blk = cache._storage.beta[0, :, blk, :blen]
     return k_blk, v_blk, pos_blk, beta_blk
 
 
 def _latent_kv_block(
     cache: PagedKVCache,
-    b: int,
     blk: int,
     blen: int,
     d_head: int,
@@ -46,7 +44,7 @@ def _latent_kv_block(
         raise RuntimeError(
             "MLA latent paged decode requires k_up/v_up projection modules."
         )
-    latent_blk = cache.storage_latent[b, blk, :blen, :]
+    latent_blk = cache._storage.latent[0, blk, :blen, :]
     k_blk = (
         mla_k_up_proj(latent_blk)
         .view(blen, cache.Hkv, d_head)
@@ -59,7 +57,7 @@ def _latent_kv_block(
         .permute(1, 0, 2)
         .contiguous()
     )
-    pos_blk = cache.storage_pos[b, blk, :blen]
+    pos_blk = cache._storage.position[0, blk, :blen]
     return k_blk, v_blk, pos_blk
 
 
@@ -76,18 +74,14 @@ def paged_stream_decode_standard(
     key_padding_mask: torch.Tensor | None = None,
     mla_k_up_proj: nn.Module | None = None,
     mla_v_up_proj: nn.Module | None = None,
+    restore_latent_keys=None,
+    transform_scores=None,
 ) -> torch.Tensor:
     B, Hq, Tq, D = q_bhtd.shape
     BS = cache.block_size
 
-    o_num = torch.zeros(B, Hq, Tq, D, device=q_bhtd.device, dtype=q_bhtd.dtype)
-    l_den = torch.zeros(B, Hq, Tq, device=q_bhtd.device, dtype=q_bhtd.dtype)
-    m_max = torch.full(
-        (B, Hq, Tq),
-        -float("inf"),
-        device=q_bhtd.device,
-        dtype=q_bhtd.dtype,
-    )
+    work = torch.promote_types(q_bhtd.dtype, torch.float32)
+    outputs = []
 
     if is_causal:
         if q_start_pos is None:
@@ -98,11 +92,11 @@ def paged_stream_decode_standard(
 
     for b in range(B):
         blocks = cache.block_table[b]
-        if not blocks:
-            continue
-
+        q_blk = q_bhtd[b].to(work)
+        numerator = torch.zeros_like(q_blk)
+        denominator = q_blk.new_zeros(Hq, Tq)
+        peak = q_blk.new_full((Hq, Tq), -torch.inf)
         last_idx_in_table, last_off = cache.write_pos[b]
-        q_blk = q_bhtd[b]
 
         for bi, blk in enumerate(blocks):
             if bi < last_idx_in_table:
@@ -118,16 +112,17 @@ def paged_stream_decode_standard(
             if getattr(cache, "use_latent_cache", False):
                 k_blk, v_blk, pos_blk = _latent_kv_block(
                     cache,
-                    b,
                     blk,
                     blen,
                     D,
                     mla_k_up_proj,
                     mla_v_up_proj,
                 )
+                if restore_latent_keys is not None:
+                    k_blk = restore_latent_keys(k_blk, pos_blk)
                 beta_blk = None
             else:
-                k_blk, v_blk, pos_blk, beta_blk = _dense_kv_block(cache, b, blk, blen)
+                k_blk, v_blk, pos_blk, beta_blk = _dense_kv_block(cache, blk, blen)
 
             if kv_repeat > 1:
                 k_blk = k_blk.repeat_interleave(kv_repeat, dim=0)
@@ -135,7 +130,10 @@ def paged_stream_decode_standard(
                 if beta_blk is not None:
                     beta_blk = beta_blk.repeat_interleave(kv_repeat, dim=0)
 
-            scores = torch.matmul(q_blk, k_blk.transpose(-2, -1)) * scale
+            with torch.autocast(q_blk.device.type, enabled=False):
+                scores = torch.matmul(q_blk, k_blk.to(work).transpose(-2, -1)) * scale
+            if transform_scores is not None:
+                scores = transform_scores(scores, b, pos_blk)
             if beta_blk is not None:
                 scores = scores + beta_blk.unsqueeze(1).to(dtype=scores.dtype)
 
@@ -154,26 +152,16 @@ def paged_stream_decode_standard(
                 attn_blk = attn_mask[b, :, :, pos_blk]
                 scores = scores.masked_fill(attn_blk, float("-inf"))
 
-            m_old = m_max[b]
-            m_block = torch.amax(scores, dim=-1)
-            m_new = torch.maximum(m_old, m_block)
-            alpha = torch.exp(m_old - m_new)
-            alpha = torch.where(torch.isfinite(alpha), alpha, torch.zeros_like(alpha))
+            next_peak = torch.maximum(peak, scores.amax(dim=-1))
+            shift = next_peak.masked_fill(torch.isneginf(next_peak), 0)
+            carry = (peak - shift).exp()
+            mass = (scores - shift.unsqueeze(-1)).exp()
+            denominator = carry * denominator + mass.sum(dim=-1)
+            weights = F.dropout(mass, p=dropout_p, training=training)
+            with torch.autocast(q_blk.device.type, enabled=False):
+                numerator = carry.unsqueeze(-1) * numerator + weights @ v_blk.to(work)
+            peak = next_peak
 
-            scores_shift = scores - m_new.unsqueeze(-1)
-            scores_exp = torch.exp(scores_shift)
-            scores_exp = torch.where(
-                torch.isfinite(scores_shift), scores_exp, torch.zeros_like(scores_exp)
-            )
-
-            if training and dropout_p > 0.0:
-                scores_exp = F.dropout(scores_exp, p=dropout_p, training=True)
-
-            l_new = alpha * l_den[b] + scores_exp.sum(dim=-1)
-            o_new = alpha.unsqueeze(-1) * o_num[b] + torch.matmul(scores_exp, v_blk)
-
-            m_max[b] = m_new
-            l_den[b] = l_new
-            o_num[b] = o_new
-
-    return o_num / l_den.clamp_min(1e-9).unsqueeze(-1)
+        safe_den = denominator.masked_fill(denominator == 0, 1)
+        outputs.append((numerator / safe_den.unsqueeze(-1)).to(q_bhtd.dtype))
+    return torch.stack(outputs) if outputs else torch.zeros_like(q_bhtd)

@@ -13,6 +13,8 @@ Core API:
 
 """
 
+from collections.abc import Iterable
+
 import torch
 import torch.nn as nn
 from torch import Tensor
@@ -57,9 +59,10 @@ class PagedKVCache:
         self.latent_dim = int(latent_dim) if latent_dim is not None else None
         self.use_latent_cache = self.latent_dim is not None
 
-        storage = (
+        # Block IDs come from one global free list across all sequences.
+        self._storage = (
             LatentPagedStorage.allocate(
-                self.B,
+                1,
                 self.max_blocks,
                 self.block_size,
                 self.latent_dim,
@@ -68,7 +71,7 @@ class PagedKVCache:
             )
             if self.use_latent_cache
             else DensePagedStorage.allocate(
-                self.B,
+                1,
                 self.Hkv,
                 self.max_blocks,
                 self.block_size,
@@ -77,11 +80,6 @@ class PagedKVCache:
                 dtype=self.dtype,
             )
         )
-        self.storage_k = storage.key
-        self.storage_v = storage.value
-        self.storage_beta = storage.beta
-        self.storage_latent = storage.latent
-        self.storage_pos = storage.position
         # Per-sequence metadata
         self.block_table: list[list[int]] = [[] for _ in range(self.B)]
         self.write_pos: list[tuple[int, int]] = [
@@ -92,7 +90,31 @@ class PagedKVCache:
             self.B, device=self.device, dtype=torch.long
         )
         # Free block pool
+        self._device_block_table: Tensor | None = None
         self._free_blocks: list[int] = list(range(self.max_blocks))
+
+    def _batch_view(self, pool):
+        return None if pool is None else pool.expand(self.B, *pool.shape[1:])
+
+    @property
+    def storage_k(self):
+        return self._batch_view(self._storage.key)
+
+    @property
+    def storage_v(self):
+        return self._batch_view(self._storage.value)
+
+    @property
+    def storage_beta(self):
+        return self._batch_view(self._storage.beta)
+
+    @property
+    def storage_latent(self):
+        return self._batch_view(self._storage.latent)
+
+    @property
+    def storage_pos(self):
+        return self._batch_view(self._storage.position)
 
     # ---------------------------------------------------------------------
     # Construction / ensure
@@ -155,13 +177,58 @@ class PagedKVCache:
         if not (0 <= b < self.B):
             raise IndexError(f"batch index out of range: {b} (B={self.B})")
 
+    def check_append_capacity(self, rows: Iterable[int], tokens: int) -> None:
+        required = 0
+        for b in rows:
+            available = (
+                self.block_size - self.write_pos[b][1] if self.block_table[b] else 0
+            )
+            missing = max(0, tokens - available)
+            required += (missing + self.block_size - 1) // self.block_size
+        if required > len(self._free_blocks):
+            raise RuntimeError("PagedKVCache: out of blocks (increase max_blocks).")
+
     def _alloc_block_for_seq(self, b: int) -> None:
         self._check_batch_index(b)
         if not self._free_blocks:
             raise RuntimeError("PagedKVCache: out of blocks (increase max_blocks).")
+        self._device_block_table = None
         blk = self._free_blocks.pop()
         self.block_table[b].append(blk)
         self.write_pos[b] = (len(self.block_table[b]) - 1, 0)
+
+    def _prepare_sequence_write(self, b: int, tokens: int, replace: bool) -> None:
+        if replace:
+            blocks = (tokens + self.block_size - 1) // self.block_size
+            if blocks > len(self.block_table[b]) + len(self._free_blocks):
+                raise RuntimeError("PagedKVCache: out of blocks (increase max_blocks).")
+            self.reset_seq(b, reset_logical=False)
+        else:
+            self.check_append_capacity((b,), tokens)
+
+    def _claim_slots(self, b: int, tokens: int) -> slice | Tensor:
+        table = self.block_table[b]
+        if not table or self.write_pos[b][1] == self.block_size:
+            self._alloc_block_for_seq(b)
+        page, offset = self.write_pos[b]
+        end = offset + tokens
+        pages = (end + self.block_size - 1) // self.block_size
+        if pages == 1:
+            start = table[page] * self.block_size + offset
+            slots = slice(start, start + tokens)
+        else:
+            for _ in range(pages - 1):
+                self._alloc_block_for_seq(b)
+            physical = torch.tensor(
+                table[page:], device=self.seq_len.device, dtype=torch.long
+            )
+            local = torch.arange(offset, end, device=self.seq_len.device)
+            slots = (
+                physical[local // self.block_size] * self.block_size
+                + local % self.block_size
+            )
+        self.write_pos[b] = (page + pages - 1, end - (pages - 1) * self.block_size)
+        return slots
 
     def _append_dense_with_meta(
         self,
@@ -170,6 +237,8 @@ class PagedKVCache:
         b: int,
         positions_t: Tensor,
         beta_ht: Tensor | None = None,
+        *,
+        replace: bool = False,
     ) -> None:
         if self.use_latent_cache:
             raise RuntimeError(
@@ -201,38 +270,23 @@ class PagedKVCache:
                 f"beta must be [Hkv,T]=[{self.Hkv},{k_htd.size(1)}], got {tuple(beta_ht.shape)}"
             )
 
-        if len(self.block_table[b]) == 0:
-            self._alloc_block_for_seq(b)
-        remaining, src_start = k_htd.size(1), 0
-        while remaining > 0:
-            blk_idx_in_table, offset = self.write_pos[b]
-            blk_global = self.block_table[b][blk_idx_in_table]
-            space = self.block_size - offset
-            if space <= 0:
-                self._alloc_block_for_seq(b)
-                blk_idx_in_table, offset = self.write_pos[b]
-                blk_global = self.block_table[b][blk_idx_in_table]
-                space = self.block_size - offset
-
-            take = min(space, remaining)
-            dst_slice = slice(offset, offset + take)
-            src_slice = slice(src_start, src_start + take)
-            self.storage_k[b, :, blk_global, dst_slice, :] = k_htd[:, src_slice, :]
-            self.storage_v[b, :, blk_global, dst_slice, :] = v_htd[:, src_slice, :]
-            self.storage_beta[b, :, blk_global, dst_slice] = beta_ht[:, src_slice]
-            self.storage_pos[b, blk_global, dst_slice] = positions_t[src_slice]
-
-            offset += take
-            src_start += take
-            remaining -= take
-            self.seq_len[b] += take
-            self.write_pos[b] = (blk_idx_in_table, offset)
+        self._prepare_sequence_write(b, positions_t.numel(), replace)
+        if positions_t.numel() == 0:
+            return
+        slots = self._claim_slots(b, positions_t.numel())
+        self._storage.key[0].flatten(1, 2)[:, slots] = k_htd.to(self._storage.key)
+        self._storage.value[0].flatten(1, 2)[:, slots] = v_htd.to(self._storage.value)
+        self._storage.beta[0].flatten(1, 2)[:, slots] = beta_ht.to(self._storage.beta)
+        self._storage.position.view(-1)[slots] = positions_t.to(self._storage.position)
+        self.seq_len[b] += positions_t.numel()
 
     def _append_latent_with_positions(
         self,
         latent_tl: Tensor,
         positions_t: Tensor,
         b: int,
+        *,
+        replace: bool = False,
     ) -> None:
         if not self.use_latent_cache:
             raise RuntimeError(
@@ -252,30 +306,15 @@ class PagedKVCache:
                 f"positions must be [T], got {tuple(positions_t.shape)} for T={latent_tl.size(0)}"
             )
 
-        if len(self.block_table[b]) == 0:
-            self._alloc_block_for_seq(b)
-        remaining, src_start = latent_tl.size(0), 0
-        while remaining > 0:
-            blk_idx_in_table, offset = self.write_pos[b]
-            blk_global = self.block_table[b][blk_idx_in_table]
-            space = self.block_size - offset
-            if space <= 0:
-                self._alloc_block_for_seq(b)
-                blk_idx_in_table, offset = self.write_pos[b]
-                blk_global = self.block_table[b][blk_idx_in_table]
-                space = self.block_size - offset
-
-            take = min(space, remaining)
-            dst_slice = slice(offset, offset + take)
-            src_slice = slice(src_start, src_start + take)
-            self.storage_latent[b, blk_global, dst_slice, :] = latent_tl[src_slice, :]
-            self.storage_pos[b, blk_global, dst_slice] = positions_t[src_slice]
-
-            offset += take
-            src_start += take
-            remaining -= take
-            self.seq_len[b] += take
-            self.write_pos[b] = (blk_idx_in_table, offset)
+        self._prepare_sequence_write(b, positions_t.numel(), replace)
+        if positions_t.numel() == 0:
+            return
+        slots = self._claim_slots(b, positions_t.numel())
+        self._storage.latent[0].flatten(0, 1)[slots] = latent_tl.to(
+            self._storage.latent
+        )
+        self._storage.position.view(-1)[slots] = positions_t.to(self._storage.position)
+        self.seq_len[b] += positions_t.numel()
 
     # ---------------------------------------------------------------------
     # Public API: writing
@@ -308,14 +347,10 @@ class PagedKVCache:
         if T_new == 0:
             return
 
+        self.check_append_capacity(range(self.B), T_new)
+        steps = torch.arange(T_new, device=self.seq_len.device)
         for b in range(self.B):
-            start = int(self.logical_seq_len[b].item())
-            positions = torch.arange(
-                start,
-                start + T_new,
-                device=self.storage_pos.device,
-                dtype=torch.long,
-            )
+            positions = steps + self.logical_seq_len[b]
             self._append_dense_with_meta(k_bhdt[b], v_bhdt[b], b, positions)
             self.logical_seq_len[b] += T_new
 
@@ -339,12 +374,8 @@ class PagedKVCache:
             raise ValueError(
                 f"Expected [Hkv,T,D]=[{self.Hkv},T,{self.D}], got {tuple(k_htd.shape)}"
             )
-        start = int(self.logical_seq_len[b].item())
-        positions = torch.arange(
-            start,
-            start + k_htd.size(1),
-            device=self.storage_pos.device,
-            dtype=torch.long,
+        positions = self.logical_seq_len[b] + torch.arange(
+            k_htd.size(1), device=self.seq_len.device
         )
         self._append_dense_with_meta(k_htd, v_htd, b, positions)
         self.logical_seq_len[b] += k_htd.size(1)
@@ -365,6 +396,7 @@ class PagedKVCache:
         T_new = latent_btl.size(1)
         if T_new == 0:
             return
+        self.check_append_capacity(range(self.B), T_new)
         for b in range(self.B):
             self.append_step_latent(latent_btl[b], b)
 
@@ -381,12 +413,8 @@ class PagedKVCache:
                 f"Expected latent_dim={self.latent_dim}, got {latent_tl.shape[1]}"
             )
 
-        start = int(self.logical_seq_len[b].item())
-        positions = torch.arange(
-            start,
-            start + latent_tl.size(0),
-            device=self.storage_pos.device,
-            dtype=torch.long,
+        positions = self.logical_seq_len[b] + torch.arange(
+            latent_tl.size(0), device=self.seq_len.device
         )
         self._append_latent_with_positions(latent_tl, positions, b)
         self.logical_seq_len[b] += latent_tl.size(0)
@@ -404,11 +432,9 @@ class PagedKVCache:
             raise RuntimeError("Dense rewrite is unavailable in latent cache mode.")
         if logical_seq_len is None:
             logical_seq_len = int(self.logical_seq_len[b].item())
-        self.reset_seq(b, reset_logical=False)
-        if positions_t.numel() == 0:
-            self.logical_seq_len[b] = int(logical_seq_len)
-            return
-        self._append_dense_with_meta(k_htd, v_htd, b, positions_t, beta_ht=beta_ht)
+        self._append_dense_with_meta(
+            k_htd, v_htd, b, positions_t, beta_ht=beta_ht, replace=True
+        )
         self.logical_seq_len[b] = int(logical_seq_len)
 
     def rewrite_seq_latent(
@@ -422,11 +448,7 @@ class PagedKVCache:
             raise RuntimeError("Latent rewrite requires latent cache mode.")
         if logical_seq_len is None:
             logical_seq_len = int(self.logical_seq_len[b].item())
-        self.reset_seq(b, reset_logical=False)
-        if positions_t.numel() == 0:
-            self.logical_seq_len[b] = int(logical_seq_len)
-            return
-        self._append_latent_with_positions(latent_tl, positions_t, b)
+        self._append_latent_with_positions(latent_tl, positions_t, b, replace=True)
         self.logical_seq_len[b] = int(logical_seq_len)
 
     # ---------------------------------------------------------------------
@@ -435,245 +457,96 @@ class PagedKVCache:
     # These are primarily for debugging / non-paged attention paths.
     # Your fast decode path can operate directly on storage + block_table.
 
+    def _read_slots(self, b: int) -> Tensor:
+        self._check_batch_index(b)
+        pages = torch.tensor(
+            self.block_table[b], device=self.seq_len.device, dtype=torch.long
+        )
+        local = torch.arange(self.get_seq_len(b), device=pages.device)
+        return (
+            pages[local // self.block_size] * self.block_size + local % self.block_size
+        )
+
+    def device_block_table(self) -> Tensor:
+        """Padded physical page IDs, reused until a row acquires or releases a page."""
+        if self._device_block_table is None:
+            width = max(map(len, self.block_table))
+            self._device_block_table = torch.tensor(
+                [row + [0] * (width - len(row)) for row in self.block_table],
+                device=self.seq_len.device, dtype=torch.int32,
+            )
+        return self._device_block_table
+
+    def _batched_slots(self) -> tuple[Tensor, Tensor]:
+        length = self.max_seq_len()
+        local = torch.arange(length, device=self.seq_len.device)
+        # Every occupied row has either a partial final page or a full one.
+        # Never expose stale values from the unused suffix or another row.
+        table = self.device_block_table()
+        slots = (
+            table[:, local // self.block_size] * self.block_size
+            + local % self.block_size
+        )
+        return slots, local >= self.seq_len[:, None]
+
     def gather_kv_batched(self) -> tuple[Tensor, Tensor]:
         if self.use_latent_cache:
             raise RuntimeError("KV tensors are not stored in latent mode.")
-        max_len = int(self.seq_len.max().item())
-        if max_len == 0:
-            empty_k = self.storage_k.new_zeros((self.B, self.Hkv, 0, self.D))
-            empty_v = self.storage_v.new_zeros((self.B, self.Hkv, 0, self.D))
-            return empty_k, empty_v
-        k_out = torch.zeros(
-            self.B,
-            self.Hkv,
-            max_len,
-            self.D,
-            device=self.storage_k.device,
-            dtype=self.storage_k.dtype,
-        )
-        v_out = torch.zeros_like(k_out)
-        for b in range(self.B):
-            seq_len_b = int(self.seq_len[b].item())
-            if seq_len_b == 0 or not self.block_table[b]:
-                continue
-            k_parts = []
-            v_parts = []
-            blocks = self.block_table[b]
-            last_blk_idx = len(blocks) - 1
-            for blk_idx, global_blk in enumerate(blocks):
-                if blk_idx == last_blk_idx:
-                    # Last block: only up to current write offset
-                    offset = (
-                        self.write_pos[b][1]
-                        if blk_idx == self.write_pos[b][0]
-                        else self.block_size
-                    )
-                    k_parts.append(self.storage_k[b, :, global_blk, :offset, :])
-                    v_parts.append(self.storage_v[b, :, global_blk, :offset, :])
-                else:
-                    # Full block
-                    k_parts.append(self.storage_k[b, :, global_blk, :, :])
-                    v_parts.append(self.storage_v[b, :, global_blk, :, :])
-            k_flat = torch.cat(k_parts, dim=1)  # [Hkv, seq_len_b, D]
-            v_flat = torch.cat(v_parts, dim=1)
-            k_out[b, :, :seq_len_b, :] = k_flat
-            v_out[b, :, :seq_len_b, :] = v_flat
-        return k_out, v_out
+        slots, padding = self._batched_slots()
+
+        def gather(pool):
+            values = pool[0].flatten(1, 2)[:, slots].transpose(0, 1)
+            return values.masked_fill(padding[:, None, :, None], 0)
+
+        return gather(self._storage.key), gather(self._storage.value)
 
     def gather_kv_for_seq(self, b: int) -> tuple[Tensor, Tensor]:
         if self.use_latent_cache:
             raise RuntimeError("KV tensors are not stored in latent mode.")
-        self._check_batch_index(b)
-        seq_len = int(self.seq_len[b].item())
-        if seq_len == 0 or not self.block_table[b]:
-            empty_k = self.storage_k.new_zeros((self.Hkv, 0, self.D))
-            empty_v = self.storage_v.new_zeros((self.Hkv, 0, self.D))
-            return empty_k, empty_v
-        k_parts = []
-        v_parts = []
-        blocks = self.block_table[b]
-        last_blk_idx = len(blocks) - 1
-        for blk_idx, global_blk in enumerate(blocks):
-            if blk_idx == last_blk_idx:
-                # Last block: only up to current write offset
-                offset = (
-                    self.write_pos[b][1]
-                    if blk_idx == self.write_pos[b][0]
-                    else self.block_size
-                )
-                k_parts.append(self.storage_k[b, :, global_blk, :offset, :])
-                v_parts.append(self.storage_v[b, :, global_blk, :offset, :])
-            else:
-                # Full block
-                k_parts.append(self.storage_k[b, :, global_blk, :, :])
-                v_parts.append(self.storage_v[b, :, global_blk, :, :])
-        k_flat = torch.cat(k_parts, dim=1)  # [Hkv, seq_len, D]
-        v_flat = torch.cat(v_parts, dim=1)
-        return k_flat, v_flat
+        slots = self._read_slots(b)
+        return (
+            self._storage.key[0].flatten(1, 2).index_select(1, slots),
+            self._storage.value[0].flatten(1, 2).index_select(1, slots),
+        )
 
     def gather_positions_for_seq(self, b: int) -> Tensor:
-        self._check_batch_index(b)
-        seq_len = int(self.seq_len[b].item())
-        if seq_len == 0 or not self.block_table[b]:
-            return self.storage_pos.new_zeros((0,))
-
-        parts = []
-        blocks = self.block_table[b]
-        last_blk_idx = len(blocks) - 1
-        for blk_idx, global_blk in enumerate(blocks):
-            if blk_idx == last_blk_idx:
-                offset = (
-                    self.write_pos[b][1]
-                    if blk_idx == self.write_pos[b][0]
-                    else self.block_size
-                )
-                parts.append(self.storage_pos[b, global_blk, :offset])
-            else:
-                parts.append(self.storage_pos[b, global_blk, :])
-        return torch.cat(parts, dim=0)
+        return self._storage.position.view(-1).index_select(0, self._read_slots(b))
 
     def gather_beta_for_seq(self, b: int) -> Tensor:
         if self.use_latent_cache:
             raise RuntimeError("Beta terms are only stored in dense KV mode.")
-        self._check_batch_index(b)
-        seq_len = int(self.seq_len[b].item())
-        if seq_len == 0 or not self.block_table[b]:
-            return self.storage_k.new_zeros((self.Hkv, 0))
-
-        parts = []
-        blocks = self.block_table[b]
-        last_blk_idx = len(blocks) - 1
-        for blk_idx, global_blk in enumerate(blocks):
-            if blk_idx == last_blk_idx:
-                offset = (
-                    self.write_pos[b][1]
-                    if blk_idx == self.write_pos[b][0]
-                    else self.block_size
-                )
-                parts.append(self.storage_beta[b, :, global_blk, :offset])
-            else:
-                parts.append(self.storage_beta[b, :, global_blk, :])
-        return torch.cat(parts, dim=1)
+        return self._storage.beta[0].flatten(1, 2).index_select(1, self._read_slots(b))
 
     def gather_latent_batched(self) -> Tensor:
         if not self.use_latent_cache:
             raise RuntimeError("Latent tensors are not stored in standard KV mode.")
-        max_len = int(self.seq_len.max().item())
-        if max_len == 0:
-            return self.storage_latent.new_zeros((self.B, 0, self.latent_dim))
-
-        out = torch.zeros(
-            self.B,
-            max_len,
-            self.latent_dim,
-            device=self.storage_latent.device,
-            dtype=self.storage_latent.dtype,
-        )
-        for b in range(self.B):
-            seq_len_b = int(self.seq_len[b].item())
-            if seq_len_b == 0 or not self.block_table[b]:
-                continue
-            parts = []
-            blocks = self.block_table[b]
-            last_blk_idx = len(blocks) - 1
-            for blk_idx, global_blk in enumerate(blocks):
-                if blk_idx == last_blk_idx:
-                    offset = (
-                        self.write_pos[b][1]
-                        if blk_idx == self.write_pos[b][0]
-                        else self.block_size
-                    )
-                    parts.append(self.storage_latent[b, global_blk, :offset, :])
-                else:
-                    parts.append(self.storage_latent[b, global_blk, :, :])
-            flat = torch.cat(parts, dim=0)
-            out[b, :seq_len_b, :] = flat
-        return out
+        slots, padding = self._batched_slots()
+        latent = self._storage.latent.view(-1, self.latent_dim)[slots]
+        return latent.masked_fill(padding[:, :, None], 0)
 
     def gather_latent_for_seq(self, b: int) -> Tensor:
         if not self.use_latent_cache:
             raise RuntimeError("Latent tensors are not stored in standard KV mode.")
-        self._check_batch_index(b)
-        seq_len = int(self.seq_len[b].item())
-        if seq_len == 0 or not self.block_table[b]:
-            return self.storage_latent.new_zeros((0, self.latent_dim))
-
-        parts = []
-        blocks = self.block_table[b]
-        last_blk_idx = len(blocks) - 1
-        for blk_idx, global_blk in enumerate(blocks):
-            if blk_idx == last_blk_idx:
-                offset = (
-                    self.write_pos[b][1]
-                    if blk_idx == self.write_pos[b][0]
-                    else self.block_size
-                )
-                parts.append(self.storage_latent[b, global_blk, :offset, :])
-            else:
-                parts.append(self.storage_latent[b, global_blk, :, :])
-        return torch.cat(parts, dim=0)
+        return self._storage.latent.view(-1, self.latent_dim).index_select(
+            0, self._read_slots(b)
+        )
 
     def upproject_latent_stream(
-        self,
-        k_up_proj: nn.Module,
-        v_up_proj: nn.Module,
+        self, k_up_proj: nn.Module, v_up_proj: nn.Module
     ) -> tuple[Tensor, Tensor]:
-        """Stream latent blocks through up-projection, returning [B, Hkv, T, D] K/V.
-
-        Avoids the O(T) Python loop overhead of gather_latent_batched by reading
-        blocks directly and up-projecting each one, then concatenating the result.
-        This is the fast path for MLA-mode paged decode where the stream-decode
-        kernel needs the full K/V tensor.
-        """
+        """Project all visible latent pages in two batched operations."""
         if not self.use_latent_cache:
             raise RuntimeError("upproject_latent_stream requires latent cache mode.")
-        max_len = int(self.seq_len.max().item())
-        if max_len == 0:
-            empty = self.storage_latent.new_zeros((self.B, 0, self.latent_dim))
-            B_empty = empty.size(0)
-            return (
-                k_up_proj(empty).view(B_empty, 0, self.Hkv, self.D).transpose(1, 2),
-                v_up_proj(empty).view(B_empty, 0, self.Hkv, self.D).transpose(1, 2),
-            )
+        slots, padding = self._batched_slots()
+        latent = self._storage.latent.view(-1, self.latent_dim)[slots].masked_fill(
+            padding[:, :, None], 0
+        )
 
-        k_parts: dict[int, Tensor] = {}
-        v_parts: dict[int, Tensor] = {}
-        for b in range(self.B):
-            seq_len_b = int(self.seq_len[b].item())
-            if seq_len_b == 0 or not self.block_table[b]:
-                continue
-            parts_k: list[Tensor] = []
-            parts_v: list[Tensor] = []
-            blocks = self.block_table[b]
-            last_blk_idx = len(blocks) - 1
-            for blk_idx, global_blk in enumerate(blocks):
-                if blk_idx == last_blk_idx:
-                    offset = (
-                        self.write_pos[b][1]
-                        if blk_idx == self.write_pos[b][0]
-                        else self.block_size
-                    )
-                    latent_blk = self.storage_latent[b, global_blk, :offset, :]
-                else:
-                    latent_blk = self.storage_latent[b, global_blk, :, :]
-                # Up-project: [T_block, L] -> [T_block, Hkv, D]
-                k_blk = k_up_proj(latent_blk).view(latent_blk.size(0), self.Hkv, self.D)
-                v_blk = v_up_proj(latent_blk).view(latent_blk.size(0), self.Hkv, self.D)
-                # Transpose to [Hkv, T_block, D]
-                parts_k.append(k_blk.transpose(0, 1))
-                parts_v.append(v_blk.transpose(0, 1))
-            k_parts[b] = torch.cat(parts_k, dim=1)  # [Hkv, seq_len_b, D]
-            v_parts[b] = torch.cat(parts_v, dim=1)
+        def project(layer):
+            output = layer(latent).masked_fill(padding[:, :, None], 0)
+            return output.view(self.B, slots.size(1), self.Hkv, self.D).transpose(1, 2)
 
-        # Build output [B, Hkv, T, D]. Latent mode has no dense K/V storage,
-        # so allocate from the up-projected blocks (their dtype and device).
-        reference = next(iter(k_parts.values()), self.storage_latent)
-        k_out = reference.new_zeros(self.B, self.Hkv, max_len, self.D)
-        v_out = reference.new_zeros(self.B, self.Hkv, max_len, self.D)
-        for b, k_part in k_parts.items():
-            k_out[b, :, : k_part.size(1), :] = k_part
-            v_out[b, :, : k_part.size(1), :] = v_parts[b]
-        return k_out, v_out
+        return project(k_up_proj), project(v_up_proj)
 
     # ---------------------------------------------------------------------
     # Reset / stats
@@ -683,6 +556,7 @@ class PagedKVCache:
         self._check_batch_index(b)
         for blk in self.block_table[b]:
             self._free_blocks.append(blk)
+        self._device_block_table = None
         self.block_table[b].clear()
         self.write_pos[b] = (0, 0)
         self.seq_len[b] = 0
@@ -690,6 +564,7 @@ class PagedKVCache:
             self.logical_seq_len[b] = 0
 
     def reset_all(self) -> None:
+        self._device_block_table = None
         self._free_blocks = list(range(self.max_blocks))
         for b in range(self.B):
             self.block_table[b].clear()
@@ -814,70 +689,55 @@ class PagedKVCache:
         return cache
 
     def reorder_cache(self, beam_idx: Tensor) -> "PagedKVCache":
-        """Reorder cache sequences according to beam indices.
-
-        Efficient in-place reordering that copies KV data from old blocks
-        into new block allocations, avoiding the full materialization
-        and CPU round-trip of state_dict().
-        """
-        if beam_idx.numel() == 0:
-            raise ValueError(
-                f"PagedKVCache.reorder_cache requires non-empty beam_idx, got {beam_idx.numel()}"
-            )
-
-        new_batch = int(beam_idx.numel())
-        order = beam_idx.cpu().tolist()
+        """Copy selected physical pages into an independent beam cache."""
+        if (
+            beam_idx.ndim != 1
+            or beam_idx.numel() == 0
+            or beam_idx.dtype not in (torch.int32, torch.int64)
+        ):
+            raise ValueError("beam_idx must be a non-empty vector of integer indices")
+        order = beam_idx.tolist()
+        for b in order:
+            self._check_batch_index(b)
+        source_pages = [page for b in order for page in self.block_table[b]]
+        count = len(source_pages)
+        if count > self.max_blocks:
+            raise RuntimeError("PagedKVCache: out of blocks (increase max_blocks).")
         new_cache = type(self)(
-            new_batch,
+            len(order),
             self.Hkv,
             self.D,
             self.latent_dim,
             block_size=self.block_size,
             max_blocks=self.max_blocks,
-            device=self.storage_pos.device,
+            device=self.seq_len.device,
+            dtype=self.dtype,
         )
-
-        for out_b, src_b in enumerate(order):
-            src_b = int(src_b)
-            positions = self.gather_positions_for_seq(src_b)
-            if self.use_latent_cache:
-                latent = self.gather_latent_for_seq(src_b)
-                if positions.numel() == 0:
-                    new_cache.rewrite_seq_latent(
-                        out_b,
-                        latent[:0],
-                        positions[:0],
-                        int(self.get_seq_length(src_b)),
-                    )
-                else:
-                    new_cache.rewrite_seq_latent(
-                        out_b,
-                        latent,
-                        positions,
-                        int(self.get_seq_length(src_b)),
-                    )
-            else:
-                k, v = self.gather_kv_for_seq(src_b)
-                beta = self.gather_beta_for_seq(src_b)
-                if k.numel() == 0:
-                    new_cache.rewrite_seq_dense(
-                        out_b,
-                        k[:0],
-                        v[:0],
-                        positions[:0],
-                        beta_ht=None,
-                        logical_seq_len=int(self.get_seq_length(src_b)),
-                    )
-                else:
-                    new_cache.rewrite_seq_dense(
-                        out_b,
-                        k,
-                        v,
-                        positions,
-                        beta_ht=beta,
-                        logical_seq_len=int(self.get_seq_length(src_b)),
-                    )
-
+        # Place occupied pages consecutively. Duplicate parents get distinct
+        # pages so that subsequent beam writes cannot overwrite a sibling.
+        start = 0
+        for dst, src in enumerate(order):
+            end = start + len(self.block_table[src])
+            new_cache.block_table[dst] = list(range(start, end))
+            new_cache.write_pos[dst] = self.write_pos[src]
+            start = end
+        new_cache._free_blocks = list(range(count, self.max_blocks))
+        rows = beam_idx.to(self.seq_len.device, dtype=torch.long)
+        new_cache.seq_len.copy_(self.seq_len.index_select(0, rows))
+        new_cache.logical_seq_len.copy_(self.logical_seq_len.index_select(0, rows))
+        if count:
+            pages = torch.tensor(source_pages, device=self.seq_len.device)
+            for name, axis in (
+                ("key", 2),
+                ("value", 2),
+                ("beta", 2),
+                ("latent", 1),
+                ("position", 1),
+            ):
+                source = getattr(self._storage, name)
+                if source is not None:
+                    target = getattr(new_cache._storage, name).narrow(axis, 0, count)
+                    target.copy_(source.index_select(axis, pages))
         return new_cache
 
     def batch_select(self, indices: Tensor) -> "PagedKVCache":
@@ -889,14 +749,15 @@ class PagedKVCache:
     # Tiny helpers for debug / logging
     def get_seq_len(self, b: int) -> int:
         self._check_batch_index(b)
-        return int(self.seq_len[b].item())
+        page, offset = self.write_pos[b]
+        return page * self.block_size + offset
 
     def get_logical_seq_len(self, b: int) -> int:
         self._check_batch_index(b)
         return int(self.logical_seq_len[b].item())
 
     def max_seq_len(self) -> int:
-        return int(self.seq_len.max().item())
+        return max(page * self.block_size + offset for page, offset in self.write_pos)
 
     def max_logical_seq_len(self) -> int:
         return int(self.logical_seq_len.max().item())

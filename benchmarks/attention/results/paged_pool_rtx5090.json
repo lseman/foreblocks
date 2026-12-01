@@ -1,0 +1,45 @@
+{
+  "torch": "2.14.0+cu130",
+  "baseline_revision": "1c2ed808b4c256c47036291e5289b1ba5717c5cf",
+  "query_heads": 8,
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "batch": 8,
+  "heads": 2,
+  "dim": 64,
+  "length": 512,
+  "block_size": 16,
+  "blocks": 256,
+  "dtype": "float16",
+  "results": [
+    {
+      "implementation": "current",
+      "mode": "dense",
+      "page_pool_mib": 2.046875,
+      "reset_append_ms": 0.5482594048953615,
+      "read_ms": 0.04366376850521192,
+      "decode_ms": 0.027671340038068593
+    },
+    {
+      "implementation": "baseline",
+      "mode": "dense",
+      "page_pool_mib": 16.375,
+      "reset_append_ms": 4.929023998556659,
+      "read_ms": 0.7902424299390987,
+      "decode_ms": 0.07559536249027589
+    },
+    {
+      "implementation": "current",
+      "mode": "latent",
+      "page_pool_mib": 0.53125,
+      "reset_append_ms": 0.4675722500542179,
+      "read_ms": 0.05724189605098218
+    },
+    {
+      "implementation": "baseline",
+      "mode": "latent",
+      "page_pool_mib": 4.25,
+      "reset_append_ms": 2.832321700407192,
+      "read_ms": 3.3802392019424587
+    }
+  ]
+}

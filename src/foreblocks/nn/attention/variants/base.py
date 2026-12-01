@@ -48,6 +48,12 @@ class AttentionOwner(Protocol):
     training: bool
     use_attention_matching_compaction: bool
     use_flash_sliding: bool
+    alibi_bias: Any
+    logit_softcap: float | None
+    use_alibi: bool
+    temperature: torch.Tensor | None
+    use_learned_temp: bool
+    use_multiscale_mask: bool
     use_paged_cache: bool
     v_up_proj: Any
     window_size: int
@@ -57,6 +63,14 @@ class AttentionOwner(Protocol):
     _triton_paged_decode: Any
 
     def _apply_gated_attention(self, value: torch.Tensor) -> torch.Tensor: ...
+
+    def _apply_learned_temperature(self, value: torch.Tensor) -> torch.Tensor: ...
+
+    def _apply_logit_softcap(self, value: torch.Tensor) -> torch.Tensor: ...
+
+    def _apply_subquery_norm(self, value: torch.Tensor) -> torch.Tensor: ...
+
+    def _create_multiscale_mask(self, *args: Any, **kwargs: Any) -> Any: ...
 
     def _apply_masks(self, *args: Any, **kwargs: Any) -> torch.Tensor: ...
 
@@ -79,6 +93,8 @@ class AttentionOwner(Protocol):
     def _prepare_qkv_attention(self, *args: Any, **kwargs: Any) -> tuple[Any, ...]: ...
 
     def _prepare_qkv_with_provider(self, *args: Any, **kwargs: Any) -> tuple[Any, ...]: ...
+
+    def _restore_latent_keys(self, *args: Any, **kwargs: Any) -> torch.Tensor: ...
 
     def _repeat_kv(self, value: torch.Tensor) -> torch.Tensor: ...
 

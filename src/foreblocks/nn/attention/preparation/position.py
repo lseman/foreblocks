@@ -46,6 +46,35 @@ class _AttentionPositions:
 
     def register_position_transform(self, name: str, fn) -> None:
         self.position_encoding_applier.add_transform(name, fn)
+        self._cache_prepared_keys = True
+
+    def _restore_latent_keys(self, keys, positions=None):
+        """Reapply key-local transforms after unpacking cached MLA latents."""
+        if self.qk_norm:
+            keys = (
+                self.k_norm(keys)
+                if self.k_norm is not None
+                else torch.nn.functional.normalize(keys, dim=-1)
+            )
+        if not self.use_rotary:
+            return keys
+        from foreblocks.nn.embeddings.rotary import apply_rotary_emb_torch
+
+        # The Q/K pipeline has already extended these tables through the newest
+        # query position. A paged block carries its absolute key positions.
+        rope = self.rotary_emb
+        cos, sin = (
+            (rope._cos_cached, rope._sin_cached)
+            if rope.scale is None
+            else (rope._cos_k_cached, rope._sin_k_cached)
+        )
+        if positions is None:
+            cos, sin = cos[: keys.size(-2)], sin[: keys.size(-2)]
+        else:
+            cos, sin = cos[positions], sin[positions]
+        return apply_rotary_emb_torch(
+            keys.transpose(-3, -2), cos, sin, rope.interleaved
+        ).transpose(-3, -2)
 
     def _rope_position_transform(
         self,
@@ -56,7 +85,14 @@ class _AttentionPositions:
         if not (self.use_rotary and self.rotary_emb is not None):
             return q, k
         seqlen_offset = context.get("seqlen_offset", 0)
-        return self._apply_rope(q, k, seqlen_offset=seqlen_offset)
+        layer_state = context.get("layer_state")
+        cache = layer_state.get("static_cache") if layer_state is not None else None
+        table_length = None
+        if cache is not None and self.rotary_emb.scale is None:
+            table_length = cache.max_cache_len
+        return self._apply_rope(
+            q, k, seqlen_offset=seqlen_offset, table_length=table_length
+        )
 
     def _sype_position_transform(
         self,
@@ -93,13 +129,16 @@ class _AttentionPositions:
         q: torch.Tensor,
         k: torch.Tensor,
         seqlen_offset=0,
+        table_length=None,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         from foreblocks.nn.embeddings.rotary import (
             apply_rotary_emb,  # keep as-is for API compatibility
         )
 
         B, H, T, D = q.shape
-        if isinstance(seqlen_offset, int):
+        if table_length is not None:
+            max_len = table_length
+        elif isinstance(seqlen_offset, int):
             max_len = T + seqlen_offset
         else:
             max_len = T + int(seqlen_offset.max().item())
@@ -111,10 +150,6 @@ class _AttentionPositions:
             dtype=q.dtype,
         )
 
-        # Switch to [B, T, H, D] for apply_rotary_emb
-        q_bt_hd = q.transpose(1, 2).contiguous()
-        k_bt_hd = k.transpose(1, 2).contiguous()
-
         cos_q, sin_q = self.rotary_emb._cos_cached, self.rotary_emb._sin_cached
         if getattr(self.rotary_emb, "scale", None) is None:
             cos_k, sin_k = cos_q, sin_q
@@ -124,7 +159,6 @@ class _AttentionPositions:
         use_triton_rope = (
             q.is_cuda
             and k.is_cuda
-            and isinstance(seqlen_offset, int)
             and (not bool(self.rotary_emb.interleaved))
             and cos_q.dim() == 2
             and sin_q.dim() == 2
@@ -155,10 +189,14 @@ class _AttentionPositions:
                         sin_k,
                         seqlen_offset=seqlen_offset,
                     )
-                return q_tr.contiguous(), k_tr.contiguous()
+                return q_tr, k_tr
             except Exception:
                 pass
 
+        # Only the fallback needs layout conversion; the native kernel reads
+        # projection views directly through their strides.
+        q_bt_hd = q.transpose(1, 2).contiguous()
+        k_bt_hd = k.transpose(1, 2).contiguous()
         q_bt_hd = apply_rotary_emb(
             q_bt_hd,
             cos_q,

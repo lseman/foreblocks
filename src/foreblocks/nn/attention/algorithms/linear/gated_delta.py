@@ -152,21 +152,15 @@ class GatedDeltaNetBackend(GatedDeltaExecutionMixin, nn.Module):
     def _gate_params(
         self, x: torch.Tensor, BH: int, T: int
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        work = torch.promote_types(x.dtype, torch.float32)
         if self.use_mamba_gate:
-            # Mamba2-style gating: α = exp(-exp(A_log) * softplus(gk + dt_bias))
-            # g_raw: [B, T, H] → g_log: [B, T, H] (log-space decay, always ≤ 0)
-            g_raw = self.gk_proj(x)  # [B, T, H]
+            g_raw = self.gk_proj(x).to(work)
             if self.dt_bias is not None:
-                g_log = -self.A_log.exp() * F.softplus(
-                    g_raw + self.dt_bias
-                )  # [B, T, H]
-            else:
-                g_log = -self.A_log.exp() * F.softplus(g_raw)  # [B, T, H]
-            alpha = g_log.exp().clamp(max=1.0)  # [B, T, H] → (0, 1]
+                g_raw = g_raw + self.dt_bias.to(work)
+            g_log = -self.A_log.to(work).exp() * F.softplus(g_raw)
         else:
-            # Legacy: α = sigmoid(alpha_proj(x))
-            alpha = torch.sigmoid(self.alpha_proj(x)).clamp(max=1.0)  # [B, T, H]
-            g_log = alpha.clamp_min(1e-12).log()
+            g_log = F.logsigmoid(self.alpha_proj(x).to(work))
+        alpha = g_log.exp()
         alpha = (
             alpha.transpose(1, 2)  # [B, H, T]
             .contiguous()
@@ -237,7 +231,6 @@ class GatedDeltaNetBackend(GatedDeltaExecutionMixin, nn.Module):
         S = S.to(work)
         for s in range(0, T, C):
             e = min(s + C, T)
-            L = e - s
             Qc, Kc, Vc = Qf[:, s:e], Kf[:, s:e], Vf[:, s:e]
             ac, bc = af[:, s:e], bf[:, s:e]  # [BH, L]
 
@@ -255,8 +248,9 @@ class GatedDeltaNetBackend(GatedDeltaExecutionMixin, nn.Module):
 
             kkt = torch.einsum("bik,bjk->bij", Kc, Kc)  # (k_j . k_t) : [BH, L, L]
             Lmat = torch.tril(bc[:, :, None] * ratio * kkt, diagonal=-1)
-            A = torch.eye(L, device=S.device, dtype=S.dtype) + Lmat
-            U = torch.linalg.solve_triangular(A, rhs, upper=False)  # [BH, L, Dv]
+            U = torch.linalg.solve_triangular(
+                Lmat, rhs, upper=False, unitriangular=True
+            )  # [BH, L, Dv]
 
             # Output uses the *pre-chunk* state S_0 (= current S):
             #   o_t = b_t (Q_c S_0)_t + sum_{j<=t} r_tj (q_t . k_j) U_j
@@ -337,11 +331,11 @@ class GatedDeltaNetBackend(GatedDeltaExecutionMixin, nn.Module):
             beta = beta.masked_fill(pad, 0)
             g_log = g_log.masked_fill(pad, 0)
 
-        # Initialise / reshape state
+        state_dtype = torch.promote_types(dtype, torch.float32)
         S = (
-            state.reshape(BH, self.dk, self.dv).contiguous().to(dtype=dtype)
+            state.reshape(BH, self.dk, self.dv).contiguous().to(dtype=state_dtype)
             if state is not None
-            else self._init_state(BH, device, dtype)
+            else self._init_state(BH, device, state_dtype)
         )
 
         out = torch.zeros(BH, T, self.dv, device=device, dtype=dtype)
@@ -359,16 +353,19 @@ class GatedDeltaNetBackend(GatedDeltaExecutionMixin, nn.Module):
             #     state gain over _chunk_parallel.
             # The old `T > C` guard sent T <= C (e.g. Oryx at T=50) through the
             # pure-Python per-step loop below, which was ~7x slower.
-            S = self._chunk_parallel(S, Q, K, V, alpha, beta, out, C)
-        elif not torch.is_grad_enabled():
+            with torch.autocast(device.type, enabled=False):
+                S = self._chunk_parallel(S, Q, K, V, alpha, beta, out, C)
+        else:
             Qh = Q.reshape(B, self.h, T, self.dk)
             Kh = K.reshape(B, self.h, T, self.dk)
             Vh = V.reshape(B, self.h, T, self.dv)
             gh = g_log.reshape(B, self.h, T)
             bh = beta.reshape(B, self.h, T)
             Sh = S.reshape(B, self.h, self.dk, self.dv)
-            if not torch.is_autocast_enabled("cuda") and can_use_fla_gated_delta_rule(
-                Qh, Kh, Vh, gh, bh, Sh
+            if (
+                not torch.is_grad_enabled()
+                and not torch.is_autocast_enabled("cuda")
+                and can_use_fla_gated_delta_rule(Qh, Kh, Vh, gh, bh, Sh)
             ):
                 out_h, S_h = fla_gated_delta_rule_forward(
                     Qh,
@@ -380,18 +377,14 @@ class GatedDeltaNetBackend(GatedDeltaExecutionMixin, nn.Module):
                     scale=1.0,
                 )
                 out = out_h.reshape(BH, T, self.dv).to(dtype=dtype)
-                S = S_h.reshape(BH, self.dk, self.dv).to(dtype=dtype)
+                S = S_h.reshape(BH, self.dk, self.dv).to(state_dtype)
             else:
-                for t in range(T):
-                    out[:, t], S = self._delta_step(
-                        S, K[:, t], V[:, t], Q[:, t], alpha[:, t], beta[:, t]
-                    )
-        else:
-            # ── Exact sequential mode ─────────────────────────────────────
-            for t in range(T):
-                out[:, t], S = self._delta_step(
-                    S, K[:, t], V[:, t], Q[:, t], alpha[:, t], beta[:, t]
-                )
+                with torch.autocast(device.type, enabled=False):
+                    Q, K, V = Q.to(state_dtype), K.to(state_dtype), V.to(state_dtype)
+                    for t in range(T):
+                        out[:, t], S = self._delta_step(
+                            S, K[:, t], V[:, t], Q[:, t], alpha[:, t], beta[:, t]
+                        )
 
         # ── Output gate + head-wise RMSNorm (skip for Oryx) ───────────────
         out_h = out.reshape(B, self.h, T, self.dv)  # [B, H, T, Dv]
@@ -440,11 +433,14 @@ class GatedDeltaNetBackend(GatedDeltaExecutionMixin, nn.Module):
         skip_gate_norm: bool = False,
     ) -> tuple[torch.Tensor, None, None]:
         B, Tq, D = query.shape
-        validate_linear_attention_mask(
-            attn_mask, query, key if key is not None else query, True
-        )
         is_cross = (
             key is not None and key is not query and key.data_ptr() != query.data_ptr()
+        )
+        validate_linear_attention_mask(
+            attn_mask,
+            query,
+            key if key is not None else query,
+            not is_cross or (skip_cross_attention and value is not None),
         )
 
         # ── Oryx: use pre-projected K/V in recurrent self-attention mode ──
@@ -472,7 +468,9 @@ class GatedDeltaNetBackend(GatedDeltaExecutionMixin, nn.Module):
             # each step - however for T_q != T_k this is ill-defined.
             # We fall back to: encode KV into a fixed state via a fast
             # summary pass, then decode with query.
-            y = self._cross_attention_approx(query, key, value, key_padding_mask)
+            y = self._cross_attention_approx(
+                query, key, value, key_padding_mask, write_rate=0.5
+            )
             return y, None, None
 
         x = query
@@ -497,80 +495,6 @@ class GatedDeltaNetBackend(GatedDeltaExecutionMixin, nn.Module):
             x, state=None, skip_gate_norm=skip_gate_norm, padding_mask=key_padding_mask
         )
         return y, None, None
-
-    # ── Cross-attention approximation ────────────────────────────────────────
-
-    def _cross_attention_approx(
-        self,
-        query: torch.Tensor,  # [B, Tq, D]
-        key: torch.Tensor,  # [B, Tm, D]   (memory)
-        value: torch.Tensor,  # [B, Tm, D]
-        key_padding_mask: torch.Tensor | None = None,
-    ) -> torch.Tensor:
-        B, Tq, D = query.shape
-        _, Tm, _ = key.shape
-        validate_key_padding_mask(key_padding_mask, B, Tm, query.device)
-        key, value = (mask_padded_tokens(t, key_padding_mask) for t in (key, value))
-        device, dtype = query.device, query.dtype
-        BH = B * self.h
-
-        # Project and norm K, V from memory
-        k_raw = (
-            self.k_proj(key)
-            .view(B, Tm, self.h, self.dk)
-            .permute(0, 2, 1, 3)
-            .reshape(BH, Tm, self.dk)
-        )
-        v_raw = (
-            self.v_proj(value)
-            .view(B, Tm, self.h, self.dv)
-            .permute(0, 2, 1, 3)
-            .reshape(BH, Tm, self.dv)
-        )
-        K_m = self._l2_norm(k_raw)
-        V_m = v_raw
-
-        if key_padding_mask is not None:
-            # Zero out padded key/value pairs
-            pad = (
-                key_padding_mask.unsqueeze(1).unsqueeze(-1).to(dtype=dtype)
-            )  # [B,1,Tm,1]
-            pad_bh = pad.expand(B, self.h, Tm, 1).reshape(BH, Tm, 1)
-            K_m = K_m * (1.0 - pad_bh)
-            V_m = V_m * (1.0 - pad_bh)
-
-        # Beta: uniform write rate for memory ingestion
-        beta_m = torch.ones(BH, Tm, 1, device=device, dtype=dtype) * 0.5
-
-        # Build memory state (no decay: α=1 for full memory retention)
-        S = self._init_state(BH, device, dtype)
-        for t in range(Tm):
-            alpha_t = torch.ones(BH, 1, device=device, dtype=dtype)
-            _, S = self._delta_step(
-                S, K_m[:, t], V_m[:, t], K_m[:, t], alpha_t, beta_m[:, t]
-            )
-
-        # Project Q from query stream and retrieve
-        q_raw = (
-            self.q_proj(query)
-            .view(B, Tq, self.h, self.dk)
-            .permute(0, 2, 1, 3)
-            .reshape(BH, Tq, self.dk)
-        )
-        Q = self._l2_norm(q_raw)
-
-        out = torch.zeros(BH, Tq, self.dv, device=device, dtype=dtype)
-        for t in range(Tq):
-            out[:, t] = torch.einsum("bid,bi->bd", S, Q[:, t])
-
-        # Output gate + norm
-        out_h = out.reshape(B, self.h, Tq, self.dv)
-        out_h = self.h_rms(out_h)
-        g = self._output_gate(query)  # [B, H, Tq, Dv]
-        out_h = out_h * g
-
-        y = out_h.permute(0, 2, 1, 3).contiguous().reshape(B, Tq, self.h * self.dv)
-        return self.drop(self.o_proj(y))
 
     # ── Standalone x-in interface (matches KimiAttentionBackend style) ──────────────
 

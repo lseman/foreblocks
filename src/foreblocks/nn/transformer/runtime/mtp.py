@@ -14,6 +14,7 @@ def build_decoder_mtp_targets(
     d_model: int,
     num_heads: int,
     input_adapter: nn.Module,
+    padding_mask: torch.Tensor | None = None,
 ) -> torch.Tensor:
     """Build [B,T,H,D] targets, with head h predicting position t+h+1.
 
@@ -39,6 +40,16 @@ def build_decoder_mtp_targets(
         return targets
 
     base = targets
+    if padding_mask is not None:
+        if padding_mask.shape != targets.shape[:2]:
+            raise ValueError(
+                "mtp target padding mask must match target batch and length"
+            )
+        padding_mask = padding_mask.to(device=base.device, dtype=torch.bool).unsqueeze(
+            -1
+        )
+        # Exclude padded source values before projection to protect parameter gradients.
+        base = base.masked_fill(padding_mask, 0)
     if base.size(-1) != d_model:
         input_size = getattr(input_adapter, "in_features", None)
         if base.size(-1) != input_size:
@@ -47,6 +58,9 @@ def build_decoder_mtp_targets(
                 f"{input_size} or d_model {d_model}"
             )
         base = input_adapter(base)
+        if padding_mask is not None:
+            # An adapter with a bias can map a zero input to a nonzero target.
+            base = base.masked_fill(padding_mask, 0)
 
     shifted = base.new_zeros(batch_size, sequence_length, max(0, num_heads), d_model)
     for head in range(min(num_heads, sequence_length - 1)):

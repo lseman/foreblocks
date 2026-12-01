@@ -49,7 +49,8 @@ def test_flex_training_dropout_preserves_sdpa_semantics():
 
 
 @pytest.mark.parametrize("d_model", [32, 64])
-def test_public_flex_backend_matches_sdpa(d_model):
+@pytest.mark.parametrize("masked", [False, True])
+def test_public_flex_backend_matches_sdpa(d_model, masked):
     from foreblocks.nn.attention import (
         AttentionCacheConfig,
         AttentionConfig,
@@ -80,6 +81,16 @@ def test_public_flex_backend_matches_sdpa(d_model):
     x = torch.randn(2, 13, d_model, device="cuda")
     padding = torch.zeros(2, 13, device="cuda", dtype=torch.bool)
     padding[:, -2:] = True
-    actual = flex(x, key_padding_mask=padding, is_causal=True, need_weights=False)[0]
-    expected = sdpa(x, key_padding_mask=padding, is_causal=True, need_weights=False)[0]
+    actual = flex(
+        x,
+        key_padding_mask=padding if masked else None,
+        is_causal=True,
+        need_weights=False,
+    )[0]
+    expected = sdpa(
+        x,
+        key_padding_mask=padding if masked else None,
+        is_causal=True,
+        need_weights=False,
+    )[0]
     torch.testing.assert_close(actual, expected, atol=2e-5, rtol=2e-5)

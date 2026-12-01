@@ -8,6 +8,7 @@ import torch
 import torch.nn as nn
 
 from foreblocks.nn.attention.cache.kv import StaticKVCache
+from foreblocks.nn.transformer.attention_backends import LAYER_ATTENTION_BACKENDS
 from foreblocks.nn.transformer.base import BaseTransformer
 from foreblocks.nn.transformer.config import GenerationConfig, Role, TransformerConfig
 from foreblocks.nn.transformer.layers.decoder import TransformerDecoderLayer
@@ -171,13 +172,13 @@ class TransformerDecoder(BaseTransformer):
         device = tgt.device
         self._begin_forward()
 
-        if (
-            incremental_state is None
-            and return_incremental_state
-            and self._wants_static_cache()
-        ):
-            incremental_state = self.init_static_cache(
-                batch_size=batch_size, device=device, dtype=tgt.dtype
+        if incremental_state is None and return_incremental_state:
+            incremental_state = (
+                self.init_static_cache(
+                    batch_size=batch_size, device=device, dtype=tgt.dtype
+                )
+                if self._wants_static_cache()
+                else DecoderState.from_mapping(None, num_layers=config.num_layers)
             )
         prepared_state = prepare_decoder_state(
             incremental_state,
@@ -207,8 +208,26 @@ class TransformerDecoder(BaseTransformer):
         x = self._input_dropout(x)
 
         attention_residual_state = self._init_attention_residual_state(x)
-        layer_mtp_targets = self._layer_mtp_targets(mtp_targets, batch_size, length)
-        if tgt_mask is None:
+        layer_mtp_targets = self._layer_mtp_targets(
+            mtp_targets, batch_size, length, tgt_key_padding_mask
+        )
+        # Standard attention and linear recurrences implement causality directly.
+        # Routed tokens and Informer use explicit masks with different semantics.
+        layer_mixers = (
+            config.layer_attention(index)
+            if self.shared_layer is not None
+            else self._get_layer(index).layer_attention_type
+            for index in range(config.num_layers)
+        )
+        if tgt_mask is None and (
+            config.informer
+            or config.residual == "mod"
+            or any(
+                (spec := LAYER_ATTENTION_BACKENDS.get(name)) is None
+                or not spec.supports_implicit_causal
+                for name in layer_mixers
+            )
+        ):
             tgt_mask = self._generate_causal_mask(length, device, dtype=x.dtype)
         # All real positions are active by default. Derive this only from the
         # caller's padding, not from the automatic Informer horizon masking.
@@ -304,7 +323,11 @@ class TransformerDecoder(BaseTransformer):
         return out
 
     def _layer_mtp_targets(
-        self, mtp_targets: torch.Tensor | None, batch_size: int, length: int
+        self,
+        mtp_targets: torch.Tensor | None,
+        batch_size: int,
+        length: int,
+        padding_mask: torch.Tensor | None = None,
     ) -> torch.Tensor | None:
         if not self.training or mtp_targets is None:
             return None
@@ -318,6 +341,7 @@ class TransformerDecoder(BaseTransformer):
             d_model=self.config.d_model,
             num_heads=num_heads,
             input_adapter=self.input_adapter,
+            padding_mask=padding_mask,
         )
 
     def forward_one_step(

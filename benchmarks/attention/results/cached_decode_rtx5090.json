@@ -1,0 +1,208 @@
+[
+  {
+    "environment": {
+      "torch": "2.14.0+cu130",
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "dtype": "float16",
+      "alibi": false
+    },
+    "measurements": [
+      {
+        "key_length": 256,
+        "cached_eager": {
+          "latency_ms": 0.07961085901479237,
+          "temporary_mib": 4.0390625
+        },
+        "cached_sdpa": {
+          "latency_ms": 0.034488813020288944,
+          "temporary_mib": 0.0068359375
+        },
+        "cached_auto": {
+          "latency_ms": 0.02192731949617155,
+          "temporary_mib": 0.0361328125
+        },
+        "module_static_eager": {
+          "latency_ms": 0.2751404797891155,
+          "temporary_mib": 4.0439453125
+        },
+        "module_static_auto": {
+          "latency_ms": 0.1708833349402994,
+          "temporary_mib": 0.041015625
+        },
+        "padding_mask_dense": {
+          "latency_ms": 0.007658144400920719,
+          "temporary_mib": 6.0
+        },
+        "padding_mask_compact": {
+          "latency_ms": 0.008959039000910706,
+          "temporary_mib": 0.0029296875
+        }
+      },
+      {
+        "key_length": 1024,
+        "cached_eager": {
+          "latency_ms": 0.08039935500710271,
+          "temporary_mib": 16.1328125
+        },
+        "cached_sdpa": {
+          "latency_ms": 0.05953357752878219,
+          "temporary_mib": 0.015625
+        },
+        "cached_auto": {
+          "latency_ms": 0.022095171530963856,
+          "temporary_mib": 0.1328125
+        },
+        "module_static_eager": {
+          "latency_ms": 0.2780212298966944,
+          "temporary_mib": 16.140625
+        },
+        "module_static_auto": {
+          "latency_ms": 0.17071489477530122,
+          "temporary_mib": 0.140625
+        },
+        "padding_mask_dense": {
+          "latency_ms": 0.1055841029738076,
+          "temporary_mib": 96.0
+        },
+        "padding_mask_compact": {
+          "latency_ms": 0.008943120748153888,
+          "temporary_mib": 0.01171875
+        }
+      },
+      {
+        "key_length": 4096,
+        "cached_eager": {
+          "latency_ms": 0.09555785951670259,
+          "temporary_mib": 64.5078125
+        },
+        "cached_sdpa": {
+          "latency_ms": 0.21092095994390547,
+          "temporary_mib": 0.0625
+        },
+        "cached_auto": {
+          "latency_ms": 0.021950398018816486,
+          "temporary_mib": 0.51953125
+        },
+        "module_static_eager": {
+          "latency_ms": 0.2747745899250731,
+          "temporary_mib": 64.52734375
+        },
+        "module_static_auto": {
+          "latency_ms": 0.17162955511594188,
+          "temporary_mib": 0.5390625
+        },
+        "padding_mask_dense": {
+          "latency_ms": 2.9510298976674676,
+          "temporary_mib": 1536.0
+        },
+        "padding_mask_compact": {
+          "latency_ms": 0.009061746401130222,
+          "temporary_mib": 0.046875
+        }
+      }
+    ]
+  },
+  {
+    "environment": {
+      "torch": "2.14.0+cu130",
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "dtype": "float16",
+      "alibi": true
+    },
+    "measurements": [
+      {
+        "key_length": 256,
+        "cached_eager": {
+          "latency_ms": 0.11265078402357176,
+          "temporary_mib": 4.0390625
+        },
+        "cached_sdpa": {
+          "latency_ms": 0.0815206194820348,
+          "temporary_mib": 0.0673828125
+        },
+        "cached_auto": {
+          "latency_ms": 0.02247871199506335,
+          "temporary_mib": 0.0361328125
+        },
+        "module_static_eager": {
+          "latency_ms": 0.24530745053198189,
+          "temporary_mib": 4.0439453125
+        },
+        "module_static_auto": {
+          "latency_ms": 0.1267157969996333,
+          "temporary_mib": 0.041015625
+        },
+        "padding_mask_dense": {
+          "latency_ms": 0.007658302900381386,
+          "temporary_mib": 6.0
+        },
+        "padding_mask_compact": {
+          "latency_ms": 0.008943958202144131,
+          "temporary_mib": 0.0029296875
+        }
+      },
+      {
+        "key_length": 1024,
+        "cached_eager": {
+          "latency_ms": 0.11292608897201717,
+          "temporary_mib": 16.1328125
+        },
+        "cached_sdpa": {
+          "latency_ms": 0.08102449850412087,
+          "temporary_mib": 0.26953125
+        },
+        "cached_auto": {
+          "latency_ms": 0.022417924978071824,
+          "temporary_mib": 0.1328125
+        },
+        "module_static_eager": {
+          "latency_ms": 0.2468176797265187,
+          "temporary_mib": 16.140625
+        },
+        "module_static_auto": {
+          "latency_ms": 0.1284676999785006,
+          "temporary_mib": 0.140625
+        },
+        "padding_mask_dense": {
+          "latency_ms": 0.10574107599677518,
+          "temporary_mib": 96.0
+        },
+        "padding_mask_compact": {
+          "latency_ms": 0.009029583001392893,
+          "temporary_mib": 0.01171875
+        }
+      },
+      {
+        "key_length": 4096,
+        "cached_eager": {
+          "latency_ms": 0.11222562397597358,
+          "temporary_mib": 64.5078125
+        },
+        "cached_sdpa": {
+          "latency_ms": 0.23928585986141115,
+          "temporary_mib": 1.078125
+        },
+        "cached_auto": {
+          "latency_ms": 0.02252349999616854,
+          "temporary_mib": 0.51953125
+        },
+        "module_static_eager": {
+          "latency_ms": 0.24669289006851614,
+          "temporary_mib": 64.52734375
+        },
+        "module_static_auto": {
+          "latency_ms": 0.12906755099538714,
+          "temporary_mib": 0.5390625
+        },
+        "padding_mask_dense": {
+          "latency_ms": 2.952160802669823,
+          "temporary_mib": 1536.0
+        },
+        "padding_mask_compact": {
+          "latency_ms": 0.008961518850992433,
+          "temporary_mib": 0.046875
+        }
+      }
+    ]
+  }
+]

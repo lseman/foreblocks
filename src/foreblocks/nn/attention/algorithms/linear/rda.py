@@ -27,6 +27,7 @@ from foreblocks.nn.attention.algorithms.linear.base import (
     validate_key_padding_mask,
     validate_linear_attention_mask,
 )
+from foreblocks.nn.attention.config import AttentionPositionConfig
 
 try:
     from foreblocks.integrations.fla.linear import (
@@ -51,6 +52,7 @@ class RDABackend(RoPEMixin, nn.Module):
         feature_map: str = "elu",
         num_features: int | None = None,
         pos_encoding_type: str = "sinusoidal",
+        position_config: AttentionPositionConfig | None = None,
     ):
         super().__init__()
         self.d_model = d_model
@@ -58,7 +60,7 @@ class RDABackend(RoPEMixin, nn.Module):
         self.d_head = d_model // n_heads
         self.scale = self.d_head**-0.5
         self.pos_encoding_type = pos_encoding_type
-        self._init_pos_encoding()
+        self._init_pos_encoding(position_config)
 
         if n_heads <= 0 or d_model % n_heads:
             raise ValueError("n_heads must be positive and divide d_model")
@@ -197,21 +199,33 @@ class RDABackend(RoPEMixin, nn.Module):
             out = out_heads.transpose(1, 2).contiguous().view(B, Lq, self.d_model)
             return self.dropout(self.out_proj(out)), None, layer_state
 
-        acc_dtype = torch.promote_types(q_prime.dtype, torch.float32)
-        q_acc, k_acc, v_acc = (t.to(acc_dtype) for t in (q_prime, k_prime, v))
-        k_cum = torch.cumsum(k_acc, dim=2)
-        kv_cum = torch.cumsum(k_acc.unsqueeze(-1) * v_acc.unsqueeze(-2), dim=2)
+        if chunked_causal_linear_attn is not None:
+            out_heads, (next_k, next_kv) = chunked_causal_linear_attn(
+                q_prime,
+                k_prime,
+                v,
+                chunk_size=128,
+                eps=1e-6,
+                initial_state=(prev_k, prev_kv) if prev_k is not None else None,
+                output_final_state=True,
+            )
+            layer_state.update(k_sum=next_k, kv_sum=next_kv)
+        else:
+            acc_dtype = torch.promote_types(q_prime.dtype, torch.float32)
+            q_acc, k_acc, v_acc = (t.to(acc_dtype) for t in (q_prime, k_prime, v))
+            k_cum = torch.cumsum(k_acc, dim=2)
+            kv_cum = torch.cumsum(k_acc.unsqueeze(-1) * v_acc.unsqueeze(-2), dim=2)
 
-        if prev_k is not None:
-            k_cum = k_cum + prev_k.unsqueeze(2)
-            kv_cum = kv_cum + prev_kv.unsqueeze(2)
+            if prev_k is not None:
+                k_cum = k_cum + prev_k.unsqueeze(2)
+                kv_cum = kv_cum + prev_kv.unsqueeze(2)
 
-        denom = torch.sum(q_acc * k_cum, dim=-1, keepdim=True)
-        numer = torch.einsum("bhlf,bhlfd->bhld", q_acc, kv_cum)
-        out_heads = (numer / (denom + 1e-6)).to(v.dtype)
+            denom = torch.sum(q_acc * k_cum, dim=-1, keepdim=True)
+            numer = torch.einsum("bhlf,bhlfd->bhld", q_acc, kv_cum)
+            out_heads = (numer / (denom + 1e-6)).to(v.dtype)
 
-        layer_state["k_sum"] = k_cum[:, :, -1]
-        layer_state["kv_sum"] = kv_cum[:, :, -1]
+            layer_state["k_sum"] = k_cum[:, :, -1]
+            layer_state["kv_sum"] = kv_cum[:, :, -1]
 
         B, _, Lq, _ = out_heads.shape
         out = out_heads.transpose(1, 2).contiguous().view(B, Lq, self.d_model)

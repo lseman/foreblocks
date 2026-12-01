@@ -58,6 +58,7 @@ def attention_config_from_legacy_kwargs(**values: Any) -> AttentionConfig:
         rope_base=float(values.pop("rope_base", 10000.0)),
         rope_scaling_type=RopeScaling(str(values.pop("rope_scaling_type", "none"))),
         rope_scaling_factor=float(values.pop("rope_scaling_factor", 1.0)),
+        rope_original_context_length=int(values.pop("rope_original_context_length", 4096)),
     )
     variant = AttentionVariantConfig(
         name=str(values.pop("attention_type", "standard")),

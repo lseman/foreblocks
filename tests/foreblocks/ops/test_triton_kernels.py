@@ -186,3 +186,66 @@ def test_triton_paged_decode_matches_eager(B, Hkv, D, bs, Tk, Tq, n_rep):
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))
+
+
+@pytest.mark.parametrize("length", [23, 257])
+def test_paged_decode_partial_rows_strided_q_and_extreme_half_scores(length):
+    c = PagedKVCache(
+        2, 1, 32, block_size=8, max_blocks=96, device=DEV, dtype=torch.float16
+    )
+    k = torch.full((1, length, 32), 400.0, dtype=torch.float16, device=DEV)
+    # Overflow before accumulation would turn identical scores into NaNs.
+    v = torch.randn_like(k)
+    c.append_step(k, v, 1)
+    q = torch.full((2, 4, 3, 64), 400.0, device=DEV, dtype=k.dtype)[..., ::2]
+    offsets = torch.tensor([0, 51, length - 3, 75], device=DEV)[::2]
+    result = triton_paged_decode(q, c, 4, 32**-0.5, q_start_pos=offsets)
+    assert torch.count_nonzero(result[0]) == 0
+    ref = torch.stack([v[0, : length - 2 + t].float().mean(0) for t in range(3)]).to(
+        k.dtype
+    )
+    torch.testing.assert_close(result[1], ref.expand(4, -1, -1), atol=1e-3, rtol=1e-3)
+
+
+@pytest.mark.parametrize("length", [11, 137])
+def test_paged_decode_compacted_positions_and_score_transforms(length):
+    torch.manual_seed(81)
+    cache = PagedKVCache(
+        2, 2, 16, block_size=4, max_blocks=80, device=DEV, dtype=torch.float16
+    )
+    q = torch.randn(2, 4, 2, 16, device=DEV, dtype=torch.float16)
+    positions = torch.arange(length, device=DEV) * 2
+    qstart = torch.tensor([length - 4, length // 2], device=DEV)
+    slopes = torch.tensor([0.04, 0.1, 0.3, 0.6], device=DEV)
+    temp = torch.tensor([0.4, 1.3, 2.0, 0.85], device=DEV)
+    expected = []
+    for b in range(2):
+        k, v = [torch.randn(2, length, 16, device=DEV, dtype=q.dtype) for _ in range(2)]
+        beta = torch.randn(2, length, device=DEV, dtype=q.dtype)
+        pos = positions + b
+        cache.rewrite_seq_dense(b, k, v, pos, beta, logical_seq_len=2 * length)
+        score = (
+            q[b].float() @ k.float().repeat_interleave(2, 0).transpose(-2, -1)
+        ) * 0.25
+        score = 0.7 * torch.tanh(score * temp[:, None, None] / 0.7)
+        distance = qstart[b] + torch.arange(2, device=DEV)[:, None] - pos
+        score = (
+            score
+            + beta.float().repeat_interleave(2, 0)[:, None]
+            - slopes[:, None, None] * distance
+        )
+        score = score.masked_fill(distance < 0, -torch.inf)
+        expected.append(score.softmax(-1) @ v.float().repeat_interleave(2, 0))
+    actual = triton_paged_decode(
+        q,
+        cache,
+        2,
+        0.25,
+        q_start_pos=qstart,
+        alibi_slopes=slopes,
+        temperature=temp,
+        softcap=0.7,
+    )
+    torch.testing.assert_close(
+        actual.float(), torch.stack(expected), atol=1e-3, rtol=2e-3
+    )

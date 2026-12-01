@@ -55,7 +55,7 @@ class AttentionCacheSelector:
             )
             return PagedKVProvider(
                 cache,
-                use_mla=attn.use_mla,
+                use_mla=cache.use_latent_cache,
                 k_up_proj=attn.k_up_proj,
                 v_up_proj=attn.v_up_proj,
                 update_mask=layer_state.get("cache_update_mask"),
@@ -64,7 +64,11 @@ class AttentionCacheSelector:
         return DenseKVProvider(
             layer_state=layer_state,
             cross_attention=attn.cross_attention,
-            use_mla=attn.use_mla,
+            use_mla=attn.use_mla
+            and (
+                not attn._cache_prepared_keys
+                or (layer_state is not None and "kv_latent" in layer_state)
+            ),
             k_up_proj=attn.k_up_proj,
             v_up_proj=attn.v_up_proj,
         )

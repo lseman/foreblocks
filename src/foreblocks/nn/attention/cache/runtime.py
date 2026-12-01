@@ -25,12 +25,18 @@ class _AttentionCache:
         device: torch.device,
         dtype: torch.dtype,
     ) -> PagedKVCache:
+        existing = layer_state.get("paged_cache")
+        latent_store = self.use_mla and (
+            existing.use_latent_cache
+            if existing is not None
+            else not self._cache_prepared_keys
+        )
         return PagedKVCache.ensure(
             layer_state,
             batch_size=batch_size,
             n_kv_heads=self.n_kv_heads,
             head_dim=self.head_dim,
-            latent_dim=(self.kv_latent_dim if self.use_mla else None),
+            latent_dim=self.kv_latent_dim if latent_store else None,
             block_size=self.cache_block_size,
             device=device,
             dtype=dtype,
@@ -54,7 +60,7 @@ class _AttentionCache:
             return False
         if attn_mask is not None or key_padding_mask is not None or need_weights:
             return False
-        if self.training or self.dropout_p != 0.0:
+        if self.training:
             return False
         for b in range(cache.B):
             if self.attention_matching_compactor.should_compact(cache, b, t_new=t_new):
@@ -65,6 +71,8 @@ class _AttentionCache:
         self,
         *,
         cache: PagedKVCache,
+        transform_scores,
+        update_mask: torch.Tensor | None,
         q: torch.Tensor,
         q_start_pos: torch.Tensor | None,
         t_new: int,
@@ -77,6 +85,8 @@ class _AttentionCache:
             )
         self.attention_matching_compactor.compact_batch(
             cache=cache,
+            update_mask=update_mask,
+            transform_scores=transform_scores,
             q_bhtd=q,
             q_start_pos=q_start_pos,
             kv_repeat=self.n_rep,

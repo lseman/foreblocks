@@ -1,0 +1,165 @@
+{
+  "dataset_sha256": "f18de3ad269cef59bb07b5438d79bb3042d3be49bdeecf01c1cd6d29695ee066",
+  "torch": "2.14.0+cu130",
+  "device": "NVIDIA GeForce RTX 5090",
+  "attention": "gdn2",
+  "parameters": 17188,
+  "train_history": 96,
+  "horizon": 24,
+  "daily_seasonal_naive": {
+    "mse": 0.045821234583854675,
+    "mae_original_units": 1.525611162185669
+  },
+  "runs": [
+    {
+      "seed": 17,
+      "best_step": 300,
+      "validation_mse": 0.0788760781288147,
+      "length": 96,
+      "method": "none",
+      "batch32_latency_ms": 1.0615770006552339,
+      "mse": 0.09469500184059143,
+      "mae_original_units": 2.2914745807647705
+    },
+    {
+      "seed": 17,
+      "best_step": 300,
+      "validation_mse": 0.0788760781288147,
+      "length": 192,
+      "method": "none",
+      "batch32_latency_ms": 1.1916160001419485,
+      "mse": 0.09622328728437424,
+      "mae_original_units": 2.3045847415924072
+    },
+    {
+      "seed": 17,
+      "best_step": 300,
+      "validation_mse": 0.0788760781288147,
+      "length": 192,
+      "method": "linear",
+      "batch32_latency_ms": 1.1816260230261832,
+      "mse": 0.09582925587892532,
+      "mae_original_units": 2.3072240352630615
+    },
+    {
+      "seed": 17,
+      "best_step": 300,
+      "validation_mse": 0.0788760781288147,
+      "length": 192,
+      "method": "ntk",
+      "batch32_latency_ms": 1.1891309986822307,
+      "mse": 0.09203486144542694,
+      "mae_original_units": 2.250227928161621
+    },
+    {
+      "seed": 17,
+      "best_step": 300,
+      "validation_mse": 0.0788760781288147,
+      "length": 192,
+      "method": "yarn",
+      "batch32_latency_ms": 1.170661998912692,
+      "mse": 0.0939798504114151,
+      "mae_original_units": 2.2837977409362793
+    },
+    {
+      "seed": 29,
+      "best_step": 200,
+      "validation_mse": 0.07936013489961624,
+      "length": 96,
+      "method": "none",
+      "batch32_latency_ms": 1.0580924863461405,
+      "mse": 0.07227195054292679,
+      "mae_original_units": 1.9568043947219849
+    },
+    {
+      "seed": 29,
+      "best_step": 200,
+      "validation_mse": 0.07936013489961624,
+      "length": 192,
+      "method": "none",
+      "batch32_latency_ms": 1.1790564749389887,
+      "mse": 0.07518976926803589,
+      "mae_original_units": 1.9999927282333374
+    },
+    {
+      "seed": 29,
+      "best_step": 200,
+      "validation_mse": 0.07936013489961624,
+      "length": 192,
+      "method": "linear",
+      "batch32_latency_ms": 1.1743319919332862,
+      "mse": 0.14369294047355652,
+      "mae_original_units": 2.798447370529175
+    },
+    {
+      "seed": 29,
+      "best_step": 200,
+      "validation_mse": 0.07936013489961624,
+      "length": 192,
+      "method": "ntk",
+      "batch32_latency_ms": 1.1859115038532764,
+      "mse": 0.08772896975278854,
+      "mae_original_units": 2.168262243270874
+    },
+    {
+      "seed": 29,
+      "best_step": 200,
+      "validation_mse": 0.07936013489961624,
+      "length": 192,
+      "method": "yarn",
+      "batch32_latency_ms": 1.1735570151358843,
+      "mse": 0.1424509882926941,
+      "mae_original_units": 2.78495717048645
+    },
+    {
+      "seed": 43,
+      "best_step": 100,
+      "validation_mse": 0.07980477064847946,
+      "length": 96,
+      "method": "none",
+      "batch32_latency_ms": 1.0707670007832348,
+      "mse": 0.073543481528759,
+      "mae_original_units": 1.9418901205062866
+    },
+    {
+      "seed": 43,
+      "best_step": 100,
+      "validation_mse": 0.07980477064847946,
+      "length": 192,
+      "method": "none",
+      "batch32_latency_ms": 1.1861609818879515,
+      "mse": 0.07286817580461502,
+      "mae_original_units": 1.9312376976013184
+    },
+    {
+      "seed": 43,
+      "best_step": 100,
+      "validation_mse": 0.07980477064847946,
+      "length": 192,
+      "method": "linear",
+      "batch32_latency_ms": 1.1872469913214445,
+      "mse": 0.07227042317390442,
+      "mae_original_units": 1.9352352619171143
+    },
+    {
+      "seed": 43,
+      "best_step": 100,
+      "validation_mse": 0.07980477064847946,
+      "length": 192,
+      "method": "ntk",
+      "batch32_latency_ms": 1.188036025268957,
+      "mse": 0.07455922663211823,
+      "mae_original_units": 1.9627317190170288
+    },
+    {
+      "seed": 43,
+      "best_step": 100,
+      "validation_mse": 0.07980477064847946,
+      "length": 192,
+      "method": "yarn",
+      "batch32_latency_ms": 1.1846810230053961,
+      "mse": 0.07432995736598969,
+      "mae_original_units": 1.9667571783065796
+    }
+  ]
+}

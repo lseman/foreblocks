@@ -289,3 +289,194 @@ def test_returned_attention_weights_handle_fully_padded_sample():
     output.sum().backward()
     assert torch.isfinite(x.grad).all()
     assert all(torch.isfinite(p.grad).all() for p in model.parameters() if p.grad is not None)
+
+
+def test_mla_cache_attention_features_match_projected_reference():
+    from foreblocks.nn.attention.config import (
+        AttentionFeatureConfig,
+        AttentionCacheConfig,
+        AttentionPositionConfig,
+        AttentionShapeConfig,
+        PositionEncoding,
+    )
+
+    for encoding in (PositionEncoding.ROPE, PositionEncoding.ALIBI):
+        torch.manual_seed(221)
+        model = MultiAttention(
+            AttentionConfig(
+                shape=AttentionShapeConfig(
+                    d_model=32, n_heads=4, n_kv_heads=2, dropout=0
+                ),
+                cache=AttentionCacheConfig(use_mla=True, block_size=4, max_blocks=12),
+                position=AttentionPositionConfig(encoding=encoding),
+                features=AttentionFeatureConfig(
+                    qk_norm=True,
+                    learned_temperature=True,
+                    logit_softcap=0.4,
+                    subquery_norm=True,
+                ),
+            )
+        ).eval()
+        x = torch.randn(2, 9, 32)
+        with torch.no_grad():
+            q, k, v, _, _, _ = model._prepare_qkv_with_provider(x, x, x, None)
+            out, _ = model._compute_attention(q, k, v, None, None, True, False)
+            reference = model._finalize_projected_output(out, 2, 9, query=x)
+            torch.testing.assert_close(model(x, is_causal=True)[0], reference)
+            for paged in (False, True):
+                for weights in (False, True):
+                    model.use_paged_cache = paged
+                    state = {}
+                    chunks = [
+                        model(
+                            t, is_causal=True, need_weights=weights, layer_state=state
+                        )[0]
+                        for t in x.split([5, 4], dim=1)
+                    ]
+                    torch.testing.assert_close(
+                        torch.cat(chunks, dim=1), reference, rtol=1e-4, atol=1e-5
+                    )
+                    if paged:
+                        assert state["paged_cache"].use_latent_cache
+                    else:
+                        assert "kv_latent" in state
+
+
+def test_paged_masked_training_matches_full_gradients():
+    torch.manual_seed(32)
+    model = MultiAttention(
+        AttentionConfig.from_legacy_kwargs(
+            d_model=16,
+            n_heads=2,
+            n_kv_heads=1,
+            dropout=0,
+            use_paged_cache=True,
+            use_mla=True,
+            cache_block_size=4,
+            max_cache_blocks=8,
+            use_learned_temp=True,
+            logit_softcap=0.5,
+        )
+    ).train()
+    x = torch.randn(2, 9, 16, requires_grad=True)
+    padding = torch.zeros(2, 9, dtype=torch.bool)
+    padding[0] = True
+    padding[1, :4] = True
+    ref = model(x, is_causal=True, key_padding_mask=padding)[0]
+    out = model(x, is_causal=True, key_padding_mask=padding, layer_state={})[0]
+    torch.testing.assert_close(out, ref)
+    params = (x, model.q_proj.weight, model.kv_down_proj.weight, model.k_up_proj.weight)
+    grad = torch.randn_like(ref)
+    for a, b in zip(
+        torch.autograd.grad(out, params, grad), torch.autograd.grad(ref, params, grad)
+    ):
+        torch.testing.assert_close(a, b, rtol=2e-4, atol=2e-5)
+
+
+def test_paged_dropout_preserves_softmax_denominator():
+    from foreblocks.nn.attention.cache.decode_stream import paged_stream_decode_standard
+    from foreblocks.nn.attention.cache.paged import PagedKVCache
+
+    cache = PagedKVCache(
+        batch_size=1,
+        n_kv_heads=1,
+        head_dim=4,
+        block_size=4,
+        max_blocks=2,
+        device="cpu",
+        dtype=torch.float32,
+    )
+    k, v = [torch.randn(1, 4, 4) for _ in range(2)]
+    cache.append_step(k, v, 0)
+    q = torch.randn(1, 1, 1, 4)
+    torch.manual_seed(991)
+    result = paged_stream_decode_standard(
+        q, cache, 1, 0.5, 0.5, True, True, torch.tensor([3])
+    )
+    torch.manual_seed(991)
+    weights = torch.nn.functional.dropout(
+        (q[0] @ k.transpose(-2, -1) * 0.5).softmax(-1), p=0.5
+    )
+    torch.testing.assert_close(result[0], weights @ v)
+
+
+def test_custom_latent_key_transform_survives_incremental_cache():
+    torch.manual_seed(127)
+    for paged in (False, True):
+        model = MultiAttention(
+            AttentionConfig.from_legacy_kwargs(
+                d_model=16,
+                n_heads=2,
+                n_kv_heads=1,
+                dropout=0,
+                use_paged_cache=paged,
+                use_mla=True,
+                cache_block_size=4,
+            )
+        ).eval()
+        model.register_position_transform("key_sign", lambda q, k, ctx: (q, -k))
+        x = torch.randn(2, 9, 16)
+        with torch.no_grad():
+            q, k, v, _, _, _ = model._prepare_qkv_with_provider(x, x, x, None)
+            out, _ = model._compute_attention(q, k, v, None, None, True, False)
+            expected = model._finalize_projected_output(out, 2, 9, query=x)
+            state = {}
+            chunks = [
+                model(t, is_causal=True, layer_state=state)[0]
+                for t in x.split([3, 2, 4], 1)
+            ]
+        torch.testing.assert_close(torch.cat(chunks, 1), expected)
+        if paged:
+            assert not state["paged_cache"].use_latent_cache
+
+
+@unittest.skipUnless(torch.cuda.is_available(), "requires CUDA")
+def test_paged_eval_with_training_dropout_dispatches_transformed_scores(monkeypatch):
+    import pytest
+
+    pytest.importorskip("triton")
+    from foreblocks.nn.attention.config import (
+        AttentionCacheConfig,
+        AttentionFeatureConfig,
+        AttentionPositionConfig,
+        AttentionShapeConfig,
+        PositionEncoding,
+    )
+
+    torch.manual_seed(83)
+    model = (
+        MultiAttention(
+            AttentionConfig(
+                shape=AttentionShapeConfig(
+                    d_model=64, n_heads=4, n_kv_heads=2, dropout=0.2
+                ),
+                cache=AttentionCacheConfig(
+                    use_mla=False, use_paged_cache=True, block_size=16, max_blocks=8
+                ),
+                position=AttentionPositionConfig(encoding=PositionEncoding.ALIBI),
+                features=AttentionFeatureConfig(
+                    learned_temperature=True, logit_softcap=0.6
+                ),
+            )
+        )
+        .cuda()
+        .eval()
+    )
+
+    def unexpected_fallback(**kwargs):
+        pytest.fail("eligible paged inference fell back to streaming")
+
+    monkeypatch.setattr(model, "_paged_stream_decode", unexpected_fallback)
+    x = torch.randn(2, 23, 64, device="cuda")
+    with torch.inference_mode():
+        model.temperature.copy_(
+            torch.linspace(0.7, 1.3, 4, device="cuda").reshape_as(model.temperature)
+        )
+        reference = model(x, is_causal=True)[0]
+        state = {}
+        chunks = [
+            model(t, is_causal=True, layer_state=state)[0]
+            for t in x.split([17, 5, 1], 1)
+        ]
+    assert "paged_cache" in state
+    torch.testing.assert_close(torch.cat(chunks, 1), reference, atol=2e-5, rtol=1e-4)

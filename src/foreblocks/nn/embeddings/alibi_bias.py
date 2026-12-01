@@ -68,9 +68,16 @@ class ALiBiPositionalBias(nn.Module):
         seqlen_q: int,
         seqlen_k: int,
         device: torch.device | None = None,
+        *,
+        query_offset: torch.Tensor | None = None,
     ) -> torch.Tensor:
         if device is None:
             device = self.slopes.device
+        if query_offset is not None:
+            q = query_offset.to(device)[:, None] + torch.arange(seqlen_q, device=device)
+            k = torch.arange(seqlen_k, device=device)
+            distance = (q[:, :, None] - k).abs().float()
+            return -self.slopes.to(device) * distance[:, None]
         self._update_bias(seqlen_q, seqlen_k, device)
         return self.bias_buffer[:, :, :seqlen_q, :seqlen_k]
 
