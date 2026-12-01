@@ -61,7 +61,11 @@ class RoPEMixin:
                 positions = (
                     torch.arange(max(Lq, Lk), device=q.device)[None] + starts[:, None]
                 )
-            seqlen = int(positions.max().item()) + 1
+            # Masked positions advance at most once per input token.
+            if isinstance(offset, int) and offset >= 0:
+                seqlen = offset + positions.size(1)
+            else:
+                seqlen = int(positions.max().item()) + 1
         else:
             positions = None
             seqlen = offset + max(Lq, Lk)

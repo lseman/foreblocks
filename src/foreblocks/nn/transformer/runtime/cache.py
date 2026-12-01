@@ -26,11 +26,16 @@ class DecoderCacheManager:
         self.decoder = decoder
 
     def reorder(self, state: DecoderState, beam_idx: torch.Tensor) -> DecoderState:
+        max_beam = None
+
         def select(value: Any) -> Any:
+            nonlocal max_beam
             if isinstance(value, (StaticKVCache, PagedKVCache)):
                 return value.batch_select(cast(torch.LongTensor, beam_idx))
             if isinstance(value, torch.Tensor) and value.ndim > 0:
-                if beam_idx.numel() and value.size(0) > int(beam_idx.max().item()):
+                if beam_idx.numel() and max_beam is None:
+                    max_beam = int(beam_idx.max().item())
+                if max_beam is not None and value.size(0) > max_beam:
                     return value.index_select(0, beam_idx.to(value.device))
                 return value
             if isinstance(value, AttentionCacheState):

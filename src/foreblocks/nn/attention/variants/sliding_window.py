@@ -144,8 +144,10 @@ class SlidingWindowAttentionImpl:
             first_start = last_start = 0
         else:
             starts = q_start_pos.to(device=q.device, dtype=torch.long).reshape(-1)
-            first_start = int(starts.min().item())
-            last_start = int(starts.max().item())
+            if starts.numel() == 1 or starts.stride(0) == 0:
+                first_start = last_start = int(starts[0].item())
+            else:
+                first_start, last_start = torch.stack(torch.aminmax(starts)).tolist()
 
         output = torch.zeros_like(q)
         full_weights = q.new_zeros(B, H, T_q, T_k) if need_weights else None

@@ -315,3 +315,29 @@ def test_standalone_rope_continuation_uses_valid_prefix_lengths():
     torch.testing.assert_close(tail, full[:, 3:], atol=3e-5, rtol=3e-5)
     for actual, expected in zip(state, full_state):
         torch.testing.assert_close(actual, expected, atol=3e-5, rtol=3e-5)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
+@pytest.mark.parametrize("length", [1, 4, 16, 17])
+def test_fused_decode_matches_recurrence_across_cache_updates(monkeypatch, length):
+    from unittest.mock import Mock
+
+    from foreblocks.nn.attention.algorithms.linear import pgdn
+
+    if not pgdn.HAS_TRITON:
+        pytest.skip("requires Triton")
+    fused = Mock(wraps=pgdn.pgdn_step)
+    monkeypatch.setattr(pgdn, "pgdn_step", fused)
+    torch.manual_seed(11)
+    model = PreconditionedGatedDeltaNetBackend(24, 3, d_key=7, d_val=19).cuda().eval()
+    x = torch.randn(2, length, 24, device="cuda")
+    slow_state = fast_state = None
+    for step in range(4):
+        padding = torch.zeros(2, length, dtype=torch.bool, device="cuda")
+        padding[step % 2, ::2] = True
+        expected, slow_state = model.forward_standalone(x, slow_state, padding)
+        with torch.no_grad():
+            actual, fast_state = model.forward_standalone(x, fast_state, padding)
+        for got, want in zip((actual, *fast_state), (expected, *slow_state)):
+            torch.testing.assert_close(got, want, rtol=2e-5, atol=2e-6)
+    assert fused.call_count == (4 if length <= 16 else 0)
