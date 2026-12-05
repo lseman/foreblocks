@@ -1,0 +1,7 @@
+Single-model improvement achieved and independently seed-audited.
+Matched mean validation MSE0.00834424584 ->0.00674781543,19.13% lower,10/10 paired wins.
+No ensemble; no untouched-test or physical-unit claims.
+Native API /data/dev/foreblocks/src has opt-in MultiScaleConvHead(anchor_last=True), use HeadSpec combine=invert after RevIN.
+Failed fusion/gating alternatives are archived in gated_run1,residual_run1,balanced_run1 and not promoted to production API.
+Winning runs in anchor_run1; all10 checkpoints cold-reloaded through single_model.py with matching predictions; training seed13100 reproduced exactly through native API.
+Results and attribution limits in RESULTS.txt.

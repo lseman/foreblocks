@@ -1,0 +1,48 @@
+▶ FEDformer ... ┏━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃    ┃ Name                ┃ Type          ┃ Params ┃ Mode  ┃ FLOPs ┃
+┡━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│ 0  │ loss                │ MAE           │      0 │ train │     0 │
+│ 1  │ hist_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 2  │ futr_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 3  │ stat_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 4  │ padder_train        │ ConstantPad1d │      0 │ train │     0 │
+│ 5  │ scaler              │ TemporalNorm  │      0 │ train │     0 │
+│ 6  │ decomp              │ SeriesDecomp  │      0 │ train │     0 │
+│ 7  │ enc_embedding       │ DataEmbedding │    384 │ train │     0 │
+│ 8  │ dec_embedding       │ DataEmbedding │    384 │ train │     0 │
+│ 9  │ encoder             │ Encoder       │  199 K │ train │     0 │
+│ 10 │ decoder             │ Decoder       │  202 K │ train │     0 │
+└────┴─────────────────────┴───────────────┴────────┴───────┴───────┘
+Trainable params: 403 K                                                         
+Non-trainable params: 0                                                         
+Total params: 403 K                                                             
+Total estimated model params size (MB): 1.613                                   
+Modules in train mode: 83                                                       
+Modules in eval mode: 0                                                         
+Total FLOPs: 0                                                                  
+Epoch 4/-2 ━━━━━━━━━━━━━━━━━━ 1/1 0:00:01 • 0:00:00 0.00it/s v_num: 46.000      
+                                                             train_loss_step:   
+                                                             0.577              
+                                                             train_loss_epoch:  
+                                                             0.577 valid_loss:  
+                                                             0.048              
+Predicting ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s 
+ok (6.9s, 1400 pts)
+
+================================================================================
+RESULTS (Normalized Space)
+================================================================================
+            RMSE    MSE    MAE       MAPE   Time  Training_Time  Inference_Time   N_Points
+FEDformer 0.4012 0.1609 0.2459 1,410.2271 6.9144         6.7410          0.0790 1,400.0000
+
+================================================================================
+RESULTS (Original Scale)
+================================================================================
+            RMSE    MSE    MAE       MAPE   Time  Training_Time  Inference_Time   N_Points
+FEDformer 0.4012 0.1609 0.2459 1,410.2271 6.9144         6.7410          0.0790 1,400.0000
+
+================================================================================
+BEST MODELS
+================================================================================
+Normalized: FEDformer  (RMSE=0.4012)
+Original:   FEDformer  (RMSE=0.4012)

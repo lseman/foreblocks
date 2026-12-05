@@ -1,0 +1,189 @@
+# -*- coding: utf-8 -*-
+from __future__ import annotations
+
+import numpy as np
+import matplotlib.pyplot as plt
+import networkx as nx
+
+
+# ─────────────────────────────────────────────────────────────
+# Paper-quality styling
+# ─────────────────────────────────────────────────────────────
+
+def set_paper_style():
+    plt.rcParams.update({
+        "font.family": "serif",
+        "font.size": 11,
+        "axes.titlesize": 14,
+        "axes.labelsize": 11,
+        "figure.dpi": 300,
+        "savefig.dpi": 300,
+        "savefig.bbox": "tight",
+        "axes.spines.top": False,
+        "axes.spines.right": False,
+    })
+
+
+# ─────────────────────────────────────────────────────────────
+# Build graph from mother → children map
+# ─────────────────────────────────────────────────────────────
+
+def build_graph(mother: str,
+                children: list[str],
+                strength_map: dict[tuple[str, str], float]) -> nx.Graph:
+
+    G = nx.Graph()
+
+    G.add_node(mother, role="mother")
+
+    for child in children:
+
+        strength = strength_map.get((mother, child), 0.0)
+
+        G.add_node(child, role="child")
+
+        G.add_edge(
+            mother,
+            child,
+            weight=float(strength)
+        )
+
+    return G
+
+
+# ─────────────────────────────────────────────────────────────
+# Radial layout (mother center, children around)
+# ─────────────────────────────────────────────────────────────
+
+def radial_layout(G: nx.Graph, mother: str, radius=1.0):
+
+    pos = {}
+
+    pos[mother] = np.array([0.0, 0.0])
+
+    children = [n for n in G.nodes if n != mother]
+
+    n = len(children)
+
+    angles = np.linspace(0, 2*np.pi, n, endpoint=False)
+
+    for child, angle in zip(children, angles):
+
+        pos[child] = np.array([
+            radius * np.cos(angle),
+            radius * np.sin(angle)
+        ])
+
+    return pos
+
+
+# ─────────────────────────────────────────────────────────────
+# Main plotting function
+# ─────────────────────────────────────────────────────────────
+
+def plot_mother_children_network(
+    mother: str,
+    children: list[str],
+    strength_map: dict[tuple[str, str], float],
+    max_children: int = 20,
+    figsize=(6, 6),
+    save_path: str | None = None,
+):
+
+    set_paper_style()
+
+    children = children[:max_children]
+
+    G = build_graph(mother, children, strength_map)
+
+    pos = radial_layout(G, mother, radius=1.0)
+
+    fig, ax = plt.subplots(figsize=figsize)
+
+    # ─────────────────────────────────────────────
+    # Extract strengths
+    # ─────────────────────────────────────────────
+
+    weights = np.array([
+        G[u][v]["weight"] for u, v in G.edges()
+    ])
+
+    if len(weights) > 0:
+        w_norm = (weights - weights.min()) / (weights.max() - weights.min() + 1e-12)
+    else:
+        w_norm = weights
+
+    edge_widths = 1 + 5 * w_norm
+
+
+    # ─────────────────────────────────────────────
+    # Draw edges
+    # ─────────────────────────────────────────────
+
+    nx.draw_networkx_edges(
+        G,
+        pos,
+        ax=ax,
+        width=edge_widths,
+        edge_color="#4C72B0",
+        alpha=0.8
+    )
+
+
+    # ─────────────────────────────────────────────
+    # Draw nodes
+    # ─────────────────────────────────────────────
+
+    mother_nodes = [mother]
+    child_nodes = children
+
+    nx.draw_networkx_nodes(
+        G,
+        pos,
+        nodelist=mother_nodes,
+        node_color="#DD8452",
+        node_size=800,
+        ax=ax,
+        edgecolors="black",
+        linewidths=1.5,
+    )
+
+    nx.draw_networkx_nodes(
+        G,
+        pos,
+        nodelist=child_nodes,
+        node_color="#55A868",
+        node_size=400,
+        ax=ax,
+        edgecolors="black",
+        linewidths=0.8,
+    )
+
+
+    # ─────────────────────────────────────────────
+    # Labels
+    # ─────────────────────────────────────────────
+
+    nx.draw_networkx_labels(
+        G,
+        pos,
+        font_size=10,
+        font_family="serif",
+        ax=ax
+    )
+
+
+    # ─────────────────────────────────────────────
+    # Final formatting
+    # ─────────────────────────────────────────────
+
+    ax.set_title(f"Dependency Network of Mother Node: {mother}")
+
+    ax.axis("off")
+
+    plt.tight_layout()
+
+    if save_path:
+        plt.savefig(save_path)
+
+    plt.show()

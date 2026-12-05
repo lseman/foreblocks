@@ -1,0 +1,42 @@
+▶ TFT ... ┏━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃   ┃ Name                    ┃ Type                  ┃ Params ┃ Mode  ┃ FLOPs ┃
+┡━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│ 0 │ loss                    │ MAE                   │      0 │ train │     0 │
+│ 1 │ hist_cat_embeddings     │ ModuleList            │      0 │ train │     0 │
+│ 2 │ futr_cat_embeddings     │ ModuleList            │      0 │ train │     0 │
+│ 3 │ stat_cat_embeddings     │ ModuleList            │      0 │ train │     0 │
+│ 4 │ padder_train            │ ConstantPad1d         │      0 │ train │     0 │
+│ 5 │ scaler                  │ TemporalNorm          │      0 │ train │     0 │
+│ 6 │ embedding               │ TFTEmbedding          │    512 │ train │     0 │
+│ 7 │ temporal_encoder        │ TemporalCovariateEnc… │  613 K │ train │     0 │
+│ 8 │ temporal_fusion_decoder │ TemporalFusionDecoder │  256 K │ train │     0 │
+│ 9 │ output_adapter          │ Linear                │    129 │ train │     0 │
+└───┴─────────────────────────┴───────────────────────┴────────┴───────┴───────┘
+Trainable params: 870 K                                                         
+Non-trainable params: 0                                                         
+Total params: 870 K                                                             
+Total estimated model params size (MB): 3.481                                   
+Modules in train mode: 91                                                       
+Modules in eval mode: 0                                                         
+Total FLOPs: 0                                                                  
+Epoch 0/-2                    0/1 0:00:00 • -:--:-- 0.00it/s v_num: 35.000      
+                                                             valid_loss: 0.190  
+error: CUDA out of memory. Tried to allocate 564.00 MiB. GPU 0 has a total capacity of 31.42 GiB of which 288.50 MiB is free. Of the allocated memory 671.67 MiB is allocated by PyTorch, a
+
+================================================================================
+RESULTS (Normalized Space)
+================================================================================
+     RMSE  MSE  MAE  MAPE  Time  Training_Time  Inference_Time  N_Points
+TFT   NaN  NaN  NaN   NaN   NaN            NaN             NaN    0.0000
+
+================================================================================
+RESULTS (Original Scale)
+================================================================================
+     RMSE  MSE  MAE  MAPE  Time  Training_Time  Inference_Time  N_Points
+TFT   NaN  NaN  NaN   NaN   NaN            NaN             NaN    0.0000
+
+================================================================================
+BEST MODELS
+================================================================================
+Normalized: TFT  (RMSE=nan)
+Original:   TFT  (RMSE=nan)

@@ -1,0 +1,25 @@
+# read time_series_dict.pkl"
+import pickle
+with open("time_series_dict.pkl", "rb") as f:
+    time_series_dict = pickle.load(f)
+from matplotlib import pyplot as plt
+
+# top_mothers = mothers_df["node"].head(10).tolist()
+mother = top_mothers[0]
+for m in top_mothers:
+    print(f"\nMOTHER: {m}")
+    plt.plot(time_series_dict[m], label=f"{m} (mother)")
+    print("  children:", get_children(children_map, m))
+    counter = 0
+    for c in get_children(children_map, m):
+        plt.plot(time_series_dict[c], label=f"{c} (child)")
+        counter += 1
+        if counter >= 2:
+            break
+    plt.title(f"Time series of {m} and its top children")
+    plt.legend()
+    # show legend
+
+    plt.savefig(f"msconv/timeseries_{m}.pdf", dpi=300)
+    plt.show()
+    break

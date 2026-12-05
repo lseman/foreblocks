@@ -1,0 +1,43 @@
+{
+  "names": [
+    "A. VERMELHA",
+    "B. BONITA",
+    "CACONDE",
+    "JURUMIRIM",
+    "MARIMBONDO",
+    "S.DO FACÃO",
+    "SANTA CLARA-PR",
+    "SÃO SIMÃO",
+    "VOLTA GRANDE"
+  ],
+  "targets": [
+    "A. VERMELHA",
+    "B. BONITA",
+    "CACONDE"
+  ],
+  "choices": {
+    "A. VERMELHA": {
+      "artifact_capped_graph": "S.DO FACÃO",
+      "artifact_uncapped_graph": "SANTA CLARA-PR",
+      "train_zero_lag_global_correlation": "SÃO SIMÃO",
+      "train_zero_lag_target_correlation": "MARIMBONDO",
+      "prespecified_random": "VOLTA GRANDE"
+    },
+    "B. BONITA": {
+      "artifact_capped_graph": "S.DO FACÃO",
+      "artifact_uncapped_graph": "SANTA CLARA-PR",
+      "train_zero_lag_global_correlation": "SÃO SIMÃO",
+      "train_zero_lag_target_correlation": "JURUMIRIM",
+      "prespecified_random": "VOLTA GRANDE"
+    },
+    "CACONDE": {
+      "artifact_capped_graph": "S.DO FACÃO",
+      "artifact_uncapped_graph": "SANTA CLARA-PR",
+      "train_zero_lag_global_correlation": "SÃO SIMÃO",
+      "train_zero_lag_target_correlation": "SÃO SIMÃO",
+      "prespecified_random": "VOLTA GRANDE"
+    }
+  },
+  "data_sha256": "2510894dec6a6d7cbcaa577d6073b2044061f65a9d3b76dba13056f0ac528a4f",
+  "warning": "Pilot on saved preprocessed arrays. Calendar alignment and preprocessing provenance unverified. Graph candidates replay historical artifacts of unknown fitting interval. Correlation candidates use first 64% by array index, zero lag. Not a validated training-only causal selection experiment."
+}

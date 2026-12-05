@@ -1,0 +1,9 @@
+{
+  "head_sha256": "b2b1c82f89987e2ee566ff5d6d721b8c28f9694bd547d9dde4e9910ec0334f8c",
+  "runner_sha256": "f82504a8e518e62b106839d5d0d081a0819e620c3d586c108836931ce19ec3f4",
+  "cold_reload_models_verified": 10,
+  "training_replay_seed": 13100,
+  "training_replay_mse": 0.006944607011973858,
+  "original_defaults_preserved": true,
+  "additional_trainable_parameters": 0
+}

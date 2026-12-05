@@ -1,0 +1,135 @@
+{
+  "status": "complete",
+  "created": "2026-12-05T16:41:41.938441+00:00",
+  "seeds": [
+    22100,
+    22101,
+    22102,
+    22103,
+    22104,
+    22105,
+    22106,
+    22107,
+    22108,
+    22109
+  ],
+  "arms": [
+    "msconv",
+    "no_msconv",
+    "no_fft"
+  ],
+  "fractions": [
+    [
+      0.4,
+      0.5,
+      0.6
+    ],
+    [
+      0.6,
+      0.7,
+      0.8
+    ],
+    [
+      0.8,
+      0.9,
+      1.0
+    ]
+  ],
+  "epochs": 20,
+  "data_sha256": "2510894dec6a6d7cbcaa577d6073b2044061f65a9d3b76dba13056f0ac528a4f",
+  "source_sha256": {
+    "/data/dev/foreblocks/transfer_learning/reviewer_response/msconv_regime_study/study.py": "ce52da643a4548875ec2f8fa94c515bd9d732f41c1a847cec68c65384d9a3e50",
+    "/data/dev/foreblocks/transfer_learning/reviewer_response/msconv_regime_study/autoresearch.md": "2d4d6af1a01b73e84f6e3ed595159f2e4d0c73d263da65d19cb5ca41e83d63c9",
+    "/data/dev/foreblocks/transfer_learning/reviewer_response/single_model_goal/single_model.py": "f82504a8e518e62b106839d5d0d081a0819e620c3d586c108836931ce19ec3f4",
+    "/data/dev/foreblocks/transfer_learning/reviewer_response/single_model_goal/anchored.py": "9fd6fca577f7b52bcc75a6e5754b384b197575d622ccd9e107f5176e097ece85",
+    "/data/dev/foreblocks/transfer_learning/reviewer_response/reproduction/new_api.py": "56d9ade1b1e049f63c2ade7bc5ecf9618f17d09564278ad70c7f6550c73e1e70",
+    "/data/dev/foreblocks/src/foreblocks/nn/heads/blocks/multiscale_conv_head.py": "b2b1c82f89987e2ee566ff5d6d721b8c28f9694bd547d9dde4e9910ec0334f8c",
+    "/data/dev/foreblocks/src/foreblocks/models/forecasting.py": "54c6e4e4a417b1047a465e4507e3e34714c7e236f8f1c9046e1ca75129425557"
+  },
+  "torch_version": "2.14.0+cu130",
+  "device": "NVIDIA GeForce RTX 5090",
+  "num_windows": 6960,
+  "scoring_used_for_checkpoint_selection": false,
+  "untouched_raw_data_test": false,
+  "folds": [
+    {
+      "fold": 1,
+      "thresholds": {
+        "persistence_error": 0.0003513681331484109,
+        "volatility": 0.005691194825535211,
+        "trend": 0.23681019619107246,
+        "last_jump": 0.005699225701391697
+      },
+      "train_origins": 2784,
+      "inner_origins": 692,
+      "scoring_origins": 692,
+      "ranges": {
+        "train": [
+          0,
+          2783
+        ],
+        "dev": [
+          2788,
+          3479
+        ],
+        "score": [
+          3484,
+          4175
+        ]
+      }
+    },
+    {
+      "fold": 2,
+      "thresholds": {
+        "persistence_error": 0.0005877447079814635,
+        "volatility": 0.006683782940648564,
+        "trend": 0.32380281388759613,
+        "last_jump": 0.007431797683238983
+      },
+      "train_origins": 4176,
+      "inner_origins": 692,
+      "scoring_origins": 692,
+      "ranges": {
+        "train": [
+          0,
+          4175
+        ],
+        "dev": [
+          4180,
+          4871
+        ],
+        "score": [
+          4876,
+          5567
+        ]
+      }
+    },
+    {
+      "fold": 3,
+      "thresholds": {
+        "persistence_error": 0.0017204649800798943,
+        "volatility": 0.013575584172660892,
+        "trend": 0.5121363122016191,
+        "last_jump": 0.012646559625864029
+      },
+      "train_origins": 5568,
+      "inner_origins": 692,
+      "scoring_origins": 692,
+      "ranges": {
+        "train": [
+          0,
+          5567
+        ],
+        "dev": [
+          5572,
+          6263
+        ],
+        "score": [
+          6268,
+          6959
+        ]
+      }
+    }
+  ],
+  "completed": "2026-12-05T16:43:59.160911+00:00"
+}

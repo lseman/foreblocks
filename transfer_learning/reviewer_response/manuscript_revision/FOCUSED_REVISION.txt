@@ -1,0 +1,27 @@
+Findings-first manuscript and Docs-only reviewer responses — 5 December 2026
+
+Current outputs:
+- manuscript_only.pdf: paper, bibliography and biographies; no responses or supplement.
+- supplementary_material.pdf: Appendix A with complete regime/control/uncertainty results.
+- manuscript_with_supplement.pdf: both files together with internal cross-references.
+
+The abstract, regime-results section, fold table, new figure and conclusion foreground
+the 13.1% difficult-period MSE reduction, 16.5% MAE reduction, three improving fold
+means and nine of ten paired seed wins. Essential conditionality remains concise
+in the main text. Complete earlier results, all controls and uncertainty sensitivity
+are retained in supplementary_regime_results.tex, with supplementary table/figure
+labels. No experiments, numerical observations or confidence intervals were changed.
+
+Reviewer responses are no longer included by access.tex. The active response document
+is the existing Google Doc; three scoped updates were written and verified in place.
+The previous local LaTeX response is archived outside the manuscript checkout under
+focus_revision_before/ for provenance. No standalone reviewer-response PDF is produced.
+
+The manuscript source compiles to the combined paper/supplement without responses;
+the manuscript-only and supplement-only PDFs are extracted at the Appendix A boundary.
+All references resolve in the combined build. Supplementary cross-references in the
+split manuscript refer to the accompanying supplementary PDF.
+
+The new figure shows all three block lengths and both 95%/97.5% intervals. Main-text
+figure/result pages were visually inspected. IEEE pdfLaTeX/BibTeX build succeeds;
+existing template/font warnings remain. No manuscript changes were pushed remotely.

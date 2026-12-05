@@ -1,0 +1,1589 @@
+{
+  "summary": {
+    "total": 5936917,
+    "trainable": 5936917,
+    "non_trainable": 0
+  },
+  "tree": {
+    "name": "ForecastingModel",
+    "type": "ForecastingModel",
+    "num_params": 0,
+    "trainable_params": 0,
+    "children": [
+      {
+        "name": "input_preprocessor",
+        "type": "BaseHead",
+        "num_params": 0,
+        "trainable_params": 0,
+        "children": [
+          {
+            "name": "module",
+            "type": "Identity",
+            "num_params": 0,
+            "trainable_params": 0,
+            "children": []
+          }
+        ]
+      },
+      {
+        "name": "output_postprocessor",
+        "type": "BaseHead",
+        "num_params": 0,
+        "trainable_params": 0,
+        "children": [
+          {
+            "name": "module",
+            "type": "Identity",
+            "num_params": 0,
+            "trainable_params": 0,
+            "children": []
+          }
+        ]
+      },
+      {
+        "name": "input_normalization",
+        "type": "BaseHead",
+        "num_params": 0,
+        "trainable_params": 0,
+        "children": [
+          {
+            "name": "module",
+            "type": "Identity",
+            "num_params": 0,
+            "trainable_params": 0,
+            "children": []
+          }
+        ]
+      },
+      {
+        "name": "output_normalization",
+        "type": "BaseHead",
+        "num_params": 0,
+        "trainable_params": 0,
+        "children": [
+          {
+            "name": "module",
+            "type": "Identity",
+            "num_params": 0,
+            "trainable_params": 0,
+            "children": []
+          }
+        ]
+      },
+      {
+        "name": "output_block",
+        "type": "BaseHead",
+        "num_params": 0,
+        "trainable_params": 0,
+        "children": [
+          {
+            "name": "module",
+            "type": "Identity",
+            "num_params": 0,
+            "trainable_params": 0,
+            "children": []
+          }
+        ]
+      },
+      {
+        "name": "encoder",
+        "type": "TransformerEncoder",
+        "num_params": 0,
+        "trainable_params": 0,
+        "children": [
+          {
+            "name": "input_adapter",
+            "type": "Linear",
+            "num_params": 512,
+            "trainable_params": 512,
+            "children": []
+          },
+          {
+            "name": "pos_encoder",
+            "type": "PositionalEncoding",
+            "num_params": 0,
+            "trainable_params": 0,
+            "children": [
+              {
+                "name": "dropout",
+                "type": "Dropout",
+                "num_params": 0,
+                "trainable_params": 0,
+                "children": []
+              }
+            ]
+          },
+          {
+            "name": "layers",
+            "type": "ModuleList",
+            "num_params": 0,
+            "trainable_params": 0,
+            "children": [
+              {
+                "name": "0",
+                "type": "TransformerEncoderLayer",
+                "num_params": 0,
+                "trainable_params": 0,
+                "children": [
+                  {
+                    "name": "feed_forward",
+                    "type": "FeedForwardBlock",
+                    "num_params": 0,
+                    "trainable_params": 0,
+                    "children": [
+                      {
+                        "name": "block",
+                        "type": "_StandardFeedForwardBlock",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": [
+                          {
+                            "name": "w1",
+                            "type": "Linear",
+                            "num_params": 87296,
+                            "trainable_params": 87296,
+                            "children": []
+                          },
+                          {
+                            "name": "w2",
+                            "type": "Linear",
+                            "num_params": 87296,
+                            "trainable_params": 87296,
+                            "children": []
+                          },
+                          {
+                            "name": "w3",
+                            "type": "Linear",
+                            "num_params": 87296,
+                            "trainable_params": 87296,
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": "attn_norm",
+                    "type": "NormWrapper",
+                    "num_params": 0,
+                    "trainable_params": 0,
+                    "children": [
+                      {
+                        "name": "norm",
+                        "type": "RMSNorm",
+                        "num_params": 256,
+                        "trainable_params": 256,
+                        "children": []
+                      },
+                      {
+                        "name": "dropout",
+                        "type": "Dropout",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "name": "ff_norm",
+                    "type": "NormWrapper",
+                    "num_params": 0,
+                    "trainable_params": 0,
+                    "children": [
+                      {
+                        "name": "norm",
+                        "type": "RMSNorm",
+                        "num_params": 256,
+                        "trainable_params": 256,
+                        "children": []
+                      },
+                      {
+                        "name": "dropout",
+                        "type": "Dropout",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "name": "_attn_backend_standard",
+                    "type": "MultiAttention",
+                    "num_params": 0,
+                    "trainable_params": 0,
+                    "children": [
+                      {
+                        "name": "q_proj",
+                        "type": "Linear",
+                        "num_params": 65536,
+                        "trainable_params": 65536,
+                        "children": []
+                      },
+                      {
+                        "name": "out_proj",
+                        "type": "Sequential",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": [
+                          {
+                            "name": "0",
+                            "type": "Linear",
+                            "num_params": 262144,
+                            "trainable_params": 262144,
+                            "children": []
+                          },
+                          {
+                            "name": "1",
+                            "type": "SiLU",
+                            "num_params": 0,
+                            "trainable_params": 0,
+                            "children": []
+                          },
+                          {
+                            "name": "2",
+                            "type": "Linear",
+                            "num_params": 262144,
+                            "trainable_params": 262144,
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "name": "dropout",
+                        "type": "Dropout",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": []
+                      },
+                      {
+                        "name": "kv_down_proj",
+                        "type": "Linear",
+                        "num_params": 16384,
+                        "trainable_params": 16384,
+                        "children": []
+                      },
+                      {
+                        "name": "k_up_proj",
+                        "type": "Linear",
+                        "num_params": 16384,
+                        "trainable_params": 16384,
+                        "children": []
+                      },
+                      {
+                        "name": "v_up_proj",
+                        "type": "Linear",
+                        "num_params": 16384,
+                        "trainable_params": 16384,
+                        "children": []
+                      },
+                      {
+                        "name": "rotary_emb",
+                        "type": "RotaryEmbedding",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "1",
+                "type": "TransformerEncoderLayer",
+                "num_params": 0,
+                "trainable_params": 0,
+                "children": [
+                  {
+                    "name": "feed_forward",
+                    "type": "FeedForwardBlock",
+                    "num_params": 0,
+                    "trainable_params": 0,
+                    "children": [
+                      {
+                        "name": "block",
+                        "type": "_StandardFeedForwardBlock",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": [
+                          {
+                            "name": "w1",
+                            "type": "Linear",
+                            "num_params": 87296,
+                            "trainable_params": 87296,
+                            "children": []
+                          },
+                          {
+                            "name": "w2",
+                            "type": "Linear",
+                            "num_params": 87296,
+                            "trainable_params": 87296,
+                            "children": []
+                          },
+                          {
+                            "name": "w3",
+                            "type": "Linear",
+                            "num_params": 87296,
+                            "trainable_params": 87296,
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": "attn_norm",
+                    "type": "NormWrapper",
+                    "num_params": 0,
+                    "trainable_params": 0,
+                    "children": [
+                      {
+                        "name": "norm",
+                        "type": "RMSNorm",
+                        "num_params": 256,
+                        "trainable_params": 256,
+                        "children": []
+                      },
+                      {
+                        "name": "dropout",
+                        "type": "Dropout",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "name": "ff_norm",
+                    "type": "NormWrapper",
+                    "num_params": 0,
+                    "trainable_params": 0,
+                    "children": [
+                      {
+                        "name": "norm",
+                        "type": "RMSNorm",
+                        "num_params": 256,
+                        "trainable_params": 256,
+                        "children": []
+                      },
+                      {
+                        "name": "dropout",
+                        "type": "Dropout",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "name": "_attn_backend_standard",
+                    "type": "MultiAttention",
+                    "num_params": 0,
+                    "trainable_params": 0,
+                    "children": [
+                      {
+                        "name": "q_proj",
+                        "type": "Linear",
+                        "num_params": 65536,
+                        "trainable_params": 65536,
+                        "children": []
+                      },
+                      {
+                        "name": "out_proj",
+                        "type": "Sequential",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": [
+                          {
+                            "name": "0",
+                            "type": "Linear",
+                            "num_params": 262144,
+                            "trainable_params": 262144,
+                            "children": []
+                          },
+                          {
+                            "name": "1",
+                            "type": "SiLU",
+                            "num_params": 0,
+                            "trainable_params": 0,
+                            "children": []
+                          },
+                          {
+                            "name": "2",
+                            "type": "Linear",
+                            "num_params": 262144,
+                            "trainable_params": 262144,
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "name": "dropout",
+                        "type": "Dropout",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": []
+                      },
+                      {
+                        "name": "kv_down_proj",
+                        "type": "Linear",
+                        "num_params": 16384,
+                        "trainable_params": 16384,
+                        "children": []
+                      },
+                      {
+                        "name": "k_up_proj",
+                        "type": "Linear",
+                        "num_params": 16384,
+                        "trainable_params": 16384,
+                        "children": []
+                      },
+                      {
+                        "name": "v_up_proj",
+                        "type": "Linear",
+                        "num_params": 16384,
+                        "trainable_params": 16384,
+                        "children": []
+                      },
+                      {
+                        "name": "rotary_emb",
+                        "type": "RotaryEmbedding",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "final_norm",
+            "type": "RMSNorm",
+            "num_params": 256,
+            "trainable_params": 256,
+            "children": []
+          },
+          {
+            "name": "patcher",
+            "type": "PatchTokenizer",
+            "num_params": 0,
+            "trainable_params": 0,
+            "children": [
+              {
+                "name": "proj",
+                "type": "Linear",
+                "num_params": 1048832,
+                "trainable_params": 1048832,
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "decoder",
+        "type": "TransformerDecoder",
+        "num_params": 0,
+        "trainable_params": 0,
+        "children": [
+          {
+            "name": "input_adapter",
+            "type": "Linear",
+            "num_params": 512,
+            "trainable_params": 512,
+            "children": []
+          },
+          {
+            "name": "pos_encoder",
+            "type": "PositionalEncoding",
+            "num_params": 0,
+            "trainable_params": 0,
+            "children": [
+              {
+                "name": "dropout",
+                "type": "Dropout",
+                "num_params": 0,
+                "trainable_params": 0,
+                "children": []
+              }
+            ]
+          },
+          {
+            "name": "layers",
+            "type": "ModuleList",
+            "num_params": 0,
+            "trainable_params": 0,
+            "children": [
+              {
+                "name": "0",
+                "type": "TransformerDecoderLayer",
+                "num_params": 0,
+                "trainable_params": 0,
+                "children": [
+                  {
+                    "name": "feed_forward",
+                    "type": "FeedForwardBlock",
+                    "num_params": 0,
+                    "trainable_params": 0,
+                    "children": [
+                      {
+                        "name": "block",
+                        "type": "_StandardFeedForwardBlock",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": [
+                          {
+                            "name": "w1",
+                            "type": "Linear",
+                            "num_params": 87296,
+                            "trainable_params": 87296,
+                            "children": []
+                          },
+                          {
+                            "name": "w2",
+                            "type": "Linear",
+                            "num_params": 87296,
+                            "trainable_params": 87296,
+                            "children": []
+                          },
+                          {
+                            "name": "w3",
+                            "type": "Linear",
+                            "num_params": 87296,
+                            "trainable_params": 87296,
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": "cross_attn",
+                    "type": "MultiAttention",
+                    "num_params": 0,
+                    "trainable_params": 0,
+                    "children": [
+                      {
+                        "name": "q_proj",
+                        "type": "Linear",
+                        "num_params": 65536,
+                        "trainable_params": 65536,
+                        "children": []
+                      },
+                      {
+                        "name": "out_proj",
+                        "type": "Sequential",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": [
+                          {
+                            "name": "0",
+                            "type": "Linear",
+                            "num_params": 262144,
+                            "trainable_params": 262144,
+                            "children": []
+                          },
+                          {
+                            "name": "1",
+                            "type": "SiLU",
+                            "num_params": 0,
+                            "trainable_params": 0,
+                            "children": []
+                          },
+                          {
+                            "name": "2",
+                            "type": "Linear",
+                            "num_params": 262144,
+                            "trainable_params": 262144,
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "name": "dropout",
+                        "type": "Dropout",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": []
+                      },
+                      {
+                        "name": "kv_down_proj",
+                        "type": "Linear",
+                        "num_params": 16384,
+                        "trainable_params": 16384,
+                        "children": []
+                      },
+                      {
+                        "name": "k_up_proj",
+                        "type": "Linear",
+                        "num_params": 16384,
+                        "trainable_params": 16384,
+                        "children": []
+                      },
+                      {
+                        "name": "v_up_proj",
+                        "type": "Linear",
+                        "num_params": 16384,
+                        "trainable_params": 16384,
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "name": "self_attn_norm",
+                    "type": "NormWrapper",
+                    "num_params": 0,
+                    "trainable_params": 0,
+                    "children": [
+                      {
+                        "name": "norm",
+                        "type": "RMSNorm",
+                        "num_params": 256,
+                        "trainable_params": 256,
+                        "children": []
+                      },
+                      {
+                        "name": "dropout",
+                        "type": "Dropout",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "name": "cross_attn_norm",
+                    "type": "NormWrapper",
+                    "num_params": 0,
+                    "trainable_params": 0,
+                    "children": [
+                      {
+                        "name": "norm",
+                        "type": "RMSNorm",
+                        "num_params": 256,
+                        "trainable_params": 256,
+                        "children": []
+                      },
+                      {
+                        "name": "dropout",
+                        "type": "Dropout",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "name": "ff_norm",
+                    "type": "NormWrapper",
+                    "num_params": 0,
+                    "trainable_params": 0,
+                    "children": [
+                      {
+                        "name": "norm",
+                        "type": "RMSNorm",
+                        "num_params": 256,
+                        "trainable_params": 256,
+                        "children": []
+                      },
+                      {
+                        "name": "dropout",
+                        "type": "Dropout",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "name": "_attn_backend_standard",
+                    "type": "MultiAttention",
+                    "num_params": 0,
+                    "trainable_params": 0,
+                    "children": [
+                      {
+                        "name": "q_proj",
+                        "type": "Linear",
+                        "num_params": 65536,
+                        "trainable_params": 65536,
+                        "children": []
+                      },
+                      {
+                        "name": "out_proj",
+                        "type": "Sequential",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": [
+                          {
+                            "name": "0",
+                            "type": "Linear",
+                            "num_params": 262144,
+                            "trainable_params": 262144,
+                            "children": []
+                          },
+                          {
+                            "name": "1",
+                            "type": "SiLU",
+                            "num_params": 0,
+                            "trainable_params": 0,
+                            "children": []
+                          },
+                          {
+                            "name": "2",
+                            "type": "Linear",
+                            "num_params": 262144,
+                            "trainable_params": 262144,
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "name": "dropout",
+                        "type": "Dropout",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": []
+                      },
+                      {
+                        "name": "kv_down_proj",
+                        "type": "Linear",
+                        "num_params": 16384,
+                        "trainable_params": 16384,
+                        "children": []
+                      },
+                      {
+                        "name": "k_up_proj",
+                        "type": "Linear",
+                        "num_params": 16384,
+                        "trainable_params": 16384,
+                        "children": []
+                      },
+                      {
+                        "name": "v_up_proj",
+                        "type": "Linear",
+                        "num_params": 16384,
+                        "trainable_params": 16384,
+                        "children": []
+                      },
+                      {
+                        "name": "rotary_emb",
+                        "type": "RotaryEmbedding",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "1",
+                "type": "TransformerDecoderLayer",
+                "num_params": 0,
+                "trainable_params": 0,
+                "children": [
+                  {
+                    "name": "feed_forward",
+                    "type": "FeedForwardBlock",
+                    "num_params": 0,
+                    "trainable_params": 0,
+                    "children": [
+                      {
+                        "name": "block",
+                        "type": "_StandardFeedForwardBlock",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": [
+                          {
+                            "name": "w1",
+                            "type": "Linear",
+                            "num_params": 87296,
+                            "trainable_params": 87296,
+                            "children": []
+                          },
+                          {
+                            "name": "w2",
+                            "type": "Linear",
+                            "num_params": 87296,
+                            "trainable_params": 87296,
+                            "children": []
+                          },
+                          {
+                            "name": "w3",
+                            "type": "Linear",
+                            "num_params": 87296,
+                            "trainable_params": 87296,
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": "cross_attn",
+                    "type": "MultiAttention",
+                    "num_params": 0,
+                    "trainable_params": 0,
+                    "children": [
+                      {
+                        "name": "q_proj",
+                        "type": "Linear",
+                        "num_params": 65536,
+                        "trainable_params": 65536,
+                        "children": []
+                      },
+                      {
+                        "name": "out_proj",
+                        "type": "Sequential",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": [
+                          {
+                            "name": "0",
+                            "type": "Linear",
+                            "num_params": 262144,
+                            "trainable_params": 262144,
+                            "children": []
+                          },
+                          {
+                            "name": "1",
+                            "type": "SiLU",
+                            "num_params": 0,
+                            "trainable_params": 0,
+                            "children": []
+                          },
+                          {
+                            "name": "2",
+                            "type": "Linear",
+                            "num_params": 262144,
+                            "trainable_params": 262144,
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "name": "dropout",
+                        "type": "Dropout",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": []
+                      },
+                      {
+                        "name": "kv_down_proj",
+                        "type": "Linear",
+                        "num_params": 16384,
+                        "trainable_params": 16384,
+                        "children": []
+                      },
+                      {
+                        "name": "k_up_proj",
+                        "type": "Linear",
+                        "num_params": 16384,
+                        "trainable_params": 16384,
+                        "children": []
+                      },
+                      {
+                        "name": "v_up_proj",
+                        "type": "Linear",
+                        "num_params": 16384,
+                        "trainable_params": 16384,
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "name": "self_attn_norm",
+                    "type": "NormWrapper",
+                    "num_params": 0,
+                    "trainable_params": 0,
+                    "children": [
+                      {
+                        "name": "norm",
+                        "type": "RMSNorm",
+                        "num_params": 256,
+                        "trainable_params": 256,
+                        "children": []
+                      },
+                      {
+                        "name": "dropout",
+                        "type": "Dropout",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "name": "cross_attn_norm",
+                    "type": "NormWrapper",
+                    "num_params": 0,
+                    "trainable_params": 0,
+                    "children": [
+                      {
+                        "name": "norm",
+                        "type": "RMSNorm",
+                        "num_params": 256,
+                        "trainable_params": 256,
+                        "children": []
+                      },
+                      {
+                        "name": "dropout",
+                        "type": "Dropout",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "name": "ff_norm",
+                    "type": "NormWrapper",
+                    "num_params": 0,
+                    "trainable_params": 0,
+                    "children": [
+                      {
+                        "name": "norm",
+                        "type": "RMSNorm",
+                        "num_params": 256,
+                        "trainable_params": 256,
+                        "children": []
+                      },
+                      {
+                        "name": "dropout",
+                        "type": "Dropout",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "name": "_attn_backend_standard",
+                    "type": "MultiAttention",
+                    "num_params": 0,
+                    "trainable_params": 0,
+                    "children": [
+                      {
+                        "name": "q_proj",
+                        "type": "Linear",
+                        "num_params": 65536,
+                        "trainable_params": 65536,
+                        "children": []
+                      },
+                      {
+                        "name": "out_proj",
+                        "type": "Sequential",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": [
+                          {
+                            "name": "0",
+                            "type": "Linear",
+                            "num_params": 262144,
+                            "trainable_params": 262144,
+                            "children": []
+                          },
+                          {
+                            "name": "1",
+                            "type": "SiLU",
+                            "num_params": 0,
+                            "trainable_params": 0,
+                            "children": []
+                          },
+                          {
+                            "name": "2",
+                            "type": "Linear",
+                            "num_params": 262144,
+                            "trainable_params": 262144,
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "name": "dropout",
+                        "type": "Dropout",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": []
+                      },
+                      {
+                        "name": "kv_down_proj",
+                        "type": "Linear",
+                        "num_params": 16384,
+                        "trainable_params": 16384,
+                        "children": []
+                      },
+                      {
+                        "name": "k_up_proj",
+                        "type": "Linear",
+                        "num_params": 16384,
+                        "trainable_params": 16384,
+                        "children": []
+                      },
+                      {
+                        "name": "v_up_proj",
+                        "type": "Linear",
+                        "num_params": 16384,
+                        "trainable_params": 16384,
+                        "children": []
+                      },
+                      {
+                        "name": "rotary_emb",
+                        "type": "RotaryEmbedding",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "final_norm",
+            "type": "RMSNorm",
+            "num_params": 256,
+            "trainable_params": 256,
+            "children": []
+          },
+          {
+            "name": "output_projection",
+            "type": "Linear",
+            "num_params": 257,
+            "trainable_params": 257,
+            "children": []
+          }
+        ]
+      },
+      {
+        "name": "head",
+        "type": "Identity",
+        "num_params": 0,
+        "trainable_params": 0,
+        "children": []
+      },
+      {
+        "name": "dec_init_proj",
+        "type": "Identity",
+        "num_params": 0,
+        "trainable_params": 0,
+        "children": []
+      },
+      {
+        "name": "dec_feedback_proj",
+        "type": "Identity",
+        "num_params": 0,
+        "trainable_params": 0,
+        "children": []
+      },
+      {
+        "name": "output_head",
+        "type": "Sequential",
+        "num_params": 0,
+        "trainable_params": 0,
+        "children": [
+          {
+            "name": "0",
+            "type": "Linear",
+            "num_params": 2080,
+            "trainable_params": 2080,
+            "children": []
+          },
+          {
+            "name": "1",
+            "type": "GELU",
+            "num_params": 0,
+            "trainable_params": 0,
+            "children": []
+          },
+          {
+            "name": "2",
+            "type": "Linear",
+            "num_params": 33,
+            "trainable_params": 33,
+            "children": []
+          }
+        ]
+      },
+      {
+        "name": "project_output",
+        "type": "Identity",
+        "num_params": 0,
+        "trainable_params": 0,
+        "children": []
+      },
+      {
+        "name": "head_composer",
+        "type": "HeadComposer",
+        "num_params": 0,
+        "trainable_params": 0,
+        "children": [
+          {
+            "name": "parallel_heads",
+            "type": "ModuleList",
+            "num_params": 0,
+            "trainable_params": 0,
+            "children": []
+          },
+          {
+            "name": "serial_heads",
+            "type": "ModuleList",
+            "num_params": 0,
+            "trainable_params": 0,
+            "children": [
+              {
+                "name": "0",
+                "type": "MultiScalePyramidHead",
+                "num_params": 0,
+                "trainable_params": 0,
+                "children": [
+                  {
+                    "name": "module",
+                    "type": "MultiScalePyramid",
+                    "num_params": 0,
+                    "trainable_params": 0,
+                    "children": [
+                      {
+                        "name": "_chan_mixer",
+                        "type": "_ChannelMixer",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": [
+                          {
+                            "name": "ln",
+                            "type": "LayerNorm",
+                            "num_params": 2,
+                            "trainable_params": 2,
+                            "children": []
+                          },
+                          {
+                            "name": "fc1",
+                            "type": "Linear",
+                            "num_params": 8,
+                            "trainable_params": 8,
+                            "children": []
+                          },
+                          {
+                            "name": "act",
+                            "type": "GELU",
+                            "num_params": 0,
+                            "trainable_params": 0,
+                            "children": []
+                          },
+                          {
+                            "name": "drop",
+                            "type": "Identity",
+                            "num_params": 0,
+                            "trainable_params": 0,
+                            "children": []
+                          },
+                          {
+                            "name": "fc2",
+                            "type": "Linear",
+                            "num_params": 5,
+                            "trainable_params": 5,
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "name": "_filters",
+                        "type": "ModuleList",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": [
+                          {
+                            "name": "0",
+                            "type": "_ScaleFFTFilter",
+                            "num_params": 52,
+                            "trainable_params": 52,
+                            "children": []
+                          },
+                          {
+                            "name": "1",
+                            "type": "_ScaleFFTFilter",
+                            "num_params": 26,
+                            "trainable_params": 26,
+                            "children": []
+                          },
+                          {
+                            "name": "2",
+                            "type": "_ScaleFFTFilter",
+                            "num_params": 14,
+                            "trainable_params": 14,
+                            "children": []
+                          },
+                          {
+                            "name": "3",
+                            "type": "_ScaleFFTFilter",
+                            "num_params": 8,
+                            "trainable_params": 8,
+                            "children": []
+                          },
+                          {
+                            "name": "4",
+                            "type": "_ScaleFFTFilter",
+                            "num_params": 4,
+                            "trainable_params": 4,
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "name": "_fuse_proj",
+                        "type": "ModuleList",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": [
+                          {
+                            "name": "0",
+                            "type": "_ChannelwiseProj",
+                            "num_params": 0,
+                            "trainable_params": 0,
+                            "children": [
+                              {
+                                "name": "dw1x1",
+                                "type": "Conv1d",
+                                "num_params": 2,
+                                "trainable_params": 2,
+                                "children": []
+                              },
+                              {
+                                "name": "act",
+                                "type": "GELU",
+                                "num_params": 0,
+                                "trainable_params": 0,
+                                "children": []
+                              },
+                              {
+                                "name": "drop",
+                                "type": "Identity",
+                                "num_params": 0,
+                                "trainable_params": 0,
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "name": "1",
+                            "type": "_ChannelwiseProj",
+                            "num_params": 0,
+                            "trainable_params": 0,
+                            "children": [
+                              {
+                                "name": "dw1x1",
+                                "type": "Conv1d",
+                                "num_params": 2,
+                                "trainable_params": 2,
+                                "children": []
+                              },
+                              {
+                                "name": "act",
+                                "type": "GELU",
+                                "num_params": 0,
+                                "trainable_params": 0,
+                                "children": []
+                              },
+                              {
+                                "name": "drop",
+                                "type": "Identity",
+                                "num_params": 0,
+                                "trainable_params": 0,
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "name": "2",
+                            "type": "_ChannelwiseProj",
+                            "num_params": 0,
+                            "trainable_params": 0,
+                            "children": [
+                              {
+                                "name": "dw1x1",
+                                "type": "Conv1d",
+                                "num_params": 2,
+                                "trainable_params": 2,
+                                "children": []
+                              },
+                              {
+                                "name": "act",
+                                "type": "GELU",
+                                "num_params": 0,
+                                "trainable_params": 0,
+                                "children": []
+                              },
+                              {
+                                "name": "drop",
+                                "type": "Identity",
+                                "num_params": 0,
+                                "trainable_params": 0,
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "name": "3",
+                            "type": "_ChannelwiseProj",
+                            "num_params": 0,
+                            "trainable_params": 0,
+                            "children": [
+                              {
+                                "name": "dw1x1",
+                                "type": "Conv1d",
+                                "num_params": 2,
+                                "trainable_params": 2,
+                                "children": []
+                              },
+                              {
+                                "name": "act",
+                                "type": "GELU",
+                                "num_params": 0,
+                                "trainable_params": 0,
+                                "children": []
+                              },
+                              {
+                                "name": "drop",
+                                "type": "Identity",
+                                "num_params": 0,
+                                "trainable_params": 0,
+                                "children": []
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "name": "_refine_blocks",
+                        "type": "ModuleList",
+                        "num_params": 0,
+                        "trainable_params": 0,
+                        "children": [
+                          {
+                            "name": "0",
+                            "type": "_ResidualRefinementBlock",
+                            "num_params": 0,
+                            "trainable_params": 0,
+                            "children": [
+                              {
+                                "name": "net",
+                                "type": "Sequential",
+                                "num_params": 0,
+                                "trainable_params": 0,
+                                "children": [
+                                  {
+                                    "name": "0",
+                                    "type": "Conv1d",
+                                    "num_params": 16,
+                                    "trainable_params": 16,
+                                    "children": []
+                                  },
+                                  {
+                                    "name": "1",
+                                    "type": "GELU",
+                                    "num_params": 0,
+                                    "trainable_params": 0,
+                                    "children": []
+                                  },
+                                  {
+                                    "name": "2",
+                                    "type": "Identity",
+                                    "num_params": 0,
+                                    "trainable_params": 0,
+                                    "children": []
+                                  },
+                                  {
+                                    "name": "3",
+                                    "type": "Conv1d",
+                                    "num_params": 5,
+                                    "trainable_params": 5,
+                                    "children": []
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "name": "1",
+                            "type": "_ResidualRefinementBlock",
+                            "num_params": 0,
+                            "trainable_params": 0,
+                            "children": [
+                              {
+                                "name": "net",
+                                "type": "Sequential",
+                                "num_params": 0,
+                                "trainable_params": 0,
+                                "children": [
+                                  {
+                                    "name": "0",
+                                    "type": "Conv1d",
+                                    "num_params": 16,
+                                    "trainable_params": 16,
+                                    "children": []
+                                  },
+                                  {
+                                    "name": "1",
+                                    "type": "GELU",
+                                    "num_params": 0,
+                                    "trainable_params": 0,
+                                    "children": []
+                                  },
+                                  {
+                                    "name": "2",
+                                    "type": "Identity",
+                                    "num_params": 0,
+                                    "trainable_params": 0,
+                                    "children": []
+                                  },
+                                  {
+                                    "name": "3",
+                                    "type": "Conv1d",
+                                    "num_params": 5,
+                                    "trainable_params": 5,
+                                    "children": []
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "name": "2",
+                            "type": "_ResidualRefinementBlock",
+                            "num_params": 0,
+                            "trainable_params": 0,
+                            "children": [
+                              {
+                                "name": "net",
+                                "type": "Sequential",
+                                "num_params": 0,
+                                "trainable_params": 0,
+                                "children": [
+                                  {
+                                    "name": "0",
+                                    "type": "Conv1d",
+                                    "num_params": 16,
+                                    "trainable_params": 16,
+                                    "children": []
+                                  },
+                                  {
+                                    "name": "1",
+                                    "type": "GELU",
+                                    "num_params": 0,
+                                    "trainable_params": 0,
+                                    "children": []
+                                  },
+                                  {
+                                    "name": "2",
+                                    "type": "Identity",
+                                    "num_params": 0,
+                                    "trainable_params": 0,
+                                    "children": []
+                                  },
+                                  {
+                                    "name": "3",
+                                    "type": "Conv1d",
+                                    "num_params": 5,
+                                    "trainable_params": 5,
+                                    "children": []
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "name": "3",
+                            "type": "_ResidualRefinementBlock",
+                            "num_params": 0,
+                            "trainable_params": 0,
+                            "children": [
+                              {
+                                "name": "net",
+                                "type": "Sequential",
+                                "num_params": 0,
+                                "trainable_params": 0,
+                                "children": [
+                                  {
+                                    "name": "0",
+                                    "type": "Conv1d",
+                                    "num_params": 16,
+                                    "trainable_params": 16,
+                                    "children": []
+                                  },
+                                  {
+                                    "name": "1",
+                                    "type": "GELU",
+                                    "num_params": 0,
+                                    "trainable_params": 0,
+                                    "children": []
+                                  },
+                                  {
+                                    "name": "2",
+                                    "type": "Identity",
+                                    "num_params": 0,
+                                    "trainable_params": 0,
+                                    "children": []
+                                  },
+                                  {
+                                    "name": "3",
+                                    "type": "Conv1d",
+                                    "num_params": 5,
+                                    "trainable_params": 5,
+                                    "children": []
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "projection_registry",
+            "type": "ProjectionRegistry",
+            "num_params": 0,
+            "trainable_params": 0,
+            "children": [
+              {
+                "name": "registry",
+                "type": "ModuleDict",
+                "num_params": 0,
+                "trainable_params": 0,
+                "children": []
+              }
+            ]
+          },
+          {
+            "name": "parallel_mix_logits",
+            "type": "ParameterList",
+            "num_params": 0,
+            "trainable_params": 0,
+            "children": []
+          },
+          {
+            "name": "state_manager",
+            "type": "HeadStateManager",
+            "num_params": 0,
+            "trainable_params": 0,
+            "children": [
+              {
+                "name": "_alphas",
+                "type": "ParameterDict",
+                "num_params": 0,
+                "trainable_params": 0,
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

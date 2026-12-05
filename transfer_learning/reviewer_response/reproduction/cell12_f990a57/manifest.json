@@ -1,0 +1,31 @@
+{
+  "status": "complete",
+  "cell": 12,
+  "historical_library_candidate": "f990a57",
+  "proven_runtime_revision": false,
+  "source": "S.DO FAC\u00c3O",
+  "children": [
+    "CACONDE",
+    "B. BONITA",
+    "A. VERMELHA"
+  ],
+  "child_order_provenance": "Inferred from first three graph children; notebook kernel state not persisted",
+  "model_cfg": {
+    "seq_len": 50,
+    "target_len": 5,
+    "input_size": 1,
+    "output_size": 1,
+    "nhead": 4,
+    "num_encoder_layers": 1,
+    "num_decoder_layers": 1,
+    "dropout": 0.1,
+    "dim_feedforward": 256,
+    "batch_size": 512
+  },
+  "source_epochs": 20,
+  "target_epochs": 20,
+  "runs": 1,
+  "transfer": "Original sequential cascade, same model reused",
+  "split": "Original 80/20 after windowing",
+  "warning": "Faithful function replay with inferred three-target input state; not an independent-transfer protocol or confirmed bitwise historical reproduction"
+}

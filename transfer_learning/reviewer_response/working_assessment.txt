@@ -1,0 +1,235 @@
+Reviewer response working assessment — 5 December 2026
+
+Source: Response to Reviewers - Causal Transfer Learning
+https://docs.google.com/document/d/1SaY4dlJXhi6z4o6HPpMn5iSYjCjpuEAZMooxNFgn5nQ/edit
+Inspected against access.tex, transfer.ipynb, benchmark.py and three saved pickle artifacts.
+This is an evidence inventory and experiment plan, not a completed rebuttal.
+Neither manuscript nor Google Doc has been edited. Historical run provenance remains unresolved.
+
+MAIN INTERPRETATION
+
+Both reviewers accept that the selected pretraining run can help. Their central
+question is whether the graph selects a better source than simpler rules.
+An architecture benchmark and transfer-versus-scratch comparison cannot isolate
+that contribution. A smaller PatchTST score is also insufficient without a
+common evaluation protocol, a persistence reference, and paired uncertainty.
+
+1. SOURCE SELECTION — R1.1, R2.1
+
+What they mean: Does the directed graph improve the decision of which source
+to pretrain on? Does it help each target, rather than just one aggregate score?
+
+Code evidence:
+- Notebook cell 4 uses q<=0.01, a global top-500 edge cap, |correlation|>=0.12,
+  and score=out_degree+5*out_strength. That differs from pure out-strength.
+- Replaying that configuration selects S.DO FACÃO: degree=12,
+  out-strength=5.421305, hybrid score=39.106527.
+- Pure out-strength with the SAME cap and correlation threshold also selects
+  S.DO FACÃO. Thus the score formula difference alone does not change this winner.
+- Default uncapped out-strength selects SANTA CLARA-PR (11.959079).
+  S.DO FACÃO ranks 44th (5.757962). The filtering configuration matters materially.
+- Cell 8 rebuilds mothers_df/children_map using default settings after assigning
+  mother from the earlier top_mothers list. Notebook state is therefore mixed.
+- Saved graph tables have no verified fitting interval. Ranking replay is not
+  proof of training-only discovery or valid multiple-testing control.
+
+Experiment: Freeze a chronological protocol first. Compare the graph-selected
+global source, correlation-only global source, target-specific most-correlated
+source, several prespecified random eligible sources, and scratch. Include
+the uncapped winner as a sensitivity candidate. Exclude target-as-source and
+deduplicate identical candidates. Use identical preprocessing, source updates,
+target updates, tuning budgets, target windows and seed lists. Fine-tune a fresh
+copy of each source checkpoint independently for every target. Export per-target,
+per-seed, per-horizon predictions. Report improvement over scratch and difference
+from correlation/random choices. If selectors choose the same source, disclose
+that the comparison cannot distinguish them for that target.
+
+2. GRANGER VALIDITY — R1.2, R2.3
+
+What they mean: Searching many lag orders and then choosing the smallest p-value
+creates another selection step. Correcting only those minima across pairs does
+not by itself establish the claimed error rate for the whole pipeline. Screening
+pairs on the same observations is another selection step. Nonstationarity and
+shared drivers can also make interpretation misleading.
+
+Evidence: granger_df stores only best_lag,p_min,q_min,significant, not per-lag
+test outputs. There are 2,308 rows, 1,965 marked significant, 112 zero p-values,
+and selected orders up to 48. These are artifact properties, not verification
+of how the p-values were computed. Zero p-values also create tied sort keys
+near global edge truncation; inspect the cutoff and use a deterministic tie rule.
+The graph-generating object 'an' is not defined in this notebook. The available
+foreminer analyzer is not established as the producer of these tables.
+
+Experiment: Reconstruct graph discovery from timestamped training data. Use an
+earlier training subinterval for screening and lag/order selection, then a later
+training subinterval for testing fixed candidates/orders; specify the testing
+family and correction. Check residual temporal dependence and sensitivity to
+the gap between intervals. Record ADF/KPSS diagnostics and transformation choices
+on the graph input; detrending or RevIN alone is not a stationarity verification.
+Compare graph edges and source ranks across training subintervals and reasonable
+lag/filter settings. Preserve the original method as a labeled baseline. Do not
+apply a new correction to old results and present them as unchanged evidence.
+If using within-pair correction instead, regenerate per-lag p-values and define
+the across-pair procedure explicitly; do not claim screening is automatically solved.
+Rainfall/operations data would permit conditional sensitivity analysis. Without
+them, describe directional predictive dependence and acknowledge confounding.
+Simply moving these checks to future work leaves the reviewers' central concern open.
+
+3. PARTITIONS AND LEAKAGE — R1.3, R2.2, R2.5
+
+What they mean: Which observations informed graph choice, transforms, model
+selection and final scores? Could information unavailable at issue time enter
+either the inputs or the choice of source/model?
+
+Evidence:
+- Notebook make_loaders_from_1d builds all L=50,H=5,stride=1 windows and splits
+  the windows 80/20. Last training and first validation target sets share four
+  timestamps. Shared input history is normal; shared training/evaluation labels
+  are the issue. There is no third test split in this loader.
+- Existing R2.2 draft asserts 64/16/20 and says revisions/table have already
+  been made. Neither the notebook nor current manuscript supports that claim.
+  Do not send that response as a description of historical runs.
+- Benchmark helper instead splits the array timeline 80/20 for train/test;
+  its early-stopping default validation length is H, not 16% of the data.
+- Notebook benchmark invocation creates synthetic dates from 2018-01-01 with
+  frequency D, despite the paper's hourly setting. It requests max_steps=5;
+  this is an update budget, not five epochs. Historical Table 5 provenance unknown.
+- Saved arrays: 164 reservoirs; 163 lengths=7014, one length=6959. No date index,
+  original-value field names, inverse transforms or gap masks are stored in them.
+- Local model copies coexist with parent src code; notebook imports older
+  foreblocks.core.heads paths. Pin the exact implementation used for reruns.
+
+Action: Recover raw timestamps and historical run files before claiming actual
+dates or a historical test set. For new runs, choose explicit train/validation/test
+timestamp boundaries; fit graph and transformations only on permitted training
+observations. Keep every training target before the boundary, and every scoring
+target within its own partition. History before a scoring boundary is allowed.
+Reject windows crossing removed gaps; do not concatenate disconnected hours.
+Audit data availability at each forecast origin. Test preprocessing prefix
+invariance by perturbing future observations and checking earlier transformed
+inputs, with training-fitted transforms held fixed. A causal SG filter does not
+repair an interpolation step that already read a future endpoint.
+Produce a table with dates, retained samples, origin counts and each partition's
+role. If 64/16/20 is adopted now, label it a new protocol and rerun affected results.
+
+4. SIMPLE BASELINES AND PATCHTST — R1.4, R1.5, R2.4
+
+What they mean: Slow reservoir changes can make last-observed level hard to beat.
+Is the model's advantage present at all five lead times and robust to randomness
+and temporally dependent forecast errors? Were baseline budgets competitive?
+
+Already run: persistence at every origin with all five targets wholly in the
+last 20% of each saved array. S.DO FACÃO mean MSE=0.0071916501; per-horizon MSE:
+0.0012126371,0.0036181366,0.0065999648,0.0101706794,0.0143568325.
+This is below the paper's 0.0083 numerically, but the scale/protocol are not
+verified as identical. It is a reason to prioritize a controlled rerun, not
+evidence that persistence beats the published model under its original setup.
+All 164 series' results are in persistence_diagnostic.csv.
+
+Next: Evaluate persistence, validation-selected AR/ridge-AR, proposed model and
+PatchTST on exactly the same raw target timestamps, horizons and transformations.
+Fit/select AR only on training/validation, with recursive or direct forecasting
+specified in advance. Record parameter count, update count, tuning trials,
+validation rule, hardware and wall time. Benchmark.py has statistical-baseline,
+multi-seed and timing support, but its current settings are not proof of fair
+historical tuning. Its 'original' scale means its input-array scale; feeding
+already preprocessed arrays cannot restore physical units.
+
+Use at least five matched seeds for the focused rerun as an initial design.
+For paired uncertainty, retain loss differences at common forecast origins and
+resample contiguous time blocks jointly across models/horizons, with block-length
+sensitivity covering dependence beyond the five-step overlap. Do not treat every
+overlapping origin as independent. Report seed variability separately from
+time-series sampling uncertainty, or use a clearly defined hierarchical analysis.
+Report per-horizon differences and an aggregate estimand chosen in advance.
+Paper difference 0.0087-0.0083=0.0004 (about 4.6% MSE reduction) is a point estimate,
+not a significance result.
+
+5. PHYSICAL UNITS, INTERPOLATION AND BARRA BONITA EVENT — R1.6, R2.5
+
+What they mean: How many metres are forecasts wrong by? Does smoothing hide
+operationally important excursions, especially the Figure 13 drop?
+
+Evidence: saved series have positive and negative values and no verified unit/
+transform metadata. The observed scale cannot be certified as raw upstream level.
+The original preprocessing implementation and its fit interval are not present
+in transfer.ipynb. The draft's safe interpolation statement is explicitly
+conditional; do not promote it into an implementation claim without evidence.
+
+Action: Recover raw val_nivelmontante observations, timestamps, quality flags,
+training trend coefficients, any scaling parameters, and missing-data masks.
+Add back the known trend and invert any known affine scaling, then score against
+raw observed levels. Smoothing is not generally invertible: do not claim that
+adding the trend reconstructs unsmoothed observations. Report both smoothed-target
+accuracy and raw-observation accuracy, identifying the target used for training.
+Compare proposed/PatchTST/persistence in metres, overall and on a fixed event
+interval around the Barra Bonita excursion. Show the unsmoothed trajectory and
+measurement quality flags. Define the event interval without searching for the
+model's best interval. Do not infer operational utility from average MSE alone.
+
+6. COST, CONVERGENCE AND DATA EFFICIENCY — R1.7
+
+What they mean: Does transfer reach useful accuracy sooner or with less target
+history, and is this still true after accounting for pretraining cost?
+
+Evidence: current transfer functions train the same init_model object in place;
+later targets can inherit earlier targets' updates. Cascade routines explicitly
+preserve this behavior. One early routine comments out scratch runs and contains
+print(pato), which stops execution unless that name exists in notebook state.
+Several definitions overwrite each other. This notebook is exploratory evidence,
+not an executable record establishing independent mother-to-child comparisons.
+
+Experiment: Independent checkpoint copy per source/target/seed. Equal target
+update budgets against scratch; log validation MSE vs updates and seconds, time
+to a prespecified threshold, best checkpoint and final held-out performance.
+Try nested chronological target-history fractions, e.g. 10/25/50/100%, with the
+same target cutoff and enough history for valid windows. Keep validation/test
+fixed and do not pick fractions based on test performance. Report source training
+cost separately and amortized over the evaluated targets; avoid claiming total
+compute savings from faster fine-tuning alone. Cascade transfer can be a separate
+experiment with explicit target order and permutation sensitivity.
+
+7. REPRODUCIBILITY — R1.8
+
+What they mean: Could someone reproduce the topology, forecasts and tables
+without guessing hidden choices?
+
+Recover SG window/degree/current-end evaluation/startup handling; trend degree
+and fit interval; interpolation maximum gap including exactly 24h; per-reservoir
+alignment; correlation lag range and top-K screen; Granger orders/test/correction;
+graph cap/filter/tie handling; target selection; optimizer/schedule/updates;
+seeds; checkpoint criterion; package versions and model code revision.
+Current local Trainer defaults to AdamW, learning_rate=0.001, weight_decay=0,
+but defaults in today's code do not prove historical settings. Notebook model
+factory disables MoE and uses RevIN+MultiScaleConvHead; confirm the evaluated
+version before changing architecture claims.
+
+8. GENERALIZATION — R1.9
+
+What they mean: Would the source rule help reservoirs beyond the three shown,
+including weakly related sites and cases where transfer hurts?
+
+Plan: Hold out a broader prespecified target panel spanning graph strength and
+correlation, with raw-data quality adequate for the same protocol. Keep the
+original targets for comparability but identify that graph-neighbor selection
+can favor related reservoirs. Report every target, negative transfer, median/
+distribution of gains, and fraction helped. Additional temporal cutoffs test
+stability within this dataset; they do not establish transfer to new climates
+or operational regimes. If broader evaluation is infeasible, narrow the claim
+to the evaluated sites and state the selection bias explicitly.
+
+ORDER OF WORK
+
+A. Recover timestamped raw data, preprocessing and run provenance. Fix the split
+   and source-selection contract before spending GPU time.
+B. Run low-cost pipeline checks, persistence and AR; verify physical-scale
+   recovery and graph rank stability on training-only intervals.
+C. Focused proposed/PatchTST comparison with matched predictions and uncertainty.
+D. Source-choice experiment on fixed targets, then expand target coverage.
+E. Reuse those runs for timing/convergence/data-fraction analyses where possible.
+F. Draft each response with actual numbers, exact manuscript locations and
+   limitations; only then mark experiments or revisions as completed.
+
+No GPU training was launched. The artifact replay and persistence diagnostics
+completed with system Python 3.14, NumPy 2.5.2 and pandas 3.0.6. The parent
+.venv lacks pandas; no packages were installed or environments modified.

@@ -1,0 +1,25 @@
+{
+  "arima_order": [
+    2,
+    0,
+    0,
+    "c"
+  ],
+  "arima_parameters": {
+    "parameters": [
+      -0.14818265425754262,
+      1.9882066043269784,
+      -0.989394054619127,
+      0.00022564432178199436
+    ],
+    "mean": -0.0017691298602152171,
+    "scale": 0.3895863129901242,
+    "converged": true,
+    "warnings": [],
+    "fit_method": "maximum likelihood; maxiter200 then fixed maxiter500 retry"
+  },
+  "arima_inner_mse": 0.000689249541805185,
+  "ar_lag": 50,
+  "ar_penalty": 0.0,
+  "ar_inner_mse": 0.0005333117772831845
+}

@@ -1,0 +1,279 @@
+# ─────────────────────────────────────────────────────────────
+# Add THIS block to your existing script (minimal changes)
+# It enables plotting plot_child_layerwise_transfer_delta while
+# KEEPING your cascade behavior (same model reused across children).
+# ─────────────────────────────────────────────────────────────
+
+# =========================
+# 1) Add helpers (below imports, anywhere before run_mother_to_child_transfer usage)
+# =========================
+
+def clone_state_dict(sd: Dict[str, torch.Tensor]) -> Dict[str, torch.Tensor]:
+    return {k: (v.detach().cpu().clone() if torch.is_tensor(v) else v) for k, v in sd.items()}
+
+
+def freeze_backbone_params(model: ForecastingModel, freeze: bool = True) -> None:
+    """
+    Freeze encoder+decoder only (leave heads trainable).
+    """
+    if not hasattr(model, "encoder") or not hasattr(model, "decoder"):
+        raise AttributeError("Model must have .encoder and .decoder.")
+    for p in model.encoder.parameters():
+        p.requires_grad = (not freeze)
+    for p in model.decoder.parameters():
+        p.requires_grad = (not freeze)
+
+
+def state_dict_delta_norm(
+    before: Dict[str, torch.Tensor],
+    after: Dict[str, torch.Tensor],
+    eps: float = 1e-12,
+    key_filter: Optional[callable] = None,
+) -> pd.DataFrame:
+    rows = []
+    for k, v0 in before.items():
+        if key_filter is not None and not key_filter(k):
+            continue
+        v1 = after.get(k, None)
+        if v1 is None:
+            continue
+        if not (torch.is_tensor(v0) and torch.is_tensor(v1)):
+            continue
+        if v0.dtype not in (torch.float16, torch.float32, torch.float64):
+            continue
+        a = v0.detach().float().reshape(-1)
+        b = v1.detach().float().reshape(-1)
+        num = torch.linalg.norm(b - a).item()
+        den = torch.linalg.norm(a).item()
+        rows.append(
+            {
+                "param": k,
+                "delta_rel": num / (den + eps),
+                "delta_abs": num,
+                "before_norm": den,
+                "n": int(a.numel()),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def _layer_group(name: str, depth: int = 3) -> str:
+    toks = name.split(".")
+    return ".".join(toks[:depth]) if len(toks) >= depth else name
+
+
+def summarize_delta_by_layer(df_delta: pd.DataFrame, depth: int = 3) -> pd.DataFrame:
+    out = df_delta.copy()
+    out["layer"] = out["param"].map(lambda s: _layer_group(s, depth=depth))
+    agg = (
+        out.groupby("layer", as_index=False)
+        .agg(
+            delta_rel_med=("delta_rel", "median"),
+            delta_rel_mean=("delta_rel", "mean"),
+            n_params=("n", "sum"),
+        )
+        .sort_values("delta_rel_med", ascending=False)
+    )
+    return agg
+
+
+def plot_layerwise_delta_barh(layer_df: pd.DataFrame, title: str, top_k: int = 25, save_path: Optional[str] = None):
+    d = layer_df.head(top_k).iloc[::-1]
+    fig, ax = plt.subplots(figsize=(9.0, 6.0))
+    ax.barh(d["layer"], d["delta_rel_med"])
+    ax.set_xlabel(r"median relative change  $\|W_1-W_0\|_F / (\|W_0\|_F + \epsilon)$")
+    ax.set_title(title)
+    ax.grid(True, axis="x", alpha=0.25)
+    plt.tight_layout()
+    if save_path:
+        plt.savefig(save_path, dpi=300, bbox_inches="tight")
+    plt.show()
+
+
+def plot_child_layerwise_transfer_delta(
+    before_cpu: Dict[str, torch.Tensor],
+    after_cpu: Dict[str, torch.Tensor],
+    child: str,
+    depth: int = 3,
+    top_k: int = 25,
+    save_path: Optional[str] = None,
+    key_filter: Optional[callable] = None,
+):
+    """
+    Per-child barh of most-changed layer groups (relative delta).
+    before_cpu: state dict snapshot right before training on that child
+    after_cpu:  state dict snapshot right after training on that child
+    """
+    df_d = state_dict_delta_norm(before_cpu, after_cpu, key_filter=key_filter)
+    if df_d.empty:
+        print(f"[warn] no float tensors found for layerwise delta plot: child={child}")
+        return
+    layer_df = summarize_delta_by_layer(df_d, depth=depth)
+    plot_layerwise_delta_barh(
+        layer_df,
+        title=f"Layer-wise relative weight change (transfer cascade) — child={child}",
+        top_k=top_k,
+        save_path=save_path,
+    )
+
+
+# Optional: cleaner plots by restricting to backbone only
+def backbone_only(k: str) -> bool:
+    return k.startswith("encoder.") or k.startswith("decoder.")
+
+
+# =========================
+# 2) Modify train_once (ONLY to apply freezing)
+# =========================
+# Replace your train_once with this one (same signature, minimal change):
+def train_once(
+    ts_1d: np.ndarray,
+    cfg: ModelCfg,
+    n_epochs: int,
+    seed: int,
+    device: Optional[str] = None,
+    init_model: Optional[ForecastingModel] = None,
+    freeze_backbone: bool = False,
+) -> Tuple[ForecastingModel, float]:
+    set_seed(seed)
+    device = get_device(device)
+
+    train_loader, X_val, Y_val = make_loaders_from_1d(
+        ts_1d,
+        seq_len=cfg.seq_len,
+        target_len=cfg.target_len,
+        batch_size=cfg.batch_size,
+    )
+
+    if init_model is None:
+        model = build_model(cfg).to(device)
+    else:
+        model = init_model.to(device)
+
+    if freeze_backbone:
+        freeze_backbone_params(model, freeze=True)
+
+    trainer = Trainer(model=model)
+    trainer.train(train_loader, epochs=n_epochs)
+
+    metrics = trainer.metrics(X_val, Y_val)
+    print(metrics)
+    mse = extract_mse(metrics)
+    return model, mse
+
+
+# =========================
+# 3) Modify run_mother_to_child_transfer to CAPTURE before/after snapshots (cascade)
+# =========================
+# Replace your run_mother_to_child_transfer with this one:
+def run_mother_to_child_transfer(
+    time_series_dict: Dict[str, np.ndarray],
+    mother: str,
+    children: List[str],
+    cfg: ModelCfg,
+    n_epochs_mother: int = 20,
+    n_epochs_child: int = 20,
+    n_runs: int = 5,
+    device: Optional[str] = None,
+    freeze_backbone_on_child: bool = False,
+):
+    """
+    Same as yours, but returns:
+      df: tidy perf DataFrame
+      child_states: dict child -> {"before": state_cpu, "after": state_cpu}
+    and keeps your cascade behavior: init_model=mother_model (same object reused).
+    """
+    rows: List[dict] = []
+    child_states_all_runs: Dict[int, Dict[str, Dict[str, Dict[str, torch.Tensor]]]] = {}
+
+    for r in range(n_runs):
+        # 1) Train mother model once per run
+        mother_model, mother_mse = train_once(
+            time_series_dict[mother],
+            cfg=cfg,
+            n_epochs=n_epochs_mother,
+            seed=1000 + r,
+            device=device,
+        )
+
+        # store per-run snapshots
+        child_states: Dict[str, Dict[str, Dict[str, torch.Tensor]]] = {}
+
+        # 2) For each child: scratch vs transfer
+        for j, c in enumerate(children):
+            # A) scratch
+            _, mse_scratch = train_once(
+                time_series_dict[c],
+                cfg=cfg,
+                n_epochs=n_epochs_child,
+                seed=2000 + 100 * r + 1 + j,
+                device=device,
+                init_model=None,
+            )
+            rows.append({"run": r, "mother": mother, "child": c, "setting": "scratch", "mse": mse_scratch})
+
+            # B) transfer (CASCADE): snapshot before, train same model, snapshot after
+            before_cpu = clone_state_dict(mother_model.state_dict())
+
+            mother_model, mse_transfer = train_once(
+                time_series_dict[c],
+                cfg=cfg,
+                n_epochs=n_epochs_child,
+                seed=2000 + 100 * r + 2 + j,
+                device=device,
+                init_model=mother_model,                 # <- your cascade behavior preserved
+                freeze_backbone=freeze_backbone_on_child,
+            )
+
+            after_cpu = clone_state_dict(mother_model.state_dict())
+            child_states[c] = {"before": before_cpu, "after": after_cpu}
+
+            rows.append({"run": r, "mother": mother, "child": c, "setting": "transfer", "mse": mse_transfer})
+
+        child_states_all_runs[r] = child_states
+
+    df = pd.DataFrame(rows)
+    return df, child_states_all_runs
+
+
+# =========================
+# 4) Example usage: run + plot layerwise deltas for each child
+# =========================
+# Replace your usage block with this:
+
+# children = get_children(children_map, mother)[:3]
+# print(f"Mother: {mother}")
+# print(f"Children: {children}")
+# cfg = ModelCfg(seq_len=50, target_len=5, batch_size=256)
+
+df, child_states_all_runs = run_mother_to_child_transfer(
+    time_series_dict=time_series_dict,
+    mother=mother,
+    children=children,
+    cfg=cfg,
+    n_epochs_mother=20,
+    n_epochs_child=20,
+    n_runs=1,
+    device="cuda",
+    freeze_backbone_on_child=False,
+)
+
+plot_transfer_boxplot(df, save_path="transfer_vs_scratch_boxplot.pdf")
+plot_transfer_per_child(df, save_path="transfer_delta_mse_per_child.pdf")
+
+# Plot layerwise weight-change for each child (run=0)
+run_id = 0
+for c in children:
+    before_cpu = child_states_all_runs[run_id][c]["before"]
+    after_cpu = child_states_all_runs[run_id][c]["after"]
+    plot_child_layerwise_transfer_delta(
+        before_cpu=before_cpu,
+        after_cpu=after_cpu,
+        child=c,
+        depth=3,                          # adjust to 2–4 depending on key structure
+        top_k=25,
+        save_path=f"transfer_layer_delta_{c}.pdf",
+        key_filter=backbone_only,         # or None to include heads too
+    )
+
+print(df.groupby(["setting"])["mse"].describe())

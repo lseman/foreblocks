@@ -1,0 +1,116 @@
+{
+  "seed": 13100,
+  "epochs": 20,
+  "best_validation_mse": 0.006944607011973858,
+  "best_epoch": 12,
+  "curve": [
+    {
+      "epoch": 1,
+      "validation_mse": 0.015682347118854523,
+      "train_mse": 0.5348757244646549
+    },
+    {
+      "epoch": 2,
+      "validation_mse": 0.007954355329275131,
+      "train_mse": 0.023153440688144077
+    },
+    {
+      "epoch": 3,
+      "validation_mse": 0.008426237851381302,
+      "train_mse": 0.014532768167555332
+    },
+    {
+      "epoch": 4,
+      "validation_mse": 0.008005094714462757,
+      "train_mse": 0.01262826794250445
+    },
+    {
+      "epoch": 5,
+      "validation_mse": 0.008124935440719128,
+      "train_mse": 0.011432247109372507
+    },
+    {
+      "epoch": 6,
+      "validation_mse": 0.00831795483827591,
+      "train_mse": 0.011345950463278727
+    },
+    {
+      "epoch": 7,
+      "validation_mse": 0.008541424758732319,
+      "train_mse": 0.010174992959946394
+    },
+    {
+      "epoch": 8,
+      "validation_mse": 0.008678010664880276,
+      "train_mse": 0.009741873776709492
+    },
+    {
+      "epoch": 9,
+      "validation_mse": 0.00812429841607809,
+      "train_mse": 0.009386677125638182
+    },
+    {
+      "epoch": 10,
+      "validation_mse": 0.0083522479981184,
+      "train_mse": 0.008278761482374235
+    },
+    {
+      "epoch": 11,
+      "validation_mse": 0.007429754827171564,
+      "train_mse": 0.007144599941305139
+    },
+    {
+      "epoch": 12,
+      "validation_mse": 0.006944607011973858,
+      "train_mse": 0.007030014583671635
+    },
+    {
+      "epoch": 13,
+      "validation_mse": 0.008098198100924492,
+      "train_mse": 0.005583613243123347
+    },
+    {
+      "epoch": 14,
+      "validation_mse": 0.007538716308772564,
+      "train_mse": 0.004740777975794944
+    },
+    {
+      "epoch": 15,
+      "validation_mse": 0.007697766181081533,
+      "train_mse": 0.003935091028159315
+    },
+    {
+      "epoch": 16,
+      "validation_mse": 0.008757454343140125,
+      "train_mse": 0.0033919001844796267
+    },
+    {
+      "epoch": 17,
+      "validation_mse": 0.008151992224156857,
+      "train_mse": 0.003206120486455885
+    },
+    {
+      "epoch": 18,
+      "validation_mse": 0.008960012346506119,
+      "train_mse": 0.0029207116458564997
+    },
+    {
+      "epoch": 19,
+      "validation_mse": 0.00846161786466837,
+      "train_mse": 0.0029034097890623593
+    },
+    {
+      "epoch": 20,
+      "validation_mse": 0.008894008584320545,
+      "train_mse": 0.0028354127108204093
+    }
+  ],
+  "anchor_last": true,
+  "head_combine": "invert",
+  "seq_len": 50,
+  "source": "S.DO FAC\u00c3O",
+  "library": "/data/dev/foreblocks/src/foreblocks/__init__.py",
+  "ensemble": false,
+  "evaluation": "Previously inspected, boundary-purged saved-array validation; no test or physical-unit claim",
+  "data_sha256": "2510894dec6a6d7cbcaa577d6073b2044061f65a9d3b76dba13056f0ac528a4f"
+}

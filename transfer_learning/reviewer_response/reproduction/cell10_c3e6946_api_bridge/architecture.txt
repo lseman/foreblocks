@@ -1,0 +1,341 @@
+ForecastingModel(
+  (input_preprocessor): BaseHead(
+    (module): Identity()
+  )
+  (output_postprocessor): BaseHead(
+    (module): Identity()
+  )
+  (input_normalization): BaseHead(
+    (module): Identity()
+  )
+  (output_normalization): BaseHead(
+    (module): Identity()
+  )
+  (output_block): BaseHead(
+    (module): Identity()
+  )
+  (encoder): TransformerEncoder(
+    (patcher): PatchTokenizer(
+      (proj): Linear(in_features=4096, out_features=256, bias=True)
+    )
+    (unpatcher): PatchDetokenizer(
+      (expand): Linear(in_features=256, out_features=4096, bias=True)
+    )
+    (input_adapter): Linear(in_features=1, out_features=256, bias=True)
+    (pos_encoder): PositionalEncoding(
+      (dropout): Dropout(p=0.1, inplace=False)
+    )
+    (layers): ModuleList(
+      (0): TransformerEncoderLayer(
+        (feed_forward): FeedForwardBlock(
+          (block): _StandardFeedForwardBlock(
+            (w1): Linear(in_features=256, out_features=341, bias=False)
+            (w2): Linear(in_features=256, out_features=341, bias=False)
+            (w3): Linear(in_features=341, out_features=256, bias=False)
+          )
+        )
+        (self_attn_std): MultiAttention(
+          (q_proj): Linear(in_features=256, out_features=256, bias=False)
+          (k_proj): None
+          (v_proj): None
+          (out_proj): Sequential(
+            (0): Linear(in_features=256, out_features=1024, bias=False)
+            (1): SiLU()
+            (2): Linear(in_features=1024, out_features=256, bias=False)
+          )
+          (dropout): Dropout(p=0.1, inplace=False)
+          (kv_down_proj): Linear(in_features=256, out_features=64, bias=False)
+          (k_up_proj): Linear(in_features=64, out_features=256, bias=False)
+          (v_up_proj): Linear(in_features=64, out_features=256, bias=False)
+          (rotary_emb): RotaryEmbedding()
+        )
+        (self_attn_lin): LinearAttention(
+          (q_proj): Linear(in_features=256, out_features=256, bias=False)
+          (k_proj): Linear(in_features=256, out_features=256, bias=False)
+          (v_proj): Linear(in_features=256, out_features=256, bias=False)
+          (out_proj): Linear(in_features=256, out_features=256, bias=False)
+          (dropout): Dropout(p=0.1, inplace=False)
+        )
+        (self_attn_sype): MultiAttention(
+          (q_proj): Linear(in_features=256, out_features=256, bias=False)
+          (k_proj): None
+          (v_proj): None
+          (out_proj): Sequential(
+            (0): Linear(in_features=256, out_features=1024, bias=False)
+            (1): SiLU()
+            (2): Linear(in_features=1024, out_features=256, bias=False)
+          )
+          (dropout): Dropout(p=0.1, inplace=False)
+          (kv_down_proj): Linear(in_features=256, out_features=64, bias=False)
+          (k_up_proj): Linear(in_features=64, out_features=256, bias=False)
+          (v_up_proj): Linear(in_features=64, out_features=256, bias=False)
+          (rotary_emb): RotaryEmbedding()
+          (sype_warp): AdaptiveWarp(
+            (w): Linear(in_features=256, out_features=1, bias=False)
+          )
+          (sype_rotator): SyPERotator()
+        )
+        (self_attn_kimi): KimiAttention(
+          (kda): _KDA_Fast(
+            (pre_q): _ShortConv1x(
+              (conv): Conv1d(256, 256, kernel_size=(4,), stride=(1,), padding=(3,), groups=256)
+            )
+            (pre_k): _ShortConv1x(
+              (conv): Conv1d(256, 256, kernel_size=(4,), stride=(1,), padding=(3,), groups=256)
+            )
+            (pre_v): _ShortConv1x(
+              (conv): Conv1d(256, 256, kernel_size=(4,), stride=(1,), padding=(3,), groups=256)
+            )
+            (q_proj): Linear(in_features=256, out_features=256, bias=True)
+            (k_proj): Linear(in_features=256, out_features=256, bias=True)
+            (v_proj): Linear(in_features=256, out_features=256, bias=True)
+            (alpha_down): Linear(in_features=256, out_features=64, bias=True)
+            (alpha_up): Linear(in_features=64, out_features=256, bias=True)
+            (beta_proj): Linear(in_features=256, out_features=4, bias=True)
+            (h_rms): _HeadwiseRMSNorm()
+            (out_gate_down): Linear(in_features=256, out_features=64, bias=True)
+            (out_gate_up): Linear(in_features=64, out_features=4, bias=True)
+            (o_proj): Linear(in_features=256, out_features=256, bias=True)
+            (drop): Dropout(p=0.1, inplace=False)
+          )
+        )
+        (self_attn_gdn): GatedDeltaNet(
+          d_model=256, heads=4, dk=64, dv=64, chunk_size=64, short_conv=True, alpha_min=0.1, beta_max=1.0
+          (q_proj): Linear(in_features=256, out_features=256, bias=False)
+          (k_proj): Linear(in_features=256, out_features=256, bias=False)
+          (v_proj): Linear(in_features=256, out_features=256, bias=False)
+          (o_proj): Linear(in_features=256, out_features=256, bias=False)
+          (alpha_proj): Linear(in_features=256, out_features=4, bias=True)
+          (beta_proj): Linear(in_features=256, out_features=4, bias=True)
+          (g_down): Linear(in_features=256, out_features=128, bias=False)
+          (g_up): Linear(in_features=128, out_features=256, bias=False)
+          (h_rms): _HeadRMSNorm()
+          (drop): Dropout(p=0.1, inplace=False)
+          (q_conv): _CausalConv(
+            (conv): Conv1d(256, 256, kernel_size=(4,), stride=(1,), padding=(3,), groups=256)
+          )
+          (k_conv): _CausalConv(
+            (conv): Conv1d(256, 256, kernel_size=(4,), stride=(1,), padding=(3,), groups=256)
+          )
+          (v_conv): _CausalConv(
+            (conv): Conv1d(256, 256, kernel_size=(4,), stride=(1,), padding=(3,), groups=256)
+          )
+        )
+        (attn_norm): NormWrapper(
+          (norm): RMSNorm(d_model=256, eps=1e-05, elementwise_affine=True)
+          (dropout): Dropout(p=0.1, inplace=False)
+        )
+        (ff_norm): NormWrapper(
+          (norm): RMSNorm(d_model=256, eps=1e-05, elementwise_affine=True)
+          (dropout): Dropout(p=0.1, inplace=False)
+        )
+        (gate_attn): ResidualGate(
+          (norm): LayerNorm((256,), eps=1e-05, elementwise_affine=True, bias=True)
+          (fc1): Linear(in_features=256, out_features=256, bias=True)
+          (act): GELU(approximate='none')
+          (fc2): Linear(in_features=256, out_features=1, bias=True)
+        )
+        (gate_ff): ResidualGate(
+          (norm): LayerNorm((256,), eps=1e-05, elementwise_affine=True, bias=True)
+          (fc1): Linear(in_features=256, out_features=256, bias=True)
+          (act): GELU(approximate='none')
+          (fc2): Linear(in_features=256, out_features=1, bias=True)
+        )
+        (attn_input_residual): AttentionResidual(
+          (norm): RMSNorm(d_model=256, eps=1e-05, elementwise_affine=True)
+        )
+        (ff_input_residual): AttentionResidual(
+          (norm): RMSNorm(d_model=256, eps=1e-05, elementwise_affine=True)
+        )
+      )
+    )
+    (final_norm): RMSNorm(d_model=256, eps=1e-05, elementwise_affine=True)
+    (mod_routers): ModuleList(
+      (0): MoDRouter(
+        (norm): Identity()
+        (net): Linear(in_features=256, out_features=1, bias=True)
+      )
+    )
+  )
+  (decoder): TransformerDecoder(
+    (patcher): PatchTokenizer(
+      (proj): Linear(in_features=4096, out_features=256, bias=True)
+    )
+    (unpatcher): PatchDetokenizer(
+      (expand): Linear(in_features=256, out_features=4096, bias=True)
+    )
+    (input_adapter): Linear(in_features=1, out_features=256, bias=True)
+    (pos_encoder): PositionalEncoding(
+      (dropout): Dropout(p=0.1, inplace=False)
+    )
+    (layers): ModuleList(
+      (0): TransformerDecoderLayer(
+        (feed_forward): FeedForwardBlock(
+          (block): _StandardFeedForwardBlock(
+            (w1): Linear(in_features=256, out_features=341, bias=False)
+            (w2): Linear(in_features=256, out_features=341, bias=False)
+            (w3): Linear(in_features=341, out_features=256, bias=False)
+          )
+        )
+        (self_attn_std): MultiAttention(
+          (q_proj): Linear(in_features=256, out_features=256, bias=False)
+          (k_proj): None
+          (v_proj): None
+          (out_proj): Sequential(
+            (0): Linear(in_features=256, out_features=1024, bias=False)
+            (1): SiLU()
+            (2): Linear(in_features=1024, out_features=256, bias=False)
+          )
+          (dropout): Dropout(p=0.1, inplace=False)
+          (kv_down_proj): Linear(in_features=256, out_features=64, bias=False)
+          (k_up_proj): Linear(in_features=64, out_features=256, bias=False)
+          (v_up_proj): Linear(in_features=64, out_features=256, bias=False)
+          (rotary_emb): RotaryEmbedding()
+        )
+        (self_attn_lin): LinearAttention(
+          (q_proj): Linear(in_features=256, out_features=256, bias=False)
+          (k_proj): Linear(in_features=256, out_features=256, bias=False)
+          (v_proj): Linear(in_features=256, out_features=256, bias=False)
+          (out_proj): Linear(in_features=256, out_features=256, bias=False)
+          (dropout): Dropout(p=0.1, inplace=False)
+        )
+        (self_attn_sype): MultiAttention(
+          (q_proj): Linear(in_features=256, out_features=256, bias=False)
+          (k_proj): None
+          (v_proj): None
+          (out_proj): Sequential(
+            (0): Linear(in_features=256, out_features=1024, bias=False)
+            (1): SiLU()
+            (2): Linear(in_features=1024, out_features=256, bias=False)
+          )
+          (dropout): Dropout(p=0.1, inplace=False)
+          (kv_down_proj): Linear(in_features=256, out_features=64, bias=False)
+          (k_up_proj): Linear(in_features=64, out_features=256, bias=False)
+          (v_up_proj): Linear(in_features=64, out_features=256, bias=False)
+          (rotary_emb): RotaryEmbedding()
+          (sype_warp): AdaptiveWarp(
+            (w): Linear(in_features=256, out_features=1, bias=False)
+          )
+          (sype_rotator): SyPERotator()
+        )
+        (self_attn_kimi): KimiAttention(
+          (kda): _KDA_Fast(
+            (pre_q): _ShortConv1x(
+              (conv): Conv1d(256, 256, kernel_size=(4,), stride=(1,), padding=(3,), groups=256)
+            )
+            (pre_k): _ShortConv1x(
+              (conv): Conv1d(256, 256, kernel_size=(4,), stride=(1,), padding=(3,), groups=256)
+            )
+            (pre_v): _ShortConv1x(
+              (conv): Conv1d(256, 256, kernel_size=(4,), stride=(1,), padding=(3,), groups=256)
+            )
+            (q_proj): Linear(in_features=256, out_features=256, bias=True)
+            (k_proj): Linear(in_features=256, out_features=256, bias=True)
+            (v_proj): Linear(in_features=256, out_features=256, bias=True)
+            (alpha_down): Linear(in_features=256, out_features=64, bias=True)
+            (alpha_up): Linear(in_features=64, out_features=256, bias=True)
+            (beta_proj): Linear(in_features=256, out_features=4, bias=True)
+            (h_rms): _HeadwiseRMSNorm()
+            (out_gate_down): Linear(in_features=256, out_features=64, bias=True)
+            (out_gate_up): Linear(in_features=64, out_features=4, bias=True)
+            (o_proj): Linear(in_features=256, out_features=256, bias=True)
+            (drop): Dropout(p=0.1, inplace=False)
+          )
+        )
+        (self_attn_gdn): GatedDeltaNet(
+          d_model=256, heads=4, dk=64, dv=64, chunk_size=64, short_conv=True, alpha_min=0.1, beta_max=1.0
+          (q_proj): Linear(in_features=256, out_features=256, bias=False)
+          (k_proj): Linear(in_features=256, out_features=256, bias=False)
+          (v_proj): Linear(in_features=256, out_features=256, bias=False)
+          (o_proj): Linear(in_features=256, out_features=256, bias=False)
+          (alpha_proj): Linear(in_features=256, out_features=4, bias=True)
+          (beta_proj): Linear(in_features=256, out_features=4, bias=True)
+          (g_down): Linear(in_features=256, out_features=128, bias=False)
+          (g_up): Linear(in_features=128, out_features=256, bias=False)
+          (h_rms): _HeadRMSNorm()
+          (drop): Dropout(p=0.1, inplace=False)
+          (q_conv): _CausalConv(
+            (conv): Conv1d(256, 256, kernel_size=(4,), stride=(1,), padding=(3,), groups=256)
+          )
+          (k_conv): _CausalConv(
+            (conv): Conv1d(256, 256, kernel_size=(4,), stride=(1,), padding=(3,), groups=256)
+          )
+          (v_conv): _CausalConv(
+            (conv): Conv1d(256, 256, kernel_size=(4,), stride=(1,), padding=(3,), groups=256)
+          )
+        )
+        (cross_attn): MultiAttention(
+          (q_proj): Linear(in_features=256, out_features=256, bias=False)
+          (k_proj): None
+          (v_proj): None
+          (out_proj): Sequential(
+            (0): Linear(in_features=256, out_features=1024, bias=False)
+            (1): SiLU()
+            (2): Linear(in_features=1024, out_features=256, bias=False)
+          )
+          (dropout): Dropout(p=0.1, inplace=False)
+          (kv_down_proj): Linear(in_features=256, out_features=64, bias=False)
+          (k_up_proj): Linear(in_features=64, out_features=256, bias=False)
+          (v_up_proj): Linear(in_features=64, out_features=256, bias=False)
+        )
+        (self_attn_norm): NormWrapper(
+          (norm): RMSNorm(d_model=256, eps=1e-05, elementwise_affine=True)
+          (dropout): Dropout(p=0.1, inplace=False)
+        )
+        (cross_attn_norm): NormWrapper(
+          (norm): RMSNorm(d_model=256, eps=1e-05, elementwise_affine=True)
+          (dropout): Dropout(p=0.1, inplace=False)
+        )
+        (ff_norm): NormWrapper(
+          (norm): RMSNorm(d_model=256, eps=1e-05, elementwise_affine=True)
+          (dropout): Dropout(p=0.1, inplace=False)
+        )
+        (gate_self): ResidualGate(
+          (norm): LayerNorm((256,), eps=1e-05, elementwise_affine=True, bias=True)
+          (fc1): Linear(in_features=256, out_features=256, bias=True)
+          (act): GELU(approximate='none')
+          (fc2): Linear(in_features=256, out_features=1, bias=True)
+        )
+        (gate_cross): ResidualGate(
+          (norm): LayerNorm((256,), eps=1e-05, elementwise_affine=True, bias=True)
+          (fc1): Linear(in_features=256, out_features=256, bias=True)
+          (act): GELU(approximate='none')
+          (fc2): Linear(in_features=256, out_features=1, bias=True)
+        )
+        (gate_ff): ResidualGate(
+          (norm): LayerNorm((256,), eps=1e-05, elementwise_affine=True, bias=True)
+          (fc1): Linear(in_features=256, out_features=256, bias=True)
+          (act): GELU(approximate='none')
+          (fc2): Linear(in_features=256, out_features=1, bias=True)
+        )
+        (self_input_residual): AttentionResidual(
+          (norm): RMSNorm(d_model=256, eps=1e-05, elementwise_affine=True)
+        )
+        (cross_input_residual): AttentionResidual(
+          (norm): RMSNorm(d_model=256, eps=1e-05, elementwise_affine=True)
+        )
+        (ff_input_residual): AttentionResidual(
+          (norm): RMSNorm(d_model=256, eps=1e-05, elementwise_affine=True)
+        )
+      )
+    )
+    (final_norm): RMSNorm(d_model=256, eps=1e-05, elementwise_affine=True)
+    (mod_routers): ModuleList(
+      (0): MoDRouter(
+        (norm): Identity()
+        (net): Linear(in_features=256, out_features=1, bias=True)
+      )
+    )
+    (output_projection): Linear(in_features=256, out_features=1, bias=True)
+  )
+  (head): Identity()
+  (dec_init_proj): Identity()
+  (dec_feedback_proj): Identity()
+  (output_head): Sequential(
+    (0): Linear(in_features=64, out_features=32, bias=True)
+    (1): GELU(approximate='none')
+    (2): Linear(in_features=32, out_features=1, bias=True)
+  )
+  (project_output): Identity()
+  (head_composer): HeadComposer(mode=serial, parallel_combine=concat, parallel_align_mode=strict, parallel_structured_outputs=error, parallel_project=False, serial_none_merge=replace, serial_none_project=False, heads=[revin(on), msconv(on)], enable_nas=False, output_dim=1)
+)

@@ -1,0 +1,23 @@
+{
+  "date": "2026-12-05",
+  "document_url": "https://docs.google.com/document/d/1SaY4dlJXhi6z4o6HPpMn5iSYjCjpuEAZMooxNFgn5nQ",
+  "revision": "AIABs59cnC292yfQZvdnnslSsoT6rwKi5ynPj9nWfk6wzTPRd42TQBZ-mlE-B1yVH3cug7XBv6kKND2rvpaX5E3n3TrcjaaGGFBVmryYdQlN",
+  "verified": true,
+  "changes": [
+    {
+      "start": 15344,
+      "end": 15824,
+      "text": "Table 5 now includes ARIMA and direct AR alongside the proposed model, persistence and the matched uncentered control on the same 1,388 origins. At leads 1–5, proposed-model MSE is 0.001554, 0.003544, 0.006189, 0.009371 and 0.013081; selected ARIMA obtains 0.001216, 0.003403, 0.006182, 0.009559 and 0.013566; direct AR obtains 0.001221, 0.003638, 0.006624, 0.010181 and 0.014327; persistence obtains 0.001222, 0.003647, 0.006652, 0.010251 and 0.014471. ARIMA has the lowest first-lead MSE among these references; the proposed model has lower MSE at leads 4–5 than the statistical baselines. Aggregate proposed and ARIMA scores are 0.006748 and 0.006785, respectively, with uncertainty including zero for their difference. Please see Reviewer 1, point 4 and Supplementary Section A-B for candidate selection, the persistence audit, and the separate temporal comparison. Errors remain on the saved-array scale."
+    },
+    {
+      "start": 4306,
+      "end": 4306,
+      "text": "The requested statistical references are now evaluated on matched origins and inference histories. Selected ARIMA obtains validation MSE 0.006785 versus 0.006748 for the proposed model, while selected direct AR obtains 0.007198 and persistence 0.007249. The 72-origin 95% interval for proposed minus ARIMA is [-0.001174, 0.001245], so the small mean difference is not statistically resolved in this analysis. Statistical candidates are selected on the same validation interval used for neural checkpoints; fitting and tuning procedures are documented rather than described as identical compute budgets. A separate temporal selection/scoring comparison and all candidate failures are reported in Supplementary Section A-B. The earlier AR pilot on a different split has not been substituted for these results.\n\n"
+    },
+    {
+      "start": 1259,
+      "end": 1933,
+      "text": "Thank you for recommending these practical references. We now compare the revised model with persistence, ARIMA and direct autoregression at exactly the same 1,388 validation origins, using the same 50-observation inference history and five-step horizon. Mean MSE is 0.006748 for the proposed model, 0.006785 for selected ARIMA, 0.007198 for selected direct AR, and 0.007249 for persistence. Tables 3–5 report aggregate and lead-specific scores. ARIMA(1,0,1) with a constant is selected from 17 fixed order/trend candidates; direct AR uses one lag and ridge penalty 0.001, selected from 20 settings. Coefficients are fitted only on training data. The same inspected validation interval selects statistical settings and neural checkpoints, so these are development/tuning comparisons.\n\nThe persistence audit verifies that forecasts repeat the last input observation, start at the following target observation, and use identical targets and scale. ARIMA(0,1,0) without drift reproduces persistence numerically. The proposed model has the lowest aggregate MSE among these matched validation references; the 0.55% point advantage over ARIMA has uncertainty including zero. In the separate three-split temporal comparison, pooled MSE is 0.007066 for the proposed model, 0.007901 for ARIMA, 0.006784 for direct AR and 0.011863 for persistence. The full rankings and their dependence on lead and segment are retained in Supplementary Section A-B, Table S3 and Figure S2. Persistence remains included as the requested random-walk reference."
+    }
+  ]
+}

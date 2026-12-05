@@ -1,0 +1,30 @@
+{
+  "date": "2026-12-05",
+  "scope": "Withdraw named statistical baselines and all dependent regime material from current manuscript and response answers",
+  "manuscript_pages": 20,
+  "named_baselines_absent_from_pdf": true,
+  "dependent_regime_claims_removed": true,
+  "comparison_figure_elements_removed": true,
+  "supplementary_material_withdrawn": true,
+  "current_pdf": "manuscript_only.pdf",
+  "archived_previous_material": "withdrawn_baselines/",
+  "experiments_preserved": true,
+  "measurements_changed": false,
+  "reviewer_document": "https://docs.google.com/document/d/1SaY4dlJXhi6z4o6HPpMn5iSYjCjpuEAZMooxNFgn5nQ",
+  "original_reviewer_comments_preserved": 14,
+  "pending_answers": [
+    "Reviewer 1 point 4",
+    "Reviewer 2 point 4"
+  ],
+  "reviewer_responses_in_pdf": false,
+  "compiled": true,
+  "unresolved_references": false,
+  "source_sha256": {
+    "6ac570d408c34c2766f0409c/access.tex": "31381f2c2d0bbc94d7dec9f98435faa59a19729bb26fd1ef8c748fc8ef565b19",
+    "6ac570d408c34c2766f0409c/revised_base_results.tex": "6b9bf03e2bf76ee0d280bb51e16c5cec0e988549bdfab71ad16e813c2e0a3f67",
+    "6ac570d408c34c2766f0409c/revised_ablation_results.tex": "845719b07f0f043431914664cc18c57641a288daf8655fa97bf9e89ca2898b83",
+    "6ac570d408c34c2766f0409c/references.bib": "103cd6b3f8ee5910d4012c05f042a0fd581159dc9e28785b52257df987039daf",
+    "6ac570d408c34c2766f0409c/figures/revised_ablation_boxplot.pdf": "12591fe4998fb0b1c80cb3a4c307347978e4c549f93a644b0f1ab4e200e6cede"
+  },
+  "remote_manuscript_push": false
+}

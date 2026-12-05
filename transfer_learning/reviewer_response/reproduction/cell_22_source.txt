@@ -1,0 +1,7 @@
+## Model architecture: save + pretty visualization
+
+This cell saves the architecture to files and renders an interactive tree view in-notebook.
+
+- Saves plain text (`print(model)`) to `artifacts/model_architecture.txt`
+- Saves structured JSON tree to `artifacts/model_architecture.json`
+- Renders a collapsible HTML architecture tree

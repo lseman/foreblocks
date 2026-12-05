@@ -1,0 +1,30 @@
+[
+  {
+    "partition": "original",
+    "inner_selection_minimum_verified": true,
+    "arima_predictions_reloaded": true,
+    "direct_ar_predictions_reloaded": true,
+    "persistence_predictions_recomputed": true
+  },
+  {
+    "partition": "fold1",
+    "inner_selection_minimum_verified": true,
+    "arima_predictions_reloaded": true,
+    "direct_ar_predictions_reloaded": true,
+    "persistence_predictions_recomputed": true
+  },
+  {
+    "partition": "fold2",
+    "inner_selection_minimum_verified": true,
+    "arima_predictions_reloaded": true,
+    "direct_ar_predictions_reloaded": true,
+    "persistence_predictions_recomputed": true
+  },
+  {
+    "partition": "fold3",
+    "inner_selection_minimum_verified": true,
+    "arima_predictions_reloaded": true,
+    "direct_ar_predictions_reloaded": true,
+    "persistence_predictions_recomputed": true
+  }
+]

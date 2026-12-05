@@ -1,0 +1,83 @@
+{
+  "status": "failed",
+  "source": "S.DO FAC\u00c3O",
+  "library": "/data/dev/foreblocks/src/foreblocks/__init__.py",
+  "cfg": {
+    "seq_len": 50,
+    "target_len": 5,
+    "input_size": 1,
+    "output_size": 1,
+    "nhead": 4,
+    "num_encoder_layers": 1,
+    "num_decoder_layers": 1,
+    "dropout": 0.1,
+    "dim_feedforward": 256,
+    "batch_size": 512
+  },
+  "variants": {
+    "legacy_optimizer_scope": {},
+    "optimizer_ready": {},
+    "no_mixer": {
+      "use_channel_mixer": false
+    },
+    "conv_mixer": {
+      "channel_mixer_type": "conv1x1"
+    },
+    "scales4_mlp": {
+      "num_scales": 4
+    },
+    "scales4_no_mixer": {
+      "num_scales": 4,
+      "use_channel_mixer": false
+    },
+    "scales3_no_mixer": {
+      "num_scales": 3,
+      "use_channel_mixer": false
+    },
+    "scales4_conv": {
+      "num_scales": 4,
+      "channel_mixer_type": "conv1x1"
+    },
+    "refine4_no_mixer": {
+      "num_scales": 4,
+      "use_channel_mixer": false,
+      "use_nhits_style_refinement": true
+    },
+    "single_residual4": {
+      "num_scales": 4,
+      "use_channel_mixer": false,
+      "keep_input_residual": false
+    },
+    "fft_off4": {
+      "num_scales": 4,
+      "use_channel_mixer": false,
+      "use_fft_filter": false
+    }
+  },
+  "screen_seeds": [
+    1000,
+    1001,
+    1002
+  ],
+  "screen_epochs": 5,
+  "confirmation_seeds": [
+    2000,
+    2001,
+    2002,
+    2003,
+    2004
+  ],
+  "confirmation_epochs": 20,
+  "metric": "MSE on original validation windows after purging first 4 overlapping target origins",
+  "train_windows": 5568,
+  "scored_validation_windows": 1388,
+  "limitations": "Previously inspected saved-array validation; unknown upstream preprocessing; no untouched test evaluation or physical-unit claim",
+  "control": "Canonical backbone per seed, identical full initial state/RNG for optimizer-scope pair; legacy scope excludes lazy-built parameters intentionally",
+  "data_sha256": "2510894dec6a6d7cbcaa577d6073b2044061f65a9d3b76dba13056f0ac528a4f",
+  "runner_sha256": "4e2cd56a3ad19ea958b87fba9681cea8f5d372c1503c43440f0ea1ea467e0064",
+  "head_sha256": "8c068dc012b9c25773b0eb22f78256546f0e9c30023ccff1966fdc68b7c97147",
+  "torch": "2.14.0+cu130",
+  "numpy": "2.5.5",
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "reason": "Current attention proxy cannot be deep-copied; runner changed to reconstruct identical seeded initial models"
+}

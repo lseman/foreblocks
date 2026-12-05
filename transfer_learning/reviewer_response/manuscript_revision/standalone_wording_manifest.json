@@ -1,0 +1,16 @@
+{
+  "date": "2026-12-05",
+  "scope": "Self-contained current-model narrative; remove historical result blocks and revision-history framing",
+  "metrics_changed": false,
+  "model_controls": "No-centering, no-MSConv and no-RevIN ablations",
+  "protocol_differences_preserved": true,
+  "editorial_convention": "AGENTS.md",
+  "compiled": true,
+  "unresolved_references": false,
+  "source_sha256": {
+    "access.tex": "2beec9a54e9da65ee1e65bdf58a943a3c1e7e2dd3989ac8648160ee60139dd74",
+    "revised_base_results.tex": "a20c7edc83167aaae69a72be9053c69fa6d2dd59ec1c43e3c13e7c214b52e8bd",
+    "revised_ablation_results.tex": "d8878e2b06f96a2abed4122b9818d16f43b0e5fa7b93074255ce4db254a90a67",
+    "AGENTS.md": "43ae4d0dd15ad63bc3f2bf07327bebd9af281bd7eccf1ebff3a0f51332d59d87"
+  }
+}

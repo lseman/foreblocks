@@ -1,0 +1,378 @@
+{
+  "notebook_sha256": "3f9e961277113b554f003839456393277183db38c8c9277aac0d838bd881314c",
+  "cells": [
+    {
+      "cell": 0,
+      "execution_count": 1,
+      "source_sha256": "b71f3830b4992a0638a6b7d0e4cd082e153e5b76eac078b996e331e52e31bd68",
+      "output_types": []
+    },
+    {
+      "cell": 1,
+      "execution_count": null,
+      "source_sha256": "103e0c6e9b1ebac491b006982019d886dd95ecfbabddfc5147decc7dda83a685",
+      "output_types": []
+    },
+    {
+      "cell": 2,
+      "execution_count": 2,
+      "source_sha256": "4a7462e7ec94c5f89861d8d9f274708f804254b51e3cc7700b9b367409dc33e8",
+      "output_types": []
+    },
+    {
+      "cell": 3,
+      "execution_count": 3,
+      "source_sha256": "32fcbc406cfc5554c5f2c0e98b6a594513978e6d822cde28bfc75cce07a0ec1d",
+      "output_types": []
+    },
+    {
+      "cell": 4,
+      "execution_count": 4,
+      "source_sha256": "f8bfcdef6669c7ed9a10b4cefcda9000e33884a764c1152587242db725326884",
+      "output_types": [
+        "display_data",
+        "display_data",
+        "stream"
+      ]
+    },
+    {
+      "cell": 5,
+      "execution_count": 5,
+      "source_sha256": "df1bdea0297e44ed8092754c465449f8728ed49083f822669e03ca44952c15f5",
+      "output_types": []
+    },
+    {
+      "cell": 6,
+      "execution_count": 6,
+      "source_sha256": "8f632cfb8f42d2b1205f356b2d989429e74e5ce5b61658283fc65783828c3763",
+      "output_types": []
+    },
+    {
+      "cell": 7,
+      "execution_count": 7,
+      "source_sha256": "6d4933ccdc927254e6501a8bc123421b4538e1b92df0fda904b5c4fcc229f127",
+      "output_types": []
+    },
+    {
+      "cell": 8,
+      "execution_count": 8,
+      "source_sha256": "78a7fd37d7144fd4227159519b98787835cf83d184b0555f486da23db2acc988",
+      "output_types": [
+        "display_data"
+      ]
+    },
+    {
+      "cell": 9,
+      "execution_count": 9,
+      "source_sha256": "d1291b6fc1ba4419623f91dfe60fe1d19ba2648c8fd87e4a54c1130b15dec20f",
+      "output_types": [
+        "stream",
+        "display_data"
+      ]
+    },
+    {
+      "cell": 10,
+      "execution_count": 44,
+      "source_sha256": "ab2f9a5fa526b90b53fdc95b9e0975c421fb330e496858c73529dfbcafd8a8d0",
+      "output_types": [
+        "stream",
+        "stream",
+        "display_data",
+        "stream",
+        "error"
+      ]
+    },
+    {
+      "cell": 11,
+      "execution_count": 33,
+      "source_sha256": "a67f0fba9ff31eceb32a2e0e65095543b37162dcdeb4437707bee96a2317bfb3",
+      "output_types": [
+        "stream",
+        "stream",
+        "display_data",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "stream",
+        "display_data",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "stream",
+        "display_data",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "stream",
+        "display_data",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "stream",
+        "display_data",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "stream",
+        "display_data",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "stream",
+        "display_data",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "stream",
+        "display_data",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "stream",
+        "display_data",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "stream",
+        "display_data",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "stream",
+        "display_data",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "stream",
+        "display_data",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "stream",
+        "display_data",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "stream",
+        "display_data",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "stream",
+        "display_data",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "stream",
+        "display_data",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "stream",
+        "display_data",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "stream",
+        "display_data",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "stream",
+        "display_data",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "stream",
+        "display_data",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream",
+        "display_data",
+        "stream"
+      ]
+    },
+    {
+      "cell": 12,
+      "execution_count": null,
+      "source_sha256": "fe3878e1e863432003615cae751be2bd87497401068341fdcc8baa49d3c8dbbe",
+      "output_types": [
+        "stream",
+        "stream",
+        "stream",
+        "stream",
+        "stream",
+        "stream",
+        "stream",
+        "stream",
+        "stream",
+        "stream",
+        "stream",
+        "stream",
+        "stream",
+        "stream",
+        "stream",
+        "display_data",
+        "display_data",
+        "display_data",
+        "display_data",
+        "display_data",
+        "stream"
+      ]
+    },
+    {
+      "cell": 13,
+      "execution_count": null,
+      "source_sha256": "a49cc7e47ac479fc1549818aef3438ac2e6c99d9ef9f0bfbf2f620d9a3770b6b",
+      "output_types": [
+        "error"
+      ]
+    },
+    {
+      "cell": 14,
+      "execution_count": null,
+      "source_sha256": "76ee2aad263c7312260b230fcb4a35eb87ed48eecc9c2541552da463170431e5",
+      "output_types": [
+        "display_data",
+        "display_data"
+      ]
+    },
+    {
+      "cell": 15,
+      "execution_count": null,
+      "source_sha256": "4dfcb9ad21c97db9cf75b074c6a766385d3be9c48c20c1493393a46d3be7513c",
+      "output_types": [
+        "error"
+      ]
+    },
+    {
+      "cell": 16,
+      "execution_count": null,
+      "source_sha256": "1a867135556ff4297d9cb78fe57168483d1462d4acbbe90281a361a88b1c12e6",
+      "output_types": []
+    },
+    {
+      "cell": 17,
+      "execution_count": null,
+      "source_sha256": "6080bd1b0c53b26a67a01df8a6622f1dd9dd560c96f4a2f6713e097ac2d9f927",
+      "output_types": [
+        "stream",
+        "stream",
+        "stream",
+        "stream",
+        "stream",
+        "stream",
+        "error"
+      ]
+    },
+    {
+      "cell": 18,
+      "execution_count": null,
+      "source_sha256": "caf6b620cf28d010cef7c1e2951a4637df5d912c5622c73d2e8de206c5561a53",
+      "output_types": []
+    },
+    {
+      "cell": 19,
+      "execution_count": null,
+      "source_sha256": "64c5940d0f825157b1f79bcfdc84378775983987854d835a9d8938c24783a356",
+      "output_types": [
+        "stream",
+        "stream",
+        "stream",
+        "stream",
+        "error"
+      ]
+    },
+    {
+      "cell": 20,
+      "execution_count": null,
+      "source_sha256": "207f5196cf535f6a988a2d924b57b731116a1ddd8a26d8b99677d661860470be",
+      "output_types": [
+        "stream",
+        "stream",
+        "stream",
+        "stream",
+        "stream",
+        "stream",
+        "stream",
+        "display_data"
+      ]
+    },
+    {
+      "cell": 21,
+      "execution_count": null,
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "output_types": []
+    },
+    {
+      "cell": 22,
+      "execution_count": null,
+      "source_sha256": "208f0f3d5f57ee6a5e10c0fa6c4c4939b9d75d9736355957a6494101c964aba6",
+      "output_types": []
+    },
+    {
+      "cell": 23,
+      "execution_count": null,
+      "source_sha256": "1f09a0ec39a1209481a2db4558f53b18e9d15c071dda115f0ab74bbbe68327c5",
+      "output_types": []
+    }
+  ]
+}

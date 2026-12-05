@@ -1,0 +1,9 @@
+Seed set to 1
+GPU available: False, used: False
+TPU available: False, using: 0 TPU cores
+`Trainer.fit` stopped: `max_steps=5` reached.
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: False, used: False
+TPU available: False, using: 0 TPU cores
+                        RMSE       MSE      MAE         MAPE      Time  Training_Time  Inference_Time  N_Points
+VanillaTransformer  0.260879  0.068058  0.18372  1208.170891  4.966992       4.817811        0.051582    1400.0

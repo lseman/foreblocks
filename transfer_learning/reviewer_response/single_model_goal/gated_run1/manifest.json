@@ -1,0 +1,118 @@
+{
+  "status": "complete",
+  "configs": {
+    "baseline": {},
+    "residual10_mlp": {
+      "residual_scale_init": 0.1
+    },
+    "residual10_no_mixer": {
+      "residual_scale_init": 0.1,
+      "use_channel_mixer": false
+    },
+    "weighted_only": {
+      "fusion_mode": "weighted",
+      "use_channel_mixer": false,
+      "keep_input_residual": false
+    },
+    "weighted10_5": {
+      "fusion_mode": "weighted",
+      "residual_scale_init": 0.1,
+      "use_channel_mixer": false
+    },
+    "weighted10_4": {
+      "fusion_mode": "weighted",
+      "residual_scale_init": 0.1,
+      "use_channel_mixer": false,
+      "num_scales": 4
+    },
+    "weighted10_mlp": {
+      "fusion_mode": "weighted",
+      "residual_scale_init": 0.1
+    },
+    "weighted10_fine": {
+      "fusion_mode": "weighted",
+      "residual_scale_init": 0.1,
+      "fine_weight_init": 0.9,
+      "use_channel_mixer": false
+    },
+    "weighted50_5": {
+      "fusion_mode": "weighted",
+      "residual_scale_init": 0.5,
+      "use_channel_mixer": false
+    },
+    "weighted_identity": {
+      "fusion_mode": "weighted",
+      "residual_scale_init": 0.0,
+      "use_channel_mixer": false
+    },
+    "weighted10_headlr": {
+      "fusion_mode": "weighted",
+      "residual_scale_init": 0.1,
+      "use_channel_mixer": false,
+      "head_lr": 0.01
+    }
+  },
+  "cfg": {
+    "seq_len": 50,
+    "target_len": 5,
+    "input_size": 1,
+    "output_size": 1,
+    "nhead": 4,
+    "num_encoder_layers": 1,
+    "num_decoder_layers": 1,
+    "dropout": 0.1,
+    "dim_feedforward": 256,
+    "batch_size": 512
+  },
+  "epochs": 20,
+  "screen_seeds": [
+    1100,
+    1101,
+    1102
+  ],
+  "confirmation_seeds": [
+    4100,
+    4101,
+    4102,
+    4103,
+    4104
+  ],
+  "audit_seeds": [
+    5100,
+    5101,
+    5102,
+    5103,
+    5104
+  ],
+  "source": "S.DO FAC\u00c3O",
+  "library": "/data/dev/foreblocks/src/foreblocks/__init__.py",
+  "metric": "Single-model minimum purged validation MSE across 20 equally budgeted checkpoints",
+  "purge_origins": 4,
+  "limitations": "Repeatedly inspected saved-array validation; no untouched test or metre-scale claim",
+  "selection": "Lowest screen mean among non-baseline configurations; freeze before fresh-seed confirmation and audit",
+  "success_criterion": "At least 3% mean reduction and 4/5 seed wins in confirmation; improvement must not reverse in audit",
+  "backbone_control": "Identical backbone initial SHA256 per seed; identical epoch, batch, optimizer, data and training RNG",
+  "data_sha256": "2510894dec6a6d7cbcaa577d6073b2044061f65a9d3b76dba13056f0ac528a4f",
+  "runner_sha256": "cd44d66711a5ca4e704ee4fb74d9613a7ada1163dd4dfe24fffda15fb50fe9e1",
+  "head_sha256": "7052c8b552d73d4e5913f9b5ebee21db5147acbc9fda267ef5d8ca7c09d48c98",
+  "python": "3.12.14 (main, Aug 14 2026, 15:34:45) [Clang 22.1.3 ]",
+  "torch": "2.14.0+cu130",
+  "numpy": "2.5.5",
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "selected": "weighted10_headlr",
+  "confirmation_result": {
+    "baseline_mean": 0.008134831767529249,
+    "candidate_mean": 0.008844346553087235,
+    "relative_improvement": -0.0872193557081371,
+    "wins": 1,
+    "seeds": 5
+  },
+  "audit_result": {
+    "baseline_mean": 0.009612509235739707,
+    "candidate_mean": 0.008587406016886234,
+    "relative_improvement": 0.10664262511624922,
+    "wins": 3,
+    "seeds": 5
+  },
+  "criterion_met": false
+}

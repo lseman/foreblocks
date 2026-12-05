@@ -1,0 +1,11 @@
+[TransformerEncoder] att_type=standard | attention_mode=standard (layers=standard) | norm=rms/pre_norm final_norm=True | moe=False experts=8 top_k=2 moe_aux_lambda=1.0 | gateskip=False budget=None gate_lambda=0.1 | mhc=False streams=4 collapse=first | patch(enc=True,dec=False,len=16,stride=8) | layer_skip=False/seq | shared_layers=False grad_ckpt=False
+[TransformerDecoder] att_type=standard | attention_mode=standard (layers=standard) | norm=rms/pre_norm final_norm=True | moe=False experts=8 top_k=2 moe_aux_lambda=1.0 | gateskip=False budget=None gate_lambda=0.1 | mhc=False streams=4 collapse=first | patch(enc=True,dec=False,len=16,stride=8) | layer_skip=False/seq | shared_layers=False grad_ckpt=False
+[MLTracker] Resolved mltracker_uri to: /data/back_home/baseline/foreblocks/foreblocks/mltracker/mltracker_data
+
+Training: 100%|██████████| 5/5 [00:00<00:00,  9.71epoch/s, train=0.0188, val=None, lr=0.001]
+
+<Figure size 1200x400 with 1 Axes>
+{'mse': 0.008279931731522083, 'rmse': 0.09099413020366799, 'mae': 0.03164160996675491, 'mape': 191.1811113357544}
+
+
+NameError: name 'pato' is not defined

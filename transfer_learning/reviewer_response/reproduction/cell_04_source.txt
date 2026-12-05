@@ -1,0 +1,22 @@
+mcfg = MotherNodeConfig(
+    q_max=0.01,
+    require_significant=True,
+    top_edges_global=500,        # optional; reduces clutter
+    use_xcorr_weight=True,
+    min_abs_corr=0.12,           # optional; keep only strong xcorr among significant Granger edges
+    score_mode="hybrid",         # "out_degree" | "out_strength" | "hybrid"
+    alpha_degree=1.0,
+    beta_strength=5.0,           # make strength matter more
+    top_children_per_mother=30
+)
+
+edges = build_causal_edges(granger_df, xcorr_df=xcorr_df, cfg=mcfg)
+mothers_df, children_map = mother_nodes_from_edges(edges, cfg=mcfg)
+
+display(edges.head(20))
+display(mothers_df.head(20))
+
+top_mothers = mothers_df["node"].head(10).tolist()
+for m in top_mothers:
+    print(f"\nMOTHER: {m}")
+    print("  children:", get_children(children_map, m))

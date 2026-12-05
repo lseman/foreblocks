@@ -1,0 +1,11 @@
+{
+  "baseline_mean": 0.008344245841726609,
+  "single_model_mean": 0.00674781543202693,
+  "relative_improvement": 0.19132111397251717,
+  "paired_wins": 10,
+  "runs": 10,
+  "no_msconv_mean": 0.00694064185954626,
+  "persistence_mse": 0.007248591948082708,
+  "ensemble": false,
+  "untouched_test_evaluated": false
+}

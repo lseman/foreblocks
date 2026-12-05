@@ -1,0 +1,524 @@
+This is pdfTeX, Version 3.141592653-2.6-1.40.29 (TeX Live 2026/Arch Linux) (preloaded format=pdflatex)
+ restricted \write18 enabled.
+entering extended mode
+(./access.tex
+LaTeX2e <2025-11-01>
+L3 programming layer <2026-01-19>
+(./ieeeaccess.cls (./IEEEtran.cls
+Document Class: IEEEtran 2015/08/26 V1.8b by Michael Shell
+-- See the "IEEEtran_HOWTO" manual for usage information.
+-- http://www.michaelshell.org/tex/ieeetran/
+(/usr/share/texmf-dist/tex/latex/psnfss/ot1ptm.fd)
+-- Using 8.5in x 11in (letter) paper.
+-- Using PDF output.
+-- This is a 10 point document.
+) (/usr/share/texmf-dist/tex/generic/iftex/ifpdf.sty
+(/usr/share/texmf-dist/tex/generic/iftex/iftex.sty))
+(/usr/share/texmf-dist/tex/latex/xkeyval/xkeyval.sty
+(/usr/share/texmf-dist/tex/generic/xkeyval/xkeyval.tex
+(/usr/share/texmf-dist/tex/generic/xkeyval/xkvutils.tex
+(/usr/share/texmf-dist/tex/generic/xkeyval/keyval.tex)))){/home/seman/.texlive/
+texmf-var/fonts/map/pdftex/updmap/pdftex.map}{t1-times.map}{t1-formata.map}{t1-
+giovannistd.map} (/usr/share/texmf-dist/tex/latex/graphics/color.sty
+(/usr/share/texmf-dist/tex/latex/graphics-cfg/color.cfg)
+(/usr/share/texmf-dist/tex/latex/graphics-def/pdftex.def)
+(/usr/share/texmf-dist/tex/latex/graphics/mathcolor.ltx)) (./spotcolor.sty
+(/usr/share/texmf-dist/tex/latex/graphics/graphics.sty
+(/usr/share/texmf-dist/tex/latex/graphics/trig.sty)
+(/usr/share/texmf-dist/tex/latex/graphics-cfg/graphics.cfg))))
+(/usr/share/texmf-dist/tex/latex/cite/cite.sty)
+(/usr/share/texmf-dist/tex/latex/amsmath/amsmath.sty
+For additional information on amsmath, use the `?' option.
+(/usr/share/texmf-dist/tex/latex/amsmath/amstext.sty
+(/usr/share/texmf-dist/tex/latex/amsmath/amsgen.sty))
+(/usr/share/texmf-dist/tex/latex/amsmath/amsbsy.sty)
+(/usr/share/texmf-dist/tex/latex/amsmath/amsopn.sty))
+(/usr/share/texmf-dist/tex/latex/amsfonts/amssymb.sty
+(/usr/share/texmf-dist/tex/latex/amsfonts/amsfonts.sty))
+(/usr/share/texmf-dist/tex/latex/graphics/graphicx.sty)
+(/usr/share/texmf-dist/tex/latex/base/textcomp.sty)
+(/usr/share/texmf-dist/tex/latex/booktabs/booktabs.sty)
+(/usr/share/texmf-dist/tex/latex/ragged2e/ragged2e.sty)
+(/usr/share/texmf-dist/tex/latex/caption/caption.sty
+(/usr/share/texmf-dist/tex/latex/caption/caption3.sty)
+
+Package caption Warning: Unknown document class (or package),
+(caption)                standard defaults will be used.
+See the caption package documentation for explanation.
+
+) (/usr/share/texmf-dist/tex/latex/multirow/multirow.sty)
+(/usr/share/texmf-dist/tex/latex/listings/listings.sty
+(/usr/share/texmf-dist/tex/latex/listings/lstpatch.sty)
+(/usr/share/texmf-dist/tex/latex/listings/lstmisc.sty)
+(/usr/share/texmf-dist/tex/latex/listings/listings.cfg))
+==> First Aid for listings.sty no longer applied!
+    Expected:
+        2024/09/23 1.10c (Carsten Heinz)
+    but found:
+        2025/11/14 1.11b (Carsten Heinz)
+    so I'm assuming it got fixed.
+(/usr/share/texmf-dist/tex/latex/hyperref/hyperref.sty
+(/usr/share/texmf-dist/tex/latex/kvsetkeys/kvsetkeys.sty)
+(/usr/share/texmf-dist/tex/generic/kvdefinekeys/kvdefinekeys.sty)
+(/usr/share/texmf-dist/tex/generic/pdfescape/pdfescape.sty
+(/usr/share/texmf-dist/tex/generic/ltxcmds/ltxcmds.sty)
+(/usr/share/texmf-dist/tex/generic/pdftexcmds/pdftexcmds.sty
+(/usr/share/texmf-dist/tex/generic/infwarerr/infwarerr.sty)))
+(/usr/share/texmf-dist/tex/latex/hycolor/hycolor.sty)
+(/usr/share/texmf-dist/tex/latex/hyperref/nameref.sty
+(/usr/share/texmf-dist/tex/latex/refcount/refcount.sty)
+(/usr/share/texmf-dist/tex/generic/gettitlestring/gettitlestring.sty
+(/usr/share/texmf-dist/tex/latex/kvoptions/kvoptions.sty)))
+(/usr/share/texmf-dist/tex/latex/etoolbox/etoolbox.sty)
+(/usr/share/texmf-dist/tex/generic/stringenc/stringenc.sty)
+(/usr/share/texmf-dist/tex/latex/hyperref/pd1enc.def)
+(/usr/share/texmf-dist/tex/generic/intcalc/intcalc.sty)
+(/usr/share/texmf-dist/tex/latex/hyperref/puenc.def)
+(/usr/share/texmf-dist/tex/latex/url/url.sty)
+(/usr/share/texmf-dist/tex/generic/bitset/bitset.sty
+(/usr/share/texmf-dist/tex/generic/bigintcalc/bigintcalc.sty)))
+(/usr/share/texmf-dist/tex/latex/hyperref/hpdftex.def
+(/usr/share/texmf-dist/tex/latex/rerunfilecheck/rerunfilecheck.sty
+(/usr/share/texmf-dist/tex/generic/uniquecounter/uniquecounter.sty)))
+(/usr/share/texmf-dist/tex/latex/comment/comment.sty
+Excluding comment 'comment') (/usr/share/texmf-dist/tex/latex/base/inputenc.sty
+) (/usr/share/texmf-dist/tex/latex/threeparttable/threeparttable.sty)
+(/usr/share/texmf-dist/tex/latex/caption/subcaption.sty)
+(/usr/share/texmf-dist/tex/latex/tools/bm.sty)
+(/usr/share/texmf-dist/tex/latex/l3backend/l3backend-pdftex.def)
+(/tmp/msconv-focused-manuscript-build/access.aux)
+-- Lines per column: 56 (exact).
+(/usr/share/texmf-dist/tex/latex/psnfss/t1ptm.fd) (./t1times.fd)
+(/usr/share/texmf-dist/tex/context/base/mkii/supp-pdf.mkii
+[Loading MPS to PDF converter (version 2006.09.02).]
+) (/usr/share/texmf-dist/tex/latex/epstopdf-pkg/epstopdf-base.sty
+(/usr/share/texmf-dist/tex/latex/latexconfig/epstopdf-sys.cfg))
+(/tmp/msconv-focused-manuscript-build/access.out)
+(/tmp/msconv-focused-manuscript-build/access.out)
+(/usr/share/texmf-dist/tex/latex/amsfonts/umsa.fd)
+(/usr/share/texmf-dist/tex/latex/amsfonts/umsb.fd)
+Overfull \hbox (9.2679pt too wide) in paragraph at lines 98--98
+[]  
+
+Overfull \hbox (9.2679pt too wide) in paragraph at lines 98--98
+[]  
+
+Underfull \vbox (badness 6001) has occurred while \output is active
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[1 <./logo.png> <./orcid.jpg> <./bullet.png>]
+(/usr/share/texmf-dist/tex/latex/psnfss/t1pcr.fd)
+
+LaTeX Font Warning: Font shape `T1/pcr/n/n' undefined
+(Font)              using `T1/pcr/m/n' instead on input line 107.
+
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[2{/usr/share/texmf-dist/fonts/enc/dvips/base/8r.enc} <./notaglinelogo.png>]
+Underfull \hbox (badness 3128) in paragraph at lines 149--150
+[]\T1/times/n/n/10 Specific to Brazil, hy-dro-log-i-cal fore-cast-ing prac-tice
+s,
+
+Underfull \hbox (badness 1565) in paragraph at lines 149--150
+\T1/times/n/n/10 pre-sented in [[][]49[][]], re-view cur-rent ap-pli-ca-tions, 
+in-clud-ing
+Excluding 'comment' comment.
+Underfull \hbox (badness 1902) in paragraph at lines 242--243
+\T1/times/n/n/10 Each ob-ser-va-tion cor-re-sponds to a sin-gle reservoir-hour
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[3]
+Overfull \hbox (3.55972pt too wide) in paragraph at lines 254--255
+[]\T1/times/b/n/10 Transferred flow \T1/times/n/n/10 (\T1/pcr/n/n/10 val_vazaot
+ransferida\T1/times/n/n/10 , m$[]$/s):
+
+Underfull \hbox (badness 1629) in paragraph at lines 257--258
+[]\T1/times/n/n/10 Categorical keys iden-tify each ob-ser-va-tion: sub-sys-tem
+
+Overfull \hbox (2.47299pt too wide) in paragraph at lines 257--258
+\T1/times/n/n/10 iden-ti-fier (\T1/pcr/n/n/10 id_subsistema\T1/times/n/n/10 ), 
+sub-sys-tem name (\T1/pcr/n/n/10 nom_sub-
+
+Overfull \hbox (2.14294pt too wide) in paragraph at lines 257--258
+\T1/times/n/n/10 name (\T1/pcr/n/n/10 nom_bacia\T1/times/n/n/10 ), reser-voir i
+den-ti-fier (\T1/pcr/n/n/10 id_reservato-
+
+Underfull \hbox (badness 5260) in paragraph at lines 261--261
+[]\T1/times/n/n/10 TABLE 1: |Sum-mary of dataset schema (\T1/times/m/it/10 ONS 
+Da-dos
+
+Underfull \hbox (badness 1584) in paragraph at lines 287--288
+\T1/times/n/n/10 ing a time se-ries with hourly res-o-lu-tion ($\OT1/cmr/m/n/10
+ ^^A\T1/times/m/it/10 t \OT1/cmr/m/n/10 = 1$ \T1/times/n/n/10 h)
+
+Underfull \vbox (badness 1558) has occurred while \output is active
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[4]
+Underfull \hbox (badness 2165) in paragraph at lines 348--349
+\T1/times/n/n/10 The method-ol-ogy com-bines the pre-pro-cess-ing de-scribed
+
+Underfull \hbox (badness 2088) in paragraph at lines 353--354
+\T1/times/n/n/10 Let $\OT1/cmr/bx/n/10 X \OMS/cmsy/m/n/10 2 \U/msb/m/n/10 R[]$ 
+\T1/times/n/n/10 de-note a batch of single-reservoir
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[5 <./figures/data_treatment_pipeline-2.pdf>]
+Underfull \vbox (badness 10000) has occurred while \output is active
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[6 <./figures/transformer_arch_v4.pdf>]
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `\@ifnextchar' on input line 389.
+
+
+Overfull \hbox (5.91039pt too wide) detected at line 414
+[][][]\OT1/cmr/bx/n/10 X[] \OT1/cmr/m/n/10 = [][]  [] \OMS/cmsy/m/n/10 2 \U/msb
+/m/n/10 R[]\OML/cmm/m/it/10 ;  \T1/times/m/it/10 s \OT1/cmr/m/n/10 = 0\OML/cmm/
+m/it/10 ; \OT1/cmr/m/n/10 1\OML/cmm/m/it/10 ; [] ; \T1/times/m/it/10 S \OMS/cms
+y/m/n/10 ^^@ \OT1/cmr/m/n/10 1\OML/cmm/m/it/10 ;
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[7]
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[8]
+Underfull \vbox (badness 10000) has occurred while \output is active
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[9 <./figures/methodology_flowchart_v2.pdf>]
+Please use mathbf in math mode instead of bf.
+Please use mathbf in math mode instead of bf.
+Please use mathbf in math mode instead of bf.
+Please use mathbf in math mode instead of bf.
+Please use mathbf in math mode instead of bf.
+Please use mathbf in math mode instead of bf.
+Please use mathbf in math mode instead of bf.
+Please use mathbf in math mode instead of bf.
+Please use mathbf in math mode instead of bf.
+Please use mathbf in math mode instead of bf.
+Please use mathbf in math mode instead of bf.
+Please use mathbf in math mode instead of bf.
+Please use mathbf in math mode instead of bf.
+Please use mathbf in math mode instead of bf.
+Please use mathbf in math mode instead of bf.
+Please use mathbf in math mode instead of bf.
+Underfull \hbox (badness 6032) in paragraph at lines 644--650
+\T1/times/n/n/10 Cross-correlation com-pu-ta-tion over all $[]$ pairs runs
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[10]
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[11 <./Enlarged/causality_heatmap_bottom_colorbar.pdf>]
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `\@ifnextchar' on input line 764.
+
+
+Underfull \hbox (badness 2503) in paragraph at lines 808--809
+\T1/times/n/n/10 con-trol (0.008344) and by 6.9% rel-a-tive to per-sis-tence
+(./revised_base_results.tex
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `\@ifnextchar' on input line 3.
+
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[12 <./Enlarged/causality_heatmap_clustered_bottom_colorbar.pdf> <./figures/net
+work_S_DO_FACAO.pdf>]
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[13]) (./revised_ablation_results.tex
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `\@ifnextchar' on input line 3.
+
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `\@ifnextchar' on input line 36.
+
+)
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[14 <./figures/revised_ablation_boxplot.pdf>] (./revised_regime_results.tex
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `\@ifnextchar' on input line 3.
+
+
+Underfull \vbox (badness 1577) has occurred while \output is active)
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[15 <./figures/revised_msconv_sensitivity.pdf>] Excluding 'comment' comment.
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[16 <./figures/msconv_difficult_periods.pdf>]
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[17 <./Enlarged/transfer_vs_scratch_boxplot_14pt.pdf> <./Enlarged/transfer_delt
+a_mse_per_child_18pt.pdf>]
+
+LaTeX Warning: Text page 18 contains only floats.
+
+
+Underfull \vbox (badness 10000) has occurred while \output is active
+
+LaTeX Warning: Text page 18 contains only floats.
+
+
+Underfull \vbox (badness 10000) has occurred while \output is active
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[18 <./figures/S_DO_FACAO_run0_mother.pdf> <./figures/S_DO_FACAO_to_A_VERMELHA_
+run0_transfer.pdf> <./figures/S_DO_FACAO_to_B_BONITA_run0_transfer.pdf>]
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[19 <./figures/S_DO_FACAO_to_CACONDE_run0_transfer.pdf> <./Enlarged/transfer_la
+yer_delta_A_VERMELHA_16pt.pdf> <./Enlarged/transfer_layer_delta_B_BONITA_16pt.p
+df>]
+Underfull \hbox (badness 6428) in paragraph at lines 961--962
+\T1/times/n/n/10 de-creases from 0.016016 for cen-tered no-MSConv to
+(/tmp/msconv-focused-manuscript-build/access.bbl
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[20 <./Enlarged/transfer_layer_delta_CACONDE_16pt.pdf>]
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[21])
+
+Package hyperref Warning: The anchor of a bookmark and its parent's must not
+(hyperref)                be the same. Added a new anchor on input line 977.
+
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[22 <./figures/foto_laio.jpg> <./figures/Stefano Frizzo Stefenon.png>]
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `\@ifnextchar' on input line 997.
+
+(./supplementary_regime_results.tex
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `\@ifnextchar' on input line 3.
+
+
+pdfTeX warning (ext4): destination with the same identifier (name{equation.1}) 
+has been already used, duplicate ignored
+<to be read again> 
+                   \relax 
+l.36 \end{align}
+                
+pdfTeX warning (ext4): destination with the same identifier (name{equation.2}) 
+has been already used, duplicate ignored
+<to be read again> 
+                   \relax 
+l.36 \end{align}
+                
+pdfTeX warning (ext4): destination with the same identifier (name{equation.3}) 
+has been already used, duplicate ignored
+<to be read again> 
+                   \relax 
+l.36 \end{align}
+                
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[23])
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[24 <./figures/msconv_regime_robustness.pdf>]
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[25] (/tmp/msconv-focused-manuscript-build/access.aux)
+
+LaTeX Font Warning: Some font shapes were not available, defaults substituted.
+
+ )
+(see the transcript file for additional information)
+pdfTeX warning (dest): name{section*.27} has been referenced but does not exist
+, replaced by a fixed one
+
+</usr/share/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx10.pfb></usr/share/te
+xmf-dist/fonts/type1/public/amsfonts/cm/cmbx7.pfb></usr/share/texmf-dist/fonts/
+type1/public/amsfonts/cm/cmex10.pfb></usr/share/texmf-dist/fonts/type1/public/a
+msfonts/cm/cmmi10.pfb></usr/share/texmf-dist/fonts/type1/public/amsfonts/cm/cmm
+i7.pfb></usr/share/texmf-dist/fonts/type1/public/amsfonts/cm/cmmib10.pfb></usr/
+share/texmf-dist/fonts/type1/public/amsfonts/cmextra/cmmib7.pfb></usr/share/tex
+mf-dist/fonts/type1/public/amsfonts/cm/cmr10.pfb></usr/share/texmf-dist/fonts/t
+ype1/public/amsfonts/cm/cmr5.pfb></usr/share/texmf-dist/fonts/type1/public/amsf
+onts/cm/cmr6.pfb></usr/share/texmf-dist/fonts/type1/public/amsfonts/cm/cmr7.pfb
+></usr/share/texmf-dist/fonts/type1/public/amsfonts/cm/cmr8.pfb></usr/share/tex
+mf-dist/fonts/type1/public/amsfonts/cm/cmsy10.pfb></usr/share/texmf-dist/fonts/
+type1/public/amsfonts/cm/cmsy5.pfb></usr/share/texmf-dist/fonts/type1/public/am
+sfonts/cm/cmsy6.pfb></usr/share/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy7
+.pfb></usr/share/texmf-dist/fonts/type1/public/amsfonts/symbols/msbm10.pfb></us
+r/share/texmf-dist/fonts/type1/public/amsfonts/symbols/msbm7.pfb><./t1-formata-
+bold.pfb><./t1-formata-condmedium.pfb><./t1-formata-italic.pfb><./t1-formata-me
+dium.pfb><./t1-formata-mediumitalic.pfb><./t1-formata-regular.pfb><./t1-giovann
+istd-bookitalic.pfb><./t1-times-bold.pfb><./t1-times-bolditalic.pfb><./t1-times
+-italic.pfb><./t1-times.pfb></home/seman/texmf/fonts/type1/urw/courier/ucrr8a.p
+fb>
+Output written on /tmp/msconv-focused-manuscript-build/access.pdf (25 pages, 20
+11440 bytes).
+Transcript written on /tmp/msconv-focused-manuscript-build/access.log.

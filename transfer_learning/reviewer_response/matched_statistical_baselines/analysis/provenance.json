@@ -1,0 +1,139 @@
+{
+  "date": "2026-12-05",
+  "scope": "Persistence audit; matched ARIMA and direct AR baselines",
+  "persistence_removed": false,
+  "persistence_indexing_or_scale_error_found": false,
+  "arima_candidates_per_partition": 17,
+  "direct_ar_candidates_per_partition": 20,
+  "partitions": 4,
+  "nonconverged_arima_candidates_excluded": 5,
+  "model_retraining": false,
+  "summary": {
+    "original_validation": {
+      "msconv": {
+        "mse": 0.006747815436748156,
+        "rmse": 0.082092771287531,
+        "mae": 0.025623686169552982
+      },
+      "no_msconv": {
+        "mse": 0.006940642167309935,
+        "rmse": 0.08327714676349682,
+        "mae": 0.026032585464895903
+      },
+      "persistence": {
+        "mse": 0.007248591781710087,
+        "rmse": 0.08513866208550666,
+        "mae": 0.029294439332416832,
+        "proposed_mse_reduction_pct": 6.90860183664237,
+        "proposed_seed_wins": 9
+      },
+      "arima": {
+        "mse": 0.006785253382952895,
+        "rmse": 0.08237264948362955,
+        "mae": 0.027469163228387983,
+        "proposed_mse_reduction_pct": 0.5517545785216682,
+        "proposed_seed_wins": 5
+      },
+      "direct_ar": {
+        "mse": 0.007198087240311115,
+        "rmse": 0.08484154194916024,
+        "mae": 0.029261538906517816,
+        "proposed_mse_reduction_pct": 6.2554368755260885,
+        "proposed_seed_wins": 9
+      }
+    },
+    "rolling": {
+      "msconv": {
+        "mse": 0.007065884780713141,
+        "rmse": 0.08400011382215315,
+        "mae": 0.029502715832473353
+      },
+      "no_msconv": {
+        "mse": 0.00749329846500414,
+        "rmse": 0.08653980813014753,
+        "mae": 0.03427857020445674
+      },
+      "no_fft": {
+        "mse": 0.007022449406924955,
+        "rmse": 0.0837042041564227,
+        "mae": 0.02956294502619413
+      },
+      "persistence": {
+        "mse": 0.011862782686825278,
+        "rmse": 0.1089164022855386,
+        "mae": 0.04767048739858813,
+        "proposed_mse_reduction_pct": 40.43653190612297,
+        "proposed_seed_wins": 10
+      },
+      "arima": {
+        "mse": 0.007901177338807342,
+        "rmse": 0.08888856697465283,
+        "mae": 0.019925465355319937,
+        "proposed_mse_reduction_pct": 10.571748010155224,
+        "proposed_seed_wins": 10
+      },
+      "direct_ar": {
+        "mse": 0.006783916775249174,
+        "rmse": 0.0823645359074473,
+        "mae": 0.018545590182689094,
+        "proposed_mse_reduction_pct": -4.156418995184552,
+        "proposed_seed_wins": 2
+      }
+    }
+  },
+  "manuscript_pages": 22,
+  "supplementary_pages": 4,
+  "reviewer_responses_in_pdf": false,
+  "reviewer_document": "https://docs.google.com/document/d/1SaY4dlJXhi6z4o6HPpMn5iSYjCjpuEAZMooxNFgn5nQ",
+  "source_sha256": {
+    "6ac570d408c34c2766f0409c/access.tex": "23ade5a5ce10e6509fcd4548ab965ca70bfcad21224d9e7191f6a0a68fe0bdde",
+    "6ac570d408c34c2766f0409c/revised_base_results.tex": "d15f12f8d7dd71b3d553187ffed198b0442cf16f7af3b167c6bd695f84f3c3ea",
+    "6ac570d408c34c2766f0409c/supplementary_statistical_results.tex": "cdb85d812c7124f793a96329b58f7992d6854254c84a1e0cc54d02dc38ec5543",
+    "6ac570d408c34c2766f0409c/references.bib": "06742754b6e086fc2f8b1322f60ed3c79a09b0fc87ec4613a1c5fc00ba96999b",
+    "reviewer_response/matched_statistical_baselines/run.py": "c4f5b14e3e4be342a42a23123352dbd94c4e7f6da6f243e4d10dc6998d609e03",
+    "reviewer_response/matched_statistical_baselines/analyze_results.py": "7592caf79d7ebefb930ab58e180455b24a35e72f2841ae2eee9396808ea3219a",
+    "reviewer_response/matched_statistical_baselines/publication.py": "4a73fca755a41c3dccbad8f037ad53dc69014ce003a58445c53f5b45614b374a",
+    "reviewer_response/matched_statistical_baselines/PROTOCOL.txt": "d46c6ec5cbd41aced280f02fa82f46138bf1667182494ffeb9fdf4baa8374170"
+  },
+  "prediction_sha256": {
+    "fold1_predictions.npz": "86094ff0eac7c34678615bd8965a99606dcf2112a23ca6835c750468c77221fd",
+    "fold2_predictions.npz": "72ca3280abbc7b948e3c8dfcb1710e469b77ce10f31893ee7fbfe1e20151a3f2",
+    "fold3_predictions.npz": "3303767d96d533e4fd4db54f5756f0272ff6263d0cfcff7207e9afd96cd7dcc1",
+    "original_predictions.npz": "182747243b17a31fe9445ca48c19e9395b10de487ab4a779e7c31ab92b02b49b"
+  },
+  "tests_passed": 4,
+  "compiled": true,
+  "unresolved_references": false,
+  "remote_manuscript_push": false,
+  "selected_model_prediction_replay": [
+    {
+      "partition": "original",
+      "inner_selection_minimum_verified": true,
+      "arima_predictions_reloaded": true,
+      "direct_ar_predictions_reloaded": true,
+      "persistence_predictions_recomputed": true
+    },
+    {
+      "partition": "fold1",
+      "inner_selection_minimum_verified": true,
+      "arima_predictions_reloaded": true,
+      "direct_ar_predictions_reloaded": true,
+      "persistence_predictions_recomputed": true
+    },
+    {
+      "partition": "fold2",
+      "inner_selection_minimum_verified": true,
+      "arima_predictions_reloaded": true,
+      "direct_ar_predictions_reloaded": true,
+      "persistence_predictions_recomputed": true
+    },
+    {
+      "partition": "fold3",
+      "inner_selection_minimum_verified": true,
+      "arima_predictions_reloaded": true,
+      "direct_ar_predictions_reloaded": true,
+      "persistence_predictions_recomputed": true
+    }
+  ],
+  "findings_sha256": "bd615b820b9cc94c55b81e64f29606d5a3ad00a23a48309e220b74059dd65801"
+}

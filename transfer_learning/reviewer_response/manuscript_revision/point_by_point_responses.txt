@@ -1,0 +1,41 @@
+Reviewer 1 — point 4
+
+Thank you for recommending these practical references. We added last-observed-level persistence at the same 1,388 validation origins as the revised model. Its aggregate MSE is 0.007249; the revised model averages 0.006748 over ten seeds. Persistence remains better at lead 1, so we do not claim dominance at every lead. The full description of the base-model adjustment, matched protocol, variability and limitations is provided in our response to Reviewer 1, point 5; Tables 6 and 7 report aggregate and lead-specific results. An autoregressive comparison on this same revised-model protocol remains to be completed; the separate earlier AR pilot is not substituted for it.
+
+
+Reviewer 1 — point 5
+
+Thank you for asking us to quantify variability and clarify the comparison budgets. We have adjusted the base forecaster to predict changes relative to the last observed level. After instance normalization, it centers the lookback on its last normalized observation, applies the multiscale head and Transformer, and restores that reference before inverse normalization. This adds no trainable parameters and uses one model per forecast. Spectral and fusion parameters are now materialized before optimizer construction. The revised formulation and configuration are described in Sections IV-C and IV-I, with a matched validation experiment in Section V-F; manuscript changes are blue.
+
+The new experiment compares the revised model with an uncentered current-implementation MSConv control and a centered model without MSConv. Every neural arm uses width 256, patch length 16 and stride 8, five scales when MSConv is present, lookback 50, horizon 5, batch size 512, AdamW at learning rate 0.001 with zero weight decay, and 20 epochs. Paired arms share initial backbone weights, minibatch seeds and the same best-validation checkpoint policy. After three screening seeds, five confirmation seeds and five additional audit seeds were evaluated. Across the ten confirmation/audit seeds, mean MSE decreased from 0.008344 (sample SD 0.001078) to 0.006748 (SD 0.000494), a 19.1% reduction, with wins on all ten paired seeds. These are separately scored single-model runs, not averaged forecasts. Confirmation means were 0.008384 versus 0.006544, and audit means were 0.008304 versus 0.006952.
+
+We resampled paired seeds and common circular blocks of forecast origins, keeping all five leads together (2,000 replicates; block lengths 24, 72 and 168). With 72-origin blocks, revised minus uncentered MSE was -0.001596, with a percentile 95% interval of [-0.004259, -0.000118]. This interval conditions on validation-selected checkpoints and does not account for the full adaptive architecture search. The centered no-MSConv control averaged 0.006941; the small additional multiscale advantage did not persist across both seed batches. We therefore do not attribute the full reduction to multiscale filtering.
+
+The experiment uses the saved notebook series and its training windows. We exclude the first four validation origins whose targets overlap training targets, leaving 1,388 common scoring origins. This is a repeatedly inspected validation interval, not an untouched temporal test or an evaluation in metres. Fresh seeds assess training variability, not new-data generalization. Equal budgets apply to the three current neural arms, not to the historical PatchTST comparison. We have not substituted 0.006748 for the original benchmark score or inferred an improvement over the historical PatchTST score. A matched PatchTST rerun with documented tuning budgets and paired predictions remains necessary to complete that part of the comment.
+
+
+Reviewer 1 — point 8
+
+We have made the revised model configuration explicit and retained seeds, initial-backbone hashes, training curves, selected epochs, checkpoints and per-origin predictions. The implementation creates all spectral and fusion parameters before optimizer construction. All ten revised checkpoints reload through the native API with matching predictions, and 66 relevant tests pass. Please see our response to Reviewer 1, point 5 for the complete base-model change and matched experiment. This addresses model and run reproducibility only: the original SG settings, detrending degree, gap handling and graph-fitting provenance remain unresolved and cannot be inferred from the saved arrays.
+
+
+Reviewer 2 — point 2
+
+Thank you for pointing out the ambiguity. Inspection of the original notebook loader shows an 80/20 split of stride-one windows after window construction, with no third test partition in that loader. Its first four validation origins share target timestamps with the last training windows. The earlier 64/16/20 assertion and table in this working response were not supported by that loader and have been removed.
+
+The added revised-base experiment retains the original training windows and removes those four validation origins from checkpoint selection and scoring, leaving 1,388 validation origins. Please see our response to Reviewer 2, point 4 for the complete model revision, matched experiment and its limitations. These are development-validation results; they do not establish the calendar boundaries or scoring provenance of the original Table 5 and Figures 11–14. Those historical dates, forecast counts and roles in graph construction, preprocessing and final evaluation still require verification. We do not claim that a new partition table or a separate historical test interval has already been verified.
+
+
+Reviewer 2 — point 4
+
+Thank you for requesting a practical reference at each forecast lead and uncertainty that accounts for overlapping windows. We have adjusted the base forecaster to predict residual changes relative to the last observed level: it centers the instance-normalized lookback, applies the multiscale head and Transformer, restores the last normalized observation, and then inverts normalization. This adds no trainable parameters and uses one model per forecast. The revised model and its evidence are described in Sections IV-C, IV-I and V-F, with changes in blue.
+
+Under the same 20-epoch budget, AdamW learning rate 0.001 with zero weight decay, batch size 512, paired backbone initialization and minibatch seeds, and best-validation checkpoint selection, the revised model reduced mean MSE from 0.008344 (SD 0.001078) to 0.006748 (SD 0.000494) across ten paired confirmation/audit seeds. It improved on all ten paired seeds. Forecasts are never ensembled. The centered no-MSConv control averaged 0.006941, and its difference from residual MSConv did not persist across both seed batches; the full gain is not assigned to multiscale filtering.
+
+Table 7 reports lead-specific MSE. For leads 1–5, the matched uncentered MSConv control obtains 0.002893, 0.004891, 0.007587, 0.011058 and 0.015292; residual MSConv obtains 0.001554, 0.003544, 0.006189, 0.009370 and 0.013081; persistence obtains 0.001222, 0.003647, 0.006652, 0.010251 and 0.014471. The revised model improves over the uncentered control at every lead. Persistence remains better at lead 1 and has aggregate MSE 0.007249. These are errors on the saved-array scale.
+
+Paired uncertainty resamples seeds and common circular blocks of forecast origins, retaining all five leads together (2,000 replicates; block lengths 24, 72 and 168). With 72-origin blocks, revised minus uncentered MSE is -0.001596, with a percentile 95% interval of [-0.004259, -0.000118]. These intervals condition on selected checkpoints and do not adjust for the entire adaptive model search.
+
+All methods in this added experiment are scored at the same 1,388 validation origins, after removing the four initial origins whose targets overlap training labels. The validation period has been repeatedly inspected; fresh seeds are not an untouched temporal test. We have therefore kept these development results separate from the original benchmark and transfer results. A paired lead-specific comparison and uncertainty interval against PatchTST, with matched training and tuning budgets, have not yet been established. The new scores do not establish a larger advantage over the historical 0.0087 PatchTST score; that part of the requested comparison remains open.
+
+

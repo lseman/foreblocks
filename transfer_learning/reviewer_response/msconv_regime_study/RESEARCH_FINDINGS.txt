@@ -1,0 +1,110 @@
+MSConv additional-benefit investigation — 5 December 2026
+
+Decision
+The fixed follow-up finds a candidate benefit in retrospectively difficult
+forecasting periods. It does not satisfy the fixed uncertainty reporting gate,
+and learned FFT filters do not show a separate benefit. Preserve the current
+architecture and report this outcome; no favorable regime, threshold, seed,
+checkpoint or model was selected after scoring.
+
+Evidence
+- 90 new runs: three expanding-training folds × ten paired seeds × three arms.
+  Arms: proposed anchored MSConv; anchored no-MSConv; anchored pyramid with learned
+  FFT filters disabled. All retain RevIN and the last-level forecast reference.
+- Twenty epochs; batch512; AdamW(0.001, weight_decay=0); minimum inner-selection
+  MSE. Scoring is separate from checkpoint selection, with first-four-origin
+  target-overlap purges at both boundaries. There are 692 scoring origins per fold.
+- All 90 checkpoints strictly reload and reproduce inner/scoring predictions.
+  Initial backbone hashes match paired arms. Five numerical/split/regime tests pass.
+  An independent calculation reproduces the primary means and seed-win counts.
+
+Fixed difficult regime
+Realized five-lead persistence MSE exceeds its training-window 75th percentile.
+This is retrospective and cannot select a forecast in real time. Thresholds are
+training-only; the later high-regime proportion need not be 25%. The regime contains
+438, 394, and 116 scoring origins by fold (948 total), in 15, 19, and 6 contiguous
+runs. These runs are not independent episodes. Secondary observable regimes use
+lookback increment volatility, absolute endpoint change and absolute last increment.
+All complements and all five leads are preserved in analysis/metrics.csv.
+
+Main results (MSE; individual model losses averaged, no forecast ensemble)
+                                     MSConv       No MSConv     FFT disabled
+All 2,076 scoring origins             0.007066     0.007493      0.007022
+High persistence error (948)          0.013918     0.016016      0.013939
+Other persistence errors (1,128)      0.001307     0.000331      0.001209
+
+The high-regime mean reduction is 13.10%; per-fold reductions are 15.52%, 34.92%,
+and 2.51%. Nine of ten pooled paired seeds improve. High-regime MAE decreases
+from 0.064072 to 0.053478. All-origin mean MSE decreases 5.70%, with two of three
+folds improving and eight of ten pooled seed wins; the third fold worsens 8.28%.
+The complementary-regime MSE increase is material and is reported in the paper.
+
+Dependence-aware uncertainty
+Paired seeds are resampled jointly across folds; circular origin blocks are sampled
+independently within folds, carrying all leads and regime membership. For MSConv
+minus no-MSConv high-regime MSE, the conditional 95% intervals (2,000 draws) are:
+  block24:  [-0.004788,  0.000239]
+  block72:  [-0.004681, -0.000022]
+  block168: [-0.004285, -0.000212]
+All three conservative 97.5% high-regime intervals include zero. All-origin
+intervals also include zero. The reporting gate required intervals below zero
+for all three block lengths and both confidence levels plus improvements in at
+least two folds. Both primary contrasts fail. Do not select only the block72
+interval or describe the high-regime gain as confirmed.
+
+Mechanism
+Removing learned FFT filters produces almost the same high-regime error and
+slightly lower all-origin error. MSConv minus this control has high-regime
+block72 95% interval [-0.000353, 0.000409]. Evidence for the complete head must
+be distinguished from evidence for learned spectral filtering. This does not
+prove equivalence; it means this experiment has not established a separate gain.
+
+Limits
+The hypothesis followed earlier error concentration on inspected validation data.
+The follow-up split/regime/seed/model choices were fixed before its scoring errors
+were analyzed, with a stricter reporting check added before outer analysis.
+Initial contract and source snapshots are under run1/sources; the final contract
+is autoresearch.md. This is a secondary development investigation, not external
+preregistration. Saved observations were available in earlier development and
+may have been used by earlier models. Preprocessing-fit intervals, raw timestamps,
+and physical-unit inverses remain unverified. The split purges establish model
+role target separation, not leakage-free upstream preprocessing or untouched data.
+Bootstrap intervals condition on trained/selected checkpoints and do not adjust
+for the entire adaptive research history or an independent population of folds.
+
+Local manuscript changes
+- Added revised_regime_results.tex, a split table, primary partition score table,
+  and figures/msconv_regime_robustness.pdf with exported source contrast CSV.
+- Updated conclusion and local reviewer responses, including the FFT control and
+  ordinary-period tradeoff. Existing main 80/20 results remain distinct.
+- Compiled manuscript_regime_updated.pdf (24 pages); no missing citations or
+  references, unstable cross-references or oversized floats. New result/figure
+  pages were visually inspected. Existing IEEE template/font warnings remain.
+- No remote push or external messages were sent.
+
+Acceptance-readiness priorities supported by this investigation
+1. Independently acquired or prospectively reserved temporal data, with verified
+   raw timestamps and causal preprocessing-fit provenance. More seeds alone do
+   not provide new temporal evidence.
+2. A matched competitive baseline comparison, including PatchTST, using documented
+   tuning/training budgets and the same scoring origins. The current manuscript's
+   historical reference table does not establish this comparison.
+3. Align the contribution claim with the demonstrated evidence: last-level residual
+   forecasting and a candidate regime-dependent complete-head benefit; learned
+   spectral-filter superiority remains unestablished. Any architecture change
+   should be evaluated as a new development experiment rather than relabeled as
+   confirmation of this frozen study.
+4. The revised-model transfer and source-selection controls and saved-data
+   provenance questions identified in the reviewer responses remain separate work.
+These priorities improve evidential readiness; journal acceptance is not guaranteed.
+
+Reproduce from /data/dev/foreblocks/transfer_learning
+Training (requires a new output directory if run1 already exists):
+  /tmp/transfer-paper-repro-env/bin/python reviewer_response/msconv_regime_study/study.py
+Analysis:
+  /tmp/transfer-paper-repro-env/bin/python reviewer_response/msconv_regime_study/analyze.py
+Figure:
+  /tmp/transfer-paper-repro-env/bin/python reviewer_response/msconv_regime_study/figures.py
+Tests:
+  /tmp/transfer-paper-repro-env/bin/python -m pytest -q reviewer_response/msconv_regime_study/test_study.py
+Provenance and source/prediction hashes: analysis/provenance.json.

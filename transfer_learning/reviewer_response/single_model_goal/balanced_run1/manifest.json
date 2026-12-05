@@ -1,0 +1,89 @@
+{
+  "status": "complete",
+  "configs": {
+    "baseline": {},
+    "balanced_static": {
+      "learn_scale": true
+    },
+    "residual_one": {
+      "learn_scale": false,
+      "learn_residual": true
+    },
+    "balanced_both": {
+      "learn_scale": true,
+      "learn_residual": true
+    },
+    "adaptive": {
+      "learn_scale": true,
+      "adaptive": true
+    },
+    "adaptive_both": {
+      "learn_scale": true,
+      "learn_residual": true,
+      "adaptive": true
+    },
+    "adaptive_fast": {
+      "learn_scale": true,
+      "learn_residual": true,
+      "adaptive": true,
+      "gate_lr": 0.01
+    },
+    "adaptive_temporal": {
+      "learn_scale": true,
+      "learn_residual": true,
+      "adaptive": true,
+      "temporal_kernel": 5
+    }
+  },
+  "screen_seeds": [
+    9100,
+    9101,
+    9102
+  ],
+  "confirmation_seeds": [
+    10100,
+    10101,
+    10102,
+    10103,
+    10104
+  ],
+  "audit_seeds": [
+    11100,
+    11101,
+    11102,
+    11103,
+    11104
+  ],
+  "epochs": 20,
+  "source": "S.DO FAC\u00c3O",
+  "library": "/data/dev/foreblocks/src/foreblocks/__init__.py",
+  "hypothesis": "Changing initial signal amplification confounded earlier gates. All candidates now exactly preserve the baseline initial function and core weights.",
+  "metric": "Best boundary-purged validation MSE; single model, equal budget/checkpoints",
+  "criterion": "Confirmation >=3% lower mean and>=4/5 wins; positive audit mean gain",
+  "limitation": "Previously inspected validation; seed checks are not new-data tests",
+  "runner_sha256": "85c08f71a8b6875063a6333ef5bd9b227e75f4198ccaee338382987164b024dc",
+  "module_sha256": "4435d1d3ccafe219d3fe85b91cd83609d67c291caeadf5510596ea17065d13b7",
+  "selected": "adaptive_fast",
+  "screen_result": {
+    "baseline_mean": 0.009112559258937836,
+    "candidate_mean": 0.008620687760412693,
+    "relative_improvement": 0.053977316859992186,
+    "wins": 3,
+    "seeds": 3
+  },
+  "confirmation_result": {
+    "baseline_mean": 0.008221430890262126,
+    "candidate_mean": 0.008179809153079986,
+    "relative_improvement": 0.005062590410075618,
+    "wins": 2,
+    "seeds": 5
+  },
+  "audit_result": {
+    "baseline_mean": 0.00932848621159792,
+    "candidate_mean": 0.009316417388617992,
+    "relative_improvement": 0.0012937600706235397,
+    "wins": 2,
+    "seeds": 5
+  },
+  "criterion_met": false
+}

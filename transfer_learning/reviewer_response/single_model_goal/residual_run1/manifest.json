@@ -1,0 +1,59 @@
+{
+  "status": "complete",
+  "candidates": [
+    "residual10_mlp",
+    "weighted10_mlp"
+  ],
+  "epochs": 20,
+  "selection_seeds": [
+    6100,
+    6101,
+    6102,
+    6103,
+    6104
+  ],
+  "confirmation_seeds": [
+    7100,
+    7101,
+    7102,
+    7103,
+    7104
+  ],
+  "audit_seeds": [
+    8100,
+    8101,
+    8102,
+    8103,
+    8104
+  ],
+  "motivation": "High-head-LR generation1 candidate failed confirmation; these regular-LR candidates improved all three original screening seeds",
+  "selection": "Select lower mean; prefer one-parameter residual-only gate if means differ by less than1%",
+  "criterion": "Confirmation >=3% mean reduction and >=4/5 paired wins; positive mean gain in audit",
+  "metric": "Single-model best boundary-purged validation MSE, same20 epochs and checkpoints for every arm",
+  "limitation": "Previously inspected saved-array validation; seed confirmation is not new-data testing",
+  "library": "/data/dev/foreblocks/src/foreblocks/__init__.py",
+  "runner_sha256": "979bc78483465d24e46b7a16fd6a5494e4eda91e7edd23f215f6b51eba2930ea",
+  "selected": "residual10_mlp",
+  "selection_result": {
+    "baseline_mean": 0.008116029296070337,
+    "candidate_mean": 0.008777363784611225,
+    "relative_improvement": -0.08148498045233721,
+    "wins": 2,
+    "seeds": 5
+  },
+  "confirmation_result": {
+    "baseline_mean": 0.008339132741093635,
+    "candidate_mean": 0.008275996893644333,
+    "relative_improvement": 0.007571032793156185,
+    "wins": 3,
+    "seeds": 5
+  },
+  "audit_result": {
+    "baseline_mean": 0.008353877626359463,
+    "candidate_mean": 0.008391832746565343,
+    "relative_improvement": -0.004543413478564462,
+    "wins": 3,
+    "seeds": 5
+  },
+  "criterion_met": false
+}

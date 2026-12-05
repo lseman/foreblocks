@@ -1,0 +1,750 @@
+▶ TiDE ... Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+You are using a CUDA device ('NVIDIA GeForce RTX 5090') that has Tensor Cores. To properly utilize them, you should set `torch.set_float32_matmul_precision('medium' | 'high')` which will trade-off precision for performance. For more details, read https://pytorch.org/docs/stable/generated/torch.set_float32_matmul_precision.html#torch.set_float32_matmul_precision
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+┏━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃   ┃ Name                ┃ Type          ┃ Params ┃ Mode  ┃ FLOPs ┃
+┡━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│ 0 │ loss                │ MAE           │      0 │ train │     0 │
+│ 1 │ hist_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 2 │ futr_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 3 │ stat_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 4 │ padder_train        │ ConstantPad1d │      0 │ train │     0 │
+│ 5 │ scaler              │ TemporalNorm  │      0 │ train │     0 │
+│ 6 │ dense_encoder       │ Sequential    │  315 K │ train │     0 │
+│ 7 │ dense_decoder       │ Sequential    │  427 K │ train │     0 │
+│ 8 │ temporal_decoder    │ MLPResidual   │  4.4 K │ train │     0 │
+│ 9 │ global_skip         │ Linear        │    255 │ train │     0 │
+└───┴─────────────────────┴───────────────┴────────┴───────┴───────┘
+Trainable params: 747 K                                                         
+Non-trainable params: 0                                                         
+Total params: 747 K                                                             
+Total estimated model params size (MB): 2.991                                   
+Modules in train mode: 27                                                       
+Modules in eval mode: 0                                                         
+Total FLOPs: 0                                                                  
+`Trainer.fit` stopped: `max_steps=5` reached.
+Epoch 4/-2 ━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s v_num: 0.000       
+                                                             train_loss_step:   
+                                                             0.672              
+                                                             train_loss_epoch:  
+                                                             0.672 valid_loss:  
+                                                             0.394              
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+Predicting ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s 
+ok (4.2s, 1400 pts)
+▶ NHITS ... Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+┏━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃   ┃ Name                ┃ Type          ┃ Params ┃ Mode  ┃ FLOPs ┃
+┡━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│ 0 │ loss                │ MAE           │      0 │ train │     0 │
+│ 1 │ hist_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 2 │ futr_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 3 │ stat_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 4 │ padder_train        │ ConstantPad1d │      0 │ train │     0 │
+│ 5 │ scaler              │ TemporalNorm  │      0 │ train │     0 │
+│ 6 │ blocks              │ ModuleList    │  2.5 M │ train │     0 │
+└───┴─────────────────────┴───────────────┴────────┴───────┴───────┘
+Trainable params: 2.5 M                                                         
+Non-trainable params: 0                                                         
+Total params: 2.5 M                                                             
+Total estimated model params size (MB): 9.991                                   
+Modules in train mode: 37                                                       
+Modules in eval mode: 0                                                         
+Total FLOPs: 0                                                                  
+`Trainer.fit` stopped: `max_steps=5` reached.
+Epoch 4/-2 ━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s v_num: 2.000       
+                                                             train_loss_step:   
+                                                             0.218              
+                                                             train_loss_epoch:  
+                                                             0.218 valid_loss:  
+                                                             0.154              
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+Predicting ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s 
+ok (0.2s, 1400 pts)
+▶ NBEATS ... Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+┏━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃   ┃ Name                ┃ Type          ┃ Params ┃ Mode  ┃ FLOPs ┃
+┡━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│ 0 │ loss                │ MAE           │      0 │ train │     0 │
+│ 1 │ hist_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 2 │ futr_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 3 │ stat_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 4 │ padder_train        │ ConstantPad1d │      0 │ train │     0 │
+│ 5 │ scaler              │ TemporalNorm  │      0 │ train │     0 │
+│ 6 │ blocks              │ ModuleList    │  2.5 M │ train │     0 │
+└───┴─────────────────────┴───────────────┴────────┴───────┴───────┘
+Trainable params: 2.5 M                                                         
+Non-trainable params: 605                                                       
+Total params: 2.5 M                                                             
+Total estimated model params size (MB): 9.929                                   
+Modules in train mode: 34                                                       
+Modules in eval mode: 0                                                         
+Total FLOPs: 0                                                                  
+`Trainer.fit` stopped: `max_steps=5` reached.
+Epoch 4/-2 ━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s v_num: 4.000       
+                                                             train_loss_step:   
+                                                             0.129              
+                                                             train_loss_epoch:  
+                                                             0.129 valid_loss:  
+                                                             0.111              
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+Predicting ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s 
+ok (0.2s, 1400 pts)
+▶ NBEATSx ... Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+┏━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃   ┃ Name                ┃ Type          ┃ Params ┃ Mode  ┃ FLOPs ┃
+┡━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│ 0 │ loss                │ MAE           │      0 │ train │     0 │
+│ 1 │ hist_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 2 │ futr_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 3 │ stat_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 4 │ padder_train        │ ConstantPad1d │      0 │ train │     0 │
+│ 5 │ scaler              │ TemporalNorm  │      0 │ train │     0 │
+│ 6 │ blocks              │ ModuleList    │  2.5 M │ train │     0 │
+└───┴─────────────────────┴───────────────┴────────┴───────┴───────┘
+Trainable params: 2.5 M                                                         
+Non-trainable params: 605                                                       
+Total params: 2.5 M                                                             
+Total estimated model params size (MB): 9.929                                   
+Modules in train mode: 34                                                       
+Modules in eval mode: 0                                                         
+Total FLOPs: 0                                                                  
+`Trainer.fit` stopped: `max_steps=5` reached.
+Epoch 4/-2 ━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s v_num: 6.000       
+                                                             train_loss_step:   
+                                                             0.129              
+                                                             train_loss_epoch:  
+                                                             0.129 valid_loss:  
+                                                             0.111              
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+Predicting ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s 
+ok (0.2s, 1400 pts)
+▶ LSTM ... Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+┏━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃   ┃ Name                ┃ Type          ┃ Params ┃ Mode  ┃ FLOPs ┃
+┡━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│ 0 │ loss                │ MAE           │      0 │ train │     0 │
+│ 1 │ hist_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 2 │ futr_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 3 │ stat_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 4 │ padder_train        │ ConstantPad1d │      0 │ train │     0 │
+│ 5 │ scaler              │ TemporalNorm  │      0 │ train │     0 │
+│ 6 │ hist_encoder        │ LSTM          │  199 K │ train │     0 │
+│ 7 │ mlp_decoder         │ MLP           │ 16.6 K │ train │     0 │
+└───┴─────────────────────┴───────────────┴────────┴───────┴───────┘
+Trainable params: 215 K                                                         
+Non-trainable params: 0                                                         
+Total params: 215 K                                                             
+Total estimated model params size (MB): 0.863                                   
+Modules in train mode: 13                                                       
+Modules in eval mode: 0                                                         
+Total FLOPs: 0                                                                  
+`Trainer.fit` stopped: `max_steps=5` reached.
+Epoch 4/-2 ━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s v_num: 8.000       
+                                                             train_loss_step:   
+                                                             3.849              
+                                                             train_loss_epoch:  
+                                                             3.849 valid_loss:  
+                                                             0.117              
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+Predicting ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s 
+ok (1.0s, 1400 pts)
+▶ GRU ... Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+┏━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃   ┃ Name                ┃ Type          ┃ Params ┃ Mode  ┃ FLOPs ┃
+┡━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│ 0 │ loss                │ MAE           │      0 │ train │     0 │
+│ 1 │ hist_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 2 │ futr_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 3 │ stat_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 4 │ padder_train        │ ConstantPad1d │      0 │ train │     0 │
+│ 5 │ scaler              │ TemporalNorm  │      0 │ train │     0 │
+│ 6 │ hist_encoder        │ GRU           │  363 K │ train │     0 │
+│ 7 │ mlp_decoder         │ MLP           │ 25.9 K │ train │     0 │
+└───┴─────────────────────┴───────────────┴────────┴───────┴───────┘
+Trainable params: 388 K                                                         
+Non-trainable params: 0                                                         
+Total params: 388 K                                                             
+Total estimated model params size (MB): 1.555                                   
+Modules in train mode: 13                                                       
+Modules in eval mode: 0                                                         
+Total FLOPs: 0                                                                  
+`Trainer.fit` stopped: `max_steps=5` reached.
+Epoch 4/-2 ━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s v_num: 10.000      
+                                                             train_loss_step:   
+                                                             3.553              
+                                                             train_loss_epoch:  
+                                                             3.553 valid_loss:  
+                                                             0.084              
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+Predicting ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s 
+ok (0.1s, 1400 pts)
+▶ DeepAR ... Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+┏━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃   ┃ Name                ┃ Type             ┃ Params ┃ Mode  ┃ FLOPs ┃
+┡━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│ 0 │ loss                │ DistributionLoss │      5 │ train │     0 │
+│ 1 │ valid_loss          │ MAE              │      0 │ train │     0 │
+│ 2 │ hist_cat_embeddings │ ModuleList       │      0 │ train │     0 │
+│ 3 │ futr_cat_embeddings │ ModuleList       │      0 │ train │     0 │
+│ 4 │ stat_cat_embeddings │ ModuleList       │      0 │ train │     0 │
+│ 5 │ padder_train        │ ConstantPad1d    │      0 │ train │     0 │
+│ 6 │ scaler              │ TemporalNorm     │      0 │ train │     0 │
+│ 7 │ hist_encoder        │ LSTM             │  199 K │ train │     0 │
+│ 8 │ decoder             │ MLP              │    387 │ train │     0 │
+└───┴─────────────────────┴──────────────────┴────────┴───────┴───────┘
+Trainable params: 199 K                                                         
+Non-trainable params: 5                                                         
+Total params: 199 K                                                             
+Total estimated model params size (MB): 0.798                                   
+Modules in train mode: 11                                                       
+Modules in eval mode: 0                                                         
+Total FLOPs: 0                                                                  
+Epoch 0/-2                    0/1 0:00:00 • -:--:-- 0.00it/s v_num: 12.000      
+                                                             valid_loss: 0.396  
+error: CUDA out of memory. Tried to allocate 586.00 MiB. GPU 0 has a total capacity of 31.42 GiB of which 2.50 MiB is free. Of the allocated memory 436.42 MiB is allocated by PyTorch, and
+▶ TFT ... Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+┏━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃   ┃ Name                    ┃ Type                  ┃ Params ┃ Mode  ┃ FLOPs ┃
+┡━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│ 0 │ loss                    │ MAE                   │      0 │ train │     0 │
+│ 1 │ hist_cat_embeddings     │ ModuleList            │      0 │ train │     0 │
+│ 2 │ futr_cat_embeddings     │ ModuleList            │      0 │ train │     0 │
+│ 3 │ stat_cat_embeddings     │ ModuleList            │      0 │ train │     0 │
+│ 4 │ padder_train            │ ConstantPad1d         │      0 │ train │     0 │
+│ 5 │ scaler                  │ TemporalNorm          │      0 │ train │     0 │
+│ 6 │ embedding               │ TFTEmbedding          │    512 │ train │     0 │
+│ 7 │ temporal_encoder        │ TemporalCovariateEnc… │  613 K │ train │     0 │
+│ 8 │ temporal_fusion_decoder │ TemporalFusionDecoder │  256 K │ train │     0 │
+│ 9 │ output_adapter          │ Linear                │    129 │ train │     0 │
+└───┴─────────────────────────┴───────────────────────┴────────┴───────┴───────┘
+Trainable params: 870 K                                                         
+Non-trainable params: 0                                                         
+Total params: 870 K                                                             
+Total estimated model params size (MB): 3.481                                   
+Modules in train mode: 91                                                       
+Modules in eval mode: 0                                                         
+Total FLOPs: 0                                                                  
+Epoch 0/-2                    0/1 0:00:00 • -:--:-- 0.00it/s v_num: 13.000      
+                                                             valid_loss: 0.190  
+error: CUDA out of memory. Tried to allocate 564.00 MiB. GPU 0 has a total capacity of 31.42 GiB of which 250.50 MiB is free. Of the allocated memory 677.72 MiB is allocated by PyTorch, a
+▶ Informer ... Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+┏━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃   ┃ Name                ┃ Type          ┃ Params ┃ Mode  ┃ FLOPs ┃
+┡━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│ 0 │ loss                │ MAE           │      0 │ train │     0 │
+│ 1 │ hist_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 2 │ futr_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 3 │ stat_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 4 │ padder_train        │ ConstantPad1d │      0 │ train │     0 │
+│ 5 │ scaler              │ TemporalNorm  │      0 │ train │     0 │
+│ 6 │ enc_embedding       │ DataEmbedding │    384 │ train │     0 │
+│ 7 │ dec_embedding       │ DataEmbedding │    384 │ train │     0 │
+│ 8 │ encoder             │ TransEncoder  │  199 K │ train │     0 │
+│ 9 │ decoder             │ TransDecoder  │  141 K │ train │     0 │
+└───┴─────────────────────┴───────────────┴────────┴───────┴───────┘
+Trainable params: 341 K                                                         
+Non-trainable params: 0                                                         
+Total params: 341 K                                                             
+Total estimated model params size (MB): 1.368                                   
+Modules in train mode: 76                                                       
+Modules in eval mode: 0                                                         
+Total FLOPs: 0                                                                  
+Epoch 0/-2                    0/1 0:00:00 • -:--:-- 0.00it/s v_num: 14.000      
+                                                             valid_loss: 0.441  
+error: CUDA out of memory. Tried to allocate 180.00 MiB. GPU 0 has a total capacity of 31.42 GiB of which 138.50 MiB is free. Of the allocated memory 740.47 MiB is allocated by PyTorch, a
+▶ PatchTST ... Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+┏━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃   ┃ Name                ┃ Type              ┃ Params ┃ Mode  ┃ FLOPs ┃
+┡━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│ 0 │ loss                │ MAE               │      0 │ train │     0 │
+│ 1 │ hist_cat_embeddings │ ModuleList        │      0 │ train │     0 │
+│ 2 │ futr_cat_embeddings │ ModuleList        │      0 │ train │     0 │
+│ 3 │ stat_cat_embeddings │ ModuleList        │      0 │ train │     0 │
+│ 4 │ padder_train        │ ConstantPad1d     │      0 │ train │     0 │
+│ 5 │ scaler              │ TemporalNorm      │      0 │ train │     0 │
+│ 6 │ model               │ PatchTST_backbone │  404 K │ train │     0 │
+└───┴─────────────────────┴───────────────────┴────────┴───────┴───────┘
+Trainable params: 404 K                                                         
+Non-trainable params: 3                                                         
+Total params: 404 K                                                             
+Total estimated model params size (MB): 1.617                                   
+Modules in train mode: 93                                                       
+Modules in eval mode: 0                                                         
+Total FLOPs: 0                                                                  
+`Trainer.fit` stopped: `max_steps=5` reached.
+Epoch 4/-2 ━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s v_num: 15.000      
+                                                             train_loss_step:   
+                                                             0.063              
+                                                             train_loss_epoch:  
+                                                             0.063 valid_loss:  
+                                                             0.028              
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+Predicting ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s 
+ok (0.2s, 1400 pts)
+▶ FEDformer ... Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+┏━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃    ┃ Name                ┃ Type          ┃ Params ┃ Mode  ┃ FLOPs ┃
+┡━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│ 0  │ loss                │ MAE           │      0 │ train │     0 │
+│ 1  │ hist_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 2  │ futr_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 3  │ stat_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 4  │ padder_train        │ ConstantPad1d │      0 │ train │     0 │
+│ 5  │ scaler              │ TemporalNorm  │      0 │ train │     0 │
+│ 6  │ decomp              │ SeriesDecomp  │      0 │ train │     0 │
+│ 7  │ enc_embedding       │ DataEmbedding │    384 │ train │     0 │
+│ 8  │ dec_embedding       │ DataEmbedding │    384 │ train │     0 │
+│ 9  │ encoder             │ Encoder       │  199 K │ train │     0 │
+│ 10 │ decoder             │ Decoder       │  202 K │ train │     0 │
+└────┴─────────────────────┴───────────────┴────────┴───────┴───────┘
+Trainable params: 403 K                                                         
+Non-trainable params: 0                                                         
+Total params: 403 K                                                             
+Total estimated model params size (MB): 1.613                                   
+Modules in train mode: 83                                                       
+Modules in eval mode: 0                                                         
+Total FLOPs: 0                                                                  
+Epoch 0/-2                    0/1 0:00:00 • -:--:-- 0.00it/s v_num: 17.000      
+                                                             valid_loss: 0.053  
+error: CUDA out of memory. Tried to allocate 26.00 MiB. GPU 0 has a total capacity of 31.42 GiB of which 14.50 MiB is free. Of the allocated memory 877.94 MiB is allocated by PyTorch, and
+▶ TCN ... Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+┏━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃   ┃ Name                ┃ Type                      ┃ Params ┃ Mode  ┃ FLOPs ┃
+┡━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│ 0 │ loss                │ MAE                       │      0 │ train │     0 │
+│ 1 │ hist_cat_embeddings │ ModuleList                │      0 │ train │     0 │
+│ 2 │ futr_cat_embeddings │ ModuleList                │      0 │ train │     0 │
+│ 3 │ stat_cat_embeddings │ ModuleList                │      0 │ train │     0 │
+│ 4 │ padder_train        │ ConstantPad1d             │      0 │ train │     0 │
+│ 5 │ scaler              │ TemporalNorm              │      0 │ train │     0 │
+│ 6 │ hist_encoder        │ TemporalConvolutionEncod… │  131 K │ train │     0 │
+│ 7 │ context_adapter     │ Linear                    │    255 │ train │     0 │
+│ 8 │ mlp_decoder         │ MLP                       │ 16.6 K │ train │     0 │
+└───┴─────────────────────┴───────────────────────────┴────────┴───────┴───────┘
+Trainable params: 148 K                                                         
+Non-trainable params: 0                                                         
+Total params: 148 K                                                             
+Total estimated model params size (MB): 0.595                                   
+Modules in train mode: 40                                                       
+Modules in eval mode: 0                                                         
+Total FLOPs: 0                                                                  
+`Trainer.fit` stopped: `max_steps=5` reached.
+Epoch 4/-2 ━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s v_num: 18.000      
+                                                             train_loss_step:   
+                                                             3.895              
+                                                             train_loss_epoch:  
+                                                             3.895 valid_loss:  
+                                                             0.119              
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+Predicting ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s 
+ok (0.1s, 1400 pts)
+▶ BiTCN ... Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+┏━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃    ┃ Name                ┃ Type          ┃ Params ┃ Mode  ┃ FLOPs ┃
+┡━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│ 0  │ loss                │ MAE           │      0 │ train │     0 │
+│ 1  │ hist_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 2  │ futr_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 3  │ stat_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 4  │ padder_train        │ ConstantPad1d │      0 │ train │     0 │
+│ 5  │ scaler              │ TemporalNorm  │      0 │ train │     0 │
+│ 6  │ lin_hist            │ Linear        │     32 │ train │     0 │
+│ 7  │ drop_hist           │ Dropout       │      0 │ train │     0 │
+│ 8  │ net_bwd             │ Sequential    │  6.4 K │ train │     0 │
+│ 9  │ drop_temporal       │ Dropout       │      0 │ train │     0 │
+│ 10 │ temporal_lin1       │ Linear        │    816 │ train │     0 │
+│ 11 │ temporal_lin2       │ Linear        │     85 │ train │     0 │
+│ 12 │ output_lin          │ Linear        │     17 │ train │     0 │
+└────┴─────────────────────┴───────────────┴────────┴───────┴───────┘
+Trainable params: 7.4 K                                                         
+Non-trainable params: 0                                                         
+Total params: 7.4 K                                                             
+Total estimated model params size (MB): 0.030                                   
+Modules in train mode: 37                                                       
+Modules in eval mode: 0                                                         
+Total FLOPs: 0                                                                  
+`Trainer.fit` stopped: `max_steps=5` reached.
+Epoch 4/-2 ━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s v_num: 20.000      
+                                                             train_loss_step:   
+                                                             0.700              
+                                                             train_loss_epoch:  
+                                                             0.700 valid_loss:  
+                                                             0.248              
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+Predicting ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s 
+ok (0.2s, 1400 pts)
+▶ TimesNet ... Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+┏━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃    ┃ Name                ┃ Type          ┃ Params ┃ Mode  ┃ FLOPs ┃
+┡━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│ 0  │ loss                │ MAE           │      0 │ train │     0 │
+│ 1  │ hist_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 2  │ futr_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 3  │ stat_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 4  │ padder_train        │ ConstantPad1d │      0 │ train │     0 │
+│ 5  │ scaler              │ TemporalNorm  │      0 │ train │     0 │
+│ 6  │ model               │ ModuleList    │  4.7 M │ train │     0 │
+│ 7  │ enc_embedding       │ DataEmbedding │    192 │ train │     0 │
+│ 8  │ layer_norm          │ LayerNorm     │    128 │ train │     0 │
+│ 9  │ predict_linear      │ Linear        │  2.8 K │ train │     0 │
+│ 10 │ projection          │ Linear        │     65 │ train │     0 │
+└────┴─────────────────────┴───────────────┴────────┴───────┴───────┘
+Trainable params: 4.7 M                                                         
+Non-trainable params: 0                                                         
+Total params: 4.7 M                                                             
+Total estimated model params size (MB): 18.762                                  
+Modules in train mode: 53                                                       
+Modules in eval mode: 0                                                         
+Total FLOPs: 0                                                                  
+`Trainer.fit` stopped: `max_steps=5` reached.
+Epoch 4/-2 ━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s v_num: 22.000      
+                                                             train_loss_step:   
+                                                             1.574              
+                                                             train_loss_epoch:  
+                                                             1.574 valid_loss:  
+                                                             0.075              
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+Predicting ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s 
+ok (2.3s, 1400 pts)
+▶ Autoformer ... Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+┏━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃    ┃ Name                ┃ Type          ┃ Params ┃ Mode  ┃ FLOPs ┃
+┡━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│ 0  │ loss                │ MAE           │      0 │ train │     0 │
+│ 1  │ hist_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 2  │ futr_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 3  │ stat_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 4  │ padder_train        │ ConstantPad1d │      0 │ train │     0 │
+│ 5  │ scaler              │ TemporalNorm  │      0 │ train │     0 │
+│ 6  │ decomp              │ SeriesDecomp  │      0 │ train │     0 │
+│ 7  │ enc_embedding       │ DataEmbedding │    384 │ train │     0 │
+│ 8  │ dec_embedding       │ DataEmbedding │    384 │ train │     0 │
+│ 9  │ encoder             │ Encoder       │  148 K │ train │     0 │
+│ 10 │ decoder             │ Decoder       │  141 K │ train │     0 │
+└────┴─────────────────────┴───────────────┴────────┴───────┴───────┘
+Trainable params: 290 K                                                         
+Non-trainable params: 0                                                         
+Total params: 290 K                                                             
+Total estimated model params size (MB): 1.162                                   
+Modules in train mode: 88                                                       
+Modules in eval mode: 0                                                         
+Total FLOPs: 0                                                                  
+Epoch 0/-2                    0/1 0:00:00 • -:--:-- 0.00it/s v_num: 24.000      
+                                                             valid_loss: 0.430  
+error: CUDA out of memory. Tried to allocate 26.00 MiB. GPU 0 has a total capacity of 31.42 GiB of which 4.50 MiB is free. Of the allocated memory 931.29 MiB is allocated by PyTorch, and 
+▶ VanillaTransformer ... Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+┏━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃   ┃ Name                ┃ Type          ┃ Params ┃ Mode  ┃ FLOPs ┃
+┡━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│ 0 │ loss                │ MAE           │      0 │ train │     0 │
+│ 1 │ hist_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 2 │ futr_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 3 │ stat_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 4 │ padder_train        │ ConstantPad1d │      0 │ train │     0 │
+│ 5 │ scaler              │ TemporalNorm  │      0 │ train │     0 │
+│ 6 │ enc_embedding       │ DataEmbedding │    384 │ train │     0 │
+│ 7 │ dec_embedding       │ DataEmbedding │    384 │ train │     0 │
+│ 8 │ encoder             │ TransEncoder  │  150 K │ train │     0 │
+│ 9 │ decoder             │ TransDecoder  │  141 K │ train │     0 │
+└───┴─────────────────────┴───────────────┴────────┴───────┴───────┘
+Trainable params: 292 K                                                         
+Non-trainable params: 0                                                         
+Total params: 292 K                                                             
+Total estimated model params size (MB): 1.170                                   
+Modules in train mode: 70                                                       
+Modules in eval mode: 0                                                         
+Total FLOPs: 0                                                                  
+Epoch 0/-2                    0/1 0:00:00 • -:--:-- 0.00it/s v_num: 25.000      
+                                                             valid_loss: 0.101  
+error: CUDA out of memory. Tried to allocate 16.00 MiB. GPU 0 has a total capacity of 31.42 GiB of which 16.50 MiB is free. Of the allocated memory 900.64 MiB is allocated by PyTorch, and
+▶ iTransformer ... Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+┏━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃   ┃ Name                ┃ Type                   ┃ Params ┃ Mode  ┃ FLOPs ┃
+┡━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│ 0 │ loss                │ MAE                    │      0 │ train │     0 │
+│ 1 │ hist_cat_embeddings │ ModuleList             │      0 │ train │     0 │
+│ 2 │ futr_cat_embeddings │ ModuleList             │      0 │ train │     0 │
+│ 3 │ stat_cat_embeddings │ ModuleList             │      0 │ train │     0 │
+│ 4 │ padder_train        │ ConstantPad1d          │      0 │ train │     0 │
+│ 5 │ scaler              │ TemporalNorm           │      0 │ train │     0 │
+│ 6 │ enc_embedding       │ DataEmbedding_inverted │ 26.1 K │ train │     0 │
+│ 7 │ encoder             │ TransEncoder           │  6.3 M │ train │     0 │
+│ 8 │ projector           │ Linear                 │  2.6 K │ train │     0 │
+└───┴─────────────────────┴────────────────────────┴────────┴───────┴───────┘
+Trainable params: 6.3 M                                                         
+Non-trainable params: 0                                                         
+Total params: 6.3 M                                                             
+Total estimated model params size (MB): 25.338                                  
+Modules in train mode: 39                                                       
+Modules in eval mode: 0                                                         
+Total FLOPs: 0                                                                  
+`Trainer.fit` stopped: `max_steps=5` reached.
+Epoch 4/-2 ━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s v_num: 26.000      
+                                                             train_loss_step:   
+                                                             0.147              
+                                                             train_loss_epoch:  
+                                                             0.147 valid_loss:  
+                                                             0.118              
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+Predicting ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s 
+ok (0.2s, 1400 pts)
+▶ TimeMixer ... Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+┏━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃    ┃ Name                ┃ Type                 ┃ Params ┃ Mode  ┃ FLOPs ┃
+┡━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│ 0  │ loss                │ MAE                  │      0 │ train │     0 │
+│ 1  │ hist_cat_embeddings │ ModuleList           │      0 │ train │     0 │
+│ 2  │ futr_cat_embeddings │ ModuleList           │      0 │ train │     0 │
+│ 3  │ stat_cat_embeddings │ ModuleList           │      0 │ train │     0 │
+│ 4  │ padder_train        │ ConstantPad1d        │      0 │ train │     0 │
+│ 5  │ scaler              │ TemporalNorm         │      0 │ train │     0 │
+│ 6  │ pdm_blocks          │ ModuleList           │ 40.3 K │ train │     0 │
+│ 7  │ preprocess          │ SeriesDecomp         │      0 │ train │     0 │
+│ 8  │ enc_embedding       │ DataEmbedding_wo_pos │  2.5 K │ train │     0 │
+│ 9  │ normalize_layers    │ ModuleList           │      4 │ train │     0 │
+│ 10 │ predict_layers      │ ModuleList           │    385 │ train │     0 │
+│ 11 │ projection_layer    │ Linear               │     33 │ train │     0 │
+│ 12 │ out_res_layers      │ ModuleList           │  3.2 K │ train │     0 │
+│ 13 │ regression_layers   │ ModuleList           │    385 │ train │     0 │
+└────┴─────────────────────┴──────────────────────┴────────┴───────┴───────┘
+Trainable params: 44.4 K                                                        
+Non-trainable params: 2.4 K                                                     
+Total params: 46.8 K                                                            
+Total estimated model params size (MB): 0.187                                   
+Modules in train mode: 141                                                      
+Modules in eval mode: 0                                                         
+Total FLOPs: 0                                                                  
+`Trainer.fit` stopped: `max_steps=5` reached.
+Epoch 4/-2 ━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s v_num: 28.000      
+                                                             train_loss_step:   
+                                                             0.204              
+                                                             train_loss_epoch:  
+                                                             0.204 valid_loss:  
+                                                             0.040              
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+Predicting ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s 
+ok (0.2s, 1400 pts)
+▶ TimeXer ... Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+┏━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃   ┃ Name                ┃ Type                   ┃ Params ┃ Mode  ┃ FLOPs ┃
+┡━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│ 0 │ loss                │ MAE                    │      0 │ train │     0 │
+│ 1 │ hist_cat_embeddings │ ModuleList             │      0 │ train │     0 │
+│ 2 │ futr_cat_embeddings │ ModuleList             │      0 │ train │     0 │
+│ 3 │ stat_cat_embeddings │ ModuleList             │      0 │ train │     0 │
+│ 4 │ padder_train        │ ConstantPad1d          │      0 │ train │     0 │
+│ 5 │ scaler              │ TemporalNorm           │      0 │ train │     0 │
+│ 6 │ en_embedding        │ EnEmbedding            │  8.7 K │ train │     0 │
+│ 7 │ ex_embedding        │ DataEmbedding_inverted │ 26.1 K │ train │     0 │
+│ 8 │ encoder             │ Encoder                │  8.4 M │ train │     0 │
+│ 9 │ head                │ FlattenHead            │ 10.2 K │ train │     0 │
+└───┴─────────────────────┴────────────────────────┴────────┴───────┴───────┘
+Trainable params: 8.5 M                                                         
+Non-trainable params: 0                                                         
+Total params: 8.5 M                                                             
+Total estimated model params size (MB): 33.817                                  
+Modules in train mode: 62                                                       
+Modules in eval mode: 0                                                         
+Total FLOPs: 0                                                                  
+`Trainer.fit` stopped: `max_steps=5` reached.
+Epoch 4/-2 ━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s v_num: 30.000      
+                                                             train_loss_step:   
+                                                             0.262              
+                                                             train_loss_epoch:  
+                                                             0.262 valid_loss:  
+                                                             0.123              
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+Predicting ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s 
+ok (0.2s, 1400 pts)
+▶ StemGNN ... Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+┏━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃    ┃ Name                ┃ Type          ┃ Params ┃ Mode  ┃ FLOPs ┃
+┡━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│ 0  │ loss                │ MAE           │      0 │ train │     0 │
+│ 1  │ hist_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 2  │ futr_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 3  │ stat_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 4  │ padder_train        │ ConstantPad1d │      0 │ train │     0 │
+│ 5  │ scaler              │ TemporalNorm  │      0 │ train │     0 │
+│ 6  │ GRU                 │ GRU           │    159 │ train │     0 │
+│ 7  │ stock_block         │ ModuleList    │ 18.3 M │ train │     0 │
+│ 8  │ fc                  │ Sequential    │  2.8 K │ train │     0 │
+│ 9  │ leakyrelu           │ LeakyReLU     │      0 │ train │     0 │
+│ 10 │ dropout             │ Dropout       │      0 │ train │     0 │
+│    │ other params        │ n/a           │      2 │ n/a   │   n/a │
+└────┴─────────────────────┴───────────────┴────────┴───────┴───────┘
+Trainable params: 18.3 M                                                        
+Non-trainable params: 0                                                         
+Total params: 18.3 M                                                            
+Total estimated model params size (MB): 73.181                                  
+Modules in train mode: 63                                                       
+Modules in eval mode: 0                                                         
+Total FLOPs: 0                                                                  
+`Trainer.fit` stopped: `max_steps=5` reached.
+Epoch 4/-2 ━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s v_num: 32.000      
+                                                             train_loss_step:   
+                                                             4.683              
+                                                             train_loss_epoch:  
+                                                             4.683 valid_loss:  
+                                                             0.134              
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+Predicting ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s 
+ok (1.5s, 1400 pts)
+
+================================================================================
+RESULTS (Normalized Space)
+================================================================================
+                     RMSE    MSE    MAE       MAPE   Time  Training_Time  Inference_Time   N_Points
+PatchTST           0.0930 0.0087 0.0376    61.0660 0.1797         0.0606          0.0023 1,400.0000
+NBEATSx            0.1019 0.0104 0.0721   844.2881 0.1588         0.0491          0.0018 1,400.0000
+NBEATS             0.1019 0.0104 0.0721   844.2881 0.1682         0.0544          0.0019 1,400.0000
+NHITS              0.1332 0.0177 0.1064 1,043.4908 0.1980         0.0458          0.0019 1,400.0000
+TimeMixer          0.2147 0.0461 0.1030   212.2987 0.1900         0.0713          0.0134 1,400.0000
+TimeXer            0.2213 0.0490 0.1172   330.8080 0.2435         0.0540          0.0076 1,400.0000
+TimesNet           0.2222 0.0494 0.1080   190.1301 2.2538         0.7593          0.0307 1,400.0000
+GRU                0.2281 0.0520 0.1116   242.2280 0.1399         0.0522          0.0020 1,400.0000
+LSTM               0.2599 0.0676 0.1302   308.7577 0.9851         0.0557          0.0017 1,400.0000
+StemGNN            0.2641 0.0698 0.1334   341.0433 1.4848         0.6730          0.0143 1,400.0000
+TCN                0.2665 0.0710 0.1331   318.4261 0.1309         0.0448          0.0019 1,400.0000
+BiTCN              0.2699 0.0729 0.1972 1,837.8489 0.1505         0.0564          0.0024 1,400.0000
+TiDE               0.2873 0.0825 0.1952 1,231.6836 4.1725         1.3081          0.0017 1,400.0000
+iTransformer       0.3116 0.0971 0.1249   357.6237 0.2055         0.0682          0.0054 1,400.0000
+DeepAR                NaN    NaN    NaN        NaN    NaN            NaN             NaN     0.0000
+TFT                   NaN    NaN    NaN        NaN    NaN            NaN             NaN     0.0000
+Informer              NaN    NaN    NaN        NaN    NaN            NaN             NaN     0.0000
+FEDformer             NaN    NaN    NaN        NaN    NaN            NaN             NaN     0.0000
+Autoformer            NaN    NaN    NaN        NaN    NaN            NaN             NaN     0.0000
+VanillaTransformer    NaN    NaN    NaN        NaN    NaN            NaN             NaN     0.0000
+
+================================================================================
+RESULTS (Original Scale)
+================================================================================
+                     RMSE    MSE    MAE       MAPE   Time  Training_Time  Inference_Time   N_Points
+PatchTST           0.0930 0.0087 0.0376    61.0660 0.1797         0.0606          0.0023 1,400.0000
+NBEATSx            0.1019 0.0104 0.0721   844.2881 0.1588         0.0491          0.0018 1,400.0000
+NBEATS             0.1019 0.0104 0.0721   844.2881 0.1682         0.0544          0.0019 1,400.0000
+NHITS              0.1332 0.0177 0.1064 1,043.4908 0.1980         0.0458          0.0019 1,400.0000
+TimeMixer          0.2147 0.0461 0.1030   212.2987 0.1900         0.0713          0.0134 1,400.0000
+TimeXer            0.2213 0.0490 0.1172   330.8080 0.2435         0.0540          0.0076 1,400.0000
+TimesNet           0.2222 0.0494 0.1080   190.1301 2.2538         0.7593          0.0307 1,400.0000
+GRU                0.2281 0.0520 0.1116   242.2280 0.1399         0.0522          0.0020 1,400.0000
+LSTM               0.2599 0.0676 0.1302   308.7577 0.9851         0.0557          0.0017 1,400.0000
+StemGNN            0.2641 0.0698 0.1334   341.0433 1.4848         0.6730          0.0143 1,400.0000
+TCN                0.2665 0.0710 0.1331   318.4261 0.1309         0.0448          0.0019 1,400.0000
+BiTCN              0.2699 0.0729 0.1972 1,837.8489 0.1505         0.0564          0.0024 1,400.0000
+TiDE               0.2873 0.0825 0.1952 1,231.6836 4.1725         1.3081          0.0017 1,400.0000
+iTransformer       0.3116 0.0971 0.1249   357.6237 0.2055         0.0682          0.0054 1,400.0000
+DeepAR                NaN    NaN    NaN        NaN    NaN            NaN             NaN     0.0000
+TFT                   NaN    NaN    NaN        NaN    NaN            NaN             NaN     0.0000
+Informer              NaN    NaN    NaN        NaN    NaN            NaN             NaN     0.0000
+FEDformer             NaN    NaN    NaN        NaN    NaN            NaN             NaN     0.0000
+Autoformer            NaN    NaN    NaN        NaN    NaN            NaN             NaN     0.0000
+VanillaTransformer    NaN    NaN    NaN        NaN    NaN            NaN             NaN     0.0000
+
+================================================================================
+BEST MODELS
+================================================================================
+Normalized: PatchTST  (RMSE=0.0930)
+Original:   PatchTST  (RMSE=0.0930)

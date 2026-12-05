@@ -1,0 +1,108 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, Dict
+import html
+
+import torch
+from IPython.display import HTML, display
+
+
+def _module_tree(module: torch.nn.Module, name: str = "model") -> Dict[str, Any]:
+    children = list(module.named_children())
+    node = {
+        "name": name,
+        "type": module.__class__.__name__,
+        "num_params": int(sum(p.numel() for p in module.parameters(recurse=False))),
+        "trainable_params": int(sum(p.numel() for p in module.parameters(recurse=False) if p.requires_grad)),
+        "children": [],
+    }
+    for child_name, child in children:
+        node["children"].append(_module_tree(child, child_name))
+    return node
+
+
+def _total_params(module: torch.nn.Module) -> Dict[str, int]:
+    total = int(sum(p.numel() for p in module.parameters()))
+    trainable = int(sum(p.numel() for p in module.parameters() if p.requires_grad))
+    return {"total": total, "trainable": trainable, "non_trainable": total - trainable}
+
+
+def save_model_architecture(model: torch.nn.Module, out_dir: str = "artifacts"):
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+
+    txt_path = out / "model_architecture.txt"
+    json_path = out / "model_architecture.json"
+
+    with txt_path.open("w", encoding="utf-8") as f:
+        f.write(str(model))
+        f.write("\n\n")
+        totals = _total_params(model)
+        f.write(f"Total params: {totals['total']:,}\n")
+        f.write(f"Trainable params: {totals['trainable']:,}\n")
+        f.write(f"Non-trainable params: {totals['non_trainable']:,}\n")
+
+    payload = {
+        "summary": _total_params(model),
+        "tree": _module_tree(model, name=model.__class__.__name__),
+    }
+    with json_path.open("w", encoding="utf-8") as f:
+        json.dump(payload, f, indent=2)
+
+    return txt_path, json_path, payload
+
+
+def _tree_to_html(node: Dict[str, Any]) -> str:
+    title = (
+        f"<b>{html.escape(node['name'])}</b> "
+        f"<span style='color:#888'>[{html.escape(node['type'])}]</span> "
+        f"<span style='color:#0a7'>params={node['num_params']:,}, trainable={node['trainable_params']:,}</span>"
+    )
+    children = node.get("children", [])
+    if not children:
+        return f"<li style='margin:4px 0'>{title}</li>"
+
+    children_html = "".join(_tree_to_html(c) for c in children)
+    return (
+        "<li style='margin:4px 0'>"
+        f"<details open><summary>{title}</summary>"
+        f"<ul style='list-style-type:none; margin:6px 0 0 18px; padding:0'>{children_html}</ul>"
+        "</details>"
+        "</li>"
+    )
+
+
+def display_model_architecture(payload: Dict[str, Any]):
+    s = payload["summary"]
+    root = payload["tree"]
+
+    body = _tree_to_html(root)
+    html_block = f"""
+    <div style='font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px;'>
+      <div style='padding:10px 12px; border:1px solid #ddd; border-radius:10px; margin-bottom:10px;'>
+        <b>Model Summary</b><br/>
+        Total params: {s['total']:,}<br/>
+        Trainable params: {s['trainable']:,}<br/>
+        Non-trainable params: {s['non_trainable']:,}
+      </div>
+      <ul style='list-style-type:none; margin:0; padding:0'>{body}</ul>
+    </div>
+    """
+    display(HTML(html_block))
+
+
+# Usage:
+# If you already have `model` in memory, this will use it.
+# Otherwise it tries to build one with existing helpers in this notebook.
+if "model" not in globals():
+    if "cfg" not in globals():
+        cfg = ModelCfg(seq_len=50, target_len=5, batch_size=256)
+    model = build_model(cfg)
+
+text_file, json_file, arch_payload = save_model_architecture(model, out_dir="artifacts")
+print(f"Saved architecture text: {text_file}")
+print(f"Saved architecture json: {json_file}")
+
+display_model_architecture(arch_payload)

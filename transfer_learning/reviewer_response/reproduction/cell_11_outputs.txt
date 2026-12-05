@@ -1,0 +1,769 @@
+▶ TiDE ... 
+Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+┏━━━┳━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃[1;35m [0m[1;35m [0m[1;35m [0m┃[1;35m [0m[1;35mName            [0m[1;35m [0m┃[1;35m [0m[1;35mType         [0m[1;35m [0m┃[1;35m [0m[1;35mParams[0m[1;35m [0m┃[1;35m [0m[1;35mMode [0m[1;35m [0m┃[1;35m [0m[1;35mFLOPs[0m[1;35m [0m┃
+┡━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│[2m [0m[2m0[0m[2m [0m│ loss             │ MAE           │      0 │ train │     0 │
+│[2m [0m[2m1[0m[2m [0m│ padder_train     │ ConstantPad1d │      0 │ train │     0 │
+│[2m [0m[2m2[0m[2m [0m│ scaler           │ TemporalNorm  │      0 │ train │     0 │
+│[2m [0m[2m3[0m[2m [0m│ dense_encoder    │ Sequential    │  315 K │ train │     0 │
+│[2m [0m[2m4[0m[2m [0m│ dense_decoder    │ Sequential    │  427 K │ train │     0 │
+│[2m [0m[2m5[0m[2m [0m│ temporal_decoder │ MLPResidual   │  4.4 K │ train │     0 │
+│[2m [0m[2m6[0m[2m [0m│ global_skip      │ Linear        │    255 │ train │     0 │
+└───┴──────────────────┴───────────────┴────────┴───────┴───────┘
+
+[1mTrainable params[0m: 747 K                                                                                            
+[1mNon-trainable params[0m: 0                                                                                            
+[1mTotal params[0m: 747 K                                                                                                
+[1mTotal estimated model params size (MB)[0m: 2                                                                          
+[1mModules in train mode[0m: 24                                                                                          
+[1mModules in eval mode[0m: 0                                                                                            
+[1mTotal FLOPs[0m: 0                                                                                                     
+
+`Trainer.fit` stopped: `max_steps=5` reached.
+
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+ok (0.2s, 1400 pts)
+▶ NHITS ... 
+Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+┏━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃[1;35m [0m[1;35m [0m[1;35m [0m┃[1;35m [0m[1;35mName        [0m[1;35m [0m┃[1;35m [0m[1;35mType         [0m[1;35m [0m┃[1;35m [0m[1;35mParams[0m[1;35m [0m┃[1;35m [0m[1;35mMode [0m[1;35m [0m┃[1;35m [0m[1;35mFLOPs[0m[1;35m [0m┃
+┡━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│[2m [0m[2m0[0m[2m [0m│ loss         │ MAE           │      0 │ train │     0 │
+│[2m [0m[2m1[0m[2m [0m│ padder_train │ ConstantPad1d │      0 │ train │     0 │
+│[2m [0m[2m2[0m[2m [0m│ scaler       │ TemporalNorm  │      0 │ train │     0 │
+│[2m [0m[2m3[0m[2m [0m│ blocks       │ ModuleList    │  2.5 M │ train │     0 │
+└───┴──────────────┴───────────────┴────────┴───────┴───────┘
+
+[1mTrainable params[0m: 2.5 M                                                                                            
+[1mNon-trainable params[0m: 0                                                                                            
+[1mTotal params[0m: 2.5 M                                                                                                
+[1mTotal estimated model params size (MB)[0m: 9                                                                          
+[1mModules in train mode[0m: 34                                                                                          
+[1mModules in eval mode[0m: 0                                                                                            
+[1mTotal FLOPs[0m: 0                                                                                                     
+
+`Trainer.fit` stopped: `max_steps=5` reached.
+
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+ok (0.2s, 1400 pts)
+▶ NBEATS ... 
+Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+┏━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃[1;35m [0m[1;35m [0m[1;35m [0m┃[1;35m [0m[1;35mName        [0m[1;35m [0m┃[1;35m [0m[1;35mType         [0m[1;35m [0m┃[1;35m [0m[1;35mParams[0m[1;35m [0m┃[1;35m [0m[1;35mMode [0m[1;35m [0m┃[1;35m [0m[1;35mFLOPs[0m[1;35m [0m┃
+┡━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│[2m [0m[2m0[0m[2m [0m│ loss         │ MAE           │      0 │ train │     0 │
+│[2m [0m[2m1[0m[2m [0m│ padder_train │ ConstantPad1d │      0 │ train │     0 │
+│[2m [0m[2m2[0m[2m [0m│ scaler       │ TemporalNorm  │      0 │ train │     0 │
+│[2m [0m[2m3[0m[2m [0m│ blocks       │ ModuleList    │  2.5 M │ train │     0 │
+└───┴──────────────┴───────────────┴────────┴───────┴───────┘
+
+[1mTrainable params[0m: 2.5 M                                                                                            
+[1mNon-trainable params[0m: 605                                                                                          
+[1mTotal params[0m: 2.5 M                                                                                                
+[1mTotal estimated model params size (MB)[0m: 9                                                                          
+[1mModules in train mode[0m: 31                                                                                          
+[1mModules in eval mode[0m: 0                                                                                            
+[1mTotal FLOPs[0m: 0                                                                                                     
+
+`Trainer.fit` stopped: `max_steps=5` reached.
+
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+ok (0.2s, 1400 pts)
+▶ NBEATSx ... 
+Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+┏━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃[1;35m [0m[1;35m [0m[1;35m [0m┃[1;35m [0m[1;35mName        [0m[1;35m [0m┃[1;35m [0m[1;35mType         [0m[1;35m [0m┃[1;35m [0m[1;35mParams[0m[1;35m [0m┃[1;35m [0m[1;35mMode [0m[1;35m [0m┃[1;35m [0m[1;35mFLOPs[0m[1;35m [0m┃
+┡━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│[2m [0m[2m0[0m[2m [0m│ loss         │ MAE           │      0 │ train │     0 │
+│[2m [0m[2m1[0m[2m [0m│ padder_train │ ConstantPad1d │      0 │ train │     0 │
+│[2m [0m[2m2[0m[2m [0m│ scaler       │ TemporalNorm  │      0 │ train │     0 │
+│[2m [0m[2m3[0m[2m [0m│ blocks       │ ModuleList    │  2.5 M │ train │     0 │
+└───┴──────────────┴───────────────┴────────┴───────┴───────┘
+
+[1mTrainable params[0m: 2.5 M                                                                                            
+[1mNon-trainable params[0m: 605                                                                                          
+[1mTotal params[0m: 2.5 M                                                                                                
+[1mTotal estimated model params size (MB)[0m: 9                                                                          
+[1mModules in train mode[0m: 31                                                                                          
+[1mModules in eval mode[0m: 0                                                                                            
+[1mTotal FLOPs[0m: 0                                                                                                     
+
+`Trainer.fit` stopped: `max_steps=5` reached.
+
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+ok (0.2s, 1400 pts)
+▶ LSTM ... 
+Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+┏━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃[1;35m [0m[1;35m [0m[1;35m [0m┃[1;35m [0m[1;35mName        [0m[1;35m [0m┃[1;35m [0m[1;35mType         [0m[1;35m [0m┃[1;35m [0m[1;35mParams[0m[1;35m [0m┃[1;35m [0m[1;35mMode [0m[1;35m [0m┃[1;35m [0m[1;35mFLOPs[0m[1;35m [0m┃
+┡━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│[2m [0m[2m0[0m[2m [0m│ loss         │ MAE           │      0 │ train │     0 │
+│[2m [0m[2m1[0m[2m [0m│ padder_train │ ConstantPad1d │      0 │ train │     0 │
+│[2m [0m[2m2[0m[2m [0m│ scaler       │ TemporalNorm  │      0 │ train │     0 │
+│[2m [0m[2m3[0m[2m [0m│ hist_encoder │ LSTM          │  199 K │ train │     0 │
+│[2m [0m[2m4[0m[2m [0m│ mlp_decoder  │ MLP           │ 16.6 K │ train │     0 │
+└───┴──────────────┴───────────────┴────────┴───────┴───────┘
+
+[1mTrainable params[0m: 215 K                                                                                            
+[1mNon-trainable params[0m: 0                                                                                            
+[1mTotal params[0m: 215 K                                                                                                
+[1mTotal estimated model params size (MB)[0m: 0                                                                          
+[1mModules in train mode[0m: 10                                                                                          
+[1mModules in eval mode[0m: 0                                                                                            
+[1mTotal FLOPs[0m: 0                                                                                                     
+
+`Trainer.fit` stopped: `max_steps=5` reached.
+
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+ok (0.2s, 1400 pts)
+▶ GRU ... 
+Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+┏━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃[1;35m [0m[1;35m [0m[1;35m [0m┃[1;35m [0m[1;35mName        [0m[1;35m [0m┃[1;35m [0m[1;35mType         [0m[1;35m [0m┃[1;35m [0m[1;35mParams[0m[1;35m [0m┃[1;35m [0m[1;35mMode [0m[1;35m [0m┃[1;35m [0m[1;35mFLOPs[0m[1;35m [0m┃
+┡━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│[2m [0m[2m0[0m[2m [0m│ loss         │ MAE           │      0 │ train │     0 │
+│[2m [0m[2m1[0m[2m [0m│ padder_train │ ConstantPad1d │      0 │ train │     0 │
+│[2m [0m[2m2[0m[2m [0m│ scaler       │ TemporalNorm  │      0 │ train │     0 │
+│[2m [0m[2m3[0m[2m [0m│ hist_encoder │ GRU           │  363 K │ train │     0 │
+│[2m [0m[2m4[0m[2m [0m│ mlp_decoder  │ MLP           │ 25.9 K │ train │     0 │
+└───┴──────────────┴───────────────┴────────┴───────┴───────┘
+
+[1mTrainable params[0m: 388 K                                                                                            
+[1mNon-trainable params[0m: 0                                                                                            
+[1mTotal params[0m: 388 K                                                                                                
+[1mTotal estimated model params size (MB)[0m: 1                                                                          
+[1mModules in train mode[0m: 10                                                                                          
+[1mModules in eval mode[0m: 0                                                                                            
+[1mTotal FLOPs[0m: 0                                                                                                     
+
+`Trainer.fit` stopped: `max_steps=5` reached.
+
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+ok (0.2s, 1400 pts)
+▶ DeepAR ... 
+Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+┏━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃[1;35m [0m[1;35m [0m[1;35m [0m┃[1;35m [0m[1;35mName        [0m[1;35m [0m┃[1;35m [0m[1;35mType            [0m[1;35m [0m┃[1;35m [0m[1;35mParams[0m[1;35m [0m┃[1;35m [0m[1;35mMode [0m[1;35m [0m┃[1;35m [0m[1;35mFLOPs[0m[1;35m [0m┃
+┡━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│[2m [0m[2m0[0m[2m [0m│ loss         │ DistributionLoss │      5 │ train │     0 │
+│[2m [0m[2m1[0m[2m [0m│ valid_loss   │ MAE              │      0 │ train │     0 │
+│[2m [0m[2m2[0m[2m [0m│ padder_train │ ConstantPad1d    │      0 │ train │     0 │
+│[2m [0m[2m3[0m[2m [0m│ scaler       │ TemporalNorm     │      0 │ train │     0 │
+│[2m [0m[2m4[0m[2m [0m│ hist_encoder │ LSTM             │  199 K │ train │     0 │
+│[2m [0m[2m5[0m[2m [0m│ decoder      │ Decoder          │    387 │ train │     0 │
+└───┴──────────────┴──────────────────┴────────┴───────┴───────┘
+
+[1mTrainable params[0m: 199 K                                                                                            
+[1mNon-trainable params[0m: 5                                                                                            
+[1mTotal params[0m: 199 K                                                                                                
+[1mTotal estimated model params size (MB)[0m: 0                                                                          
+[1mModules in train mode[0m: 8                                                                                           
+[1mModules in eval mode[0m: 0                                                                                            
+[1mTotal FLOPs[0m: 0                                                                                                     
+
+`Trainer.fit` stopped: `max_steps=5` reached.
+
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+ok (0.2s, 1400 pts)
+▶ TFT ... 
+Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+┏━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃[1;35m [0m[1;35m [0m[1;35m [0m┃[1;35m [0m[1;35mName                   [0m[1;35m [0m┃[1;35m [0m[1;35mType                    [0m[1;35m [0m┃[1;35m [0m[1;35mParams[0m[1;35m [0m┃[1;35m [0m[1;35mMode [0m[1;35m [0m┃[1;35m [0m[1;35mFLOPs[0m[1;35m [0m┃
+┡━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│[2m [0m[2m0[0m[2m [0m│ loss                    │ MAE                      │      0 │ train │     0 │
+│[2m [0m[2m1[0m[2m [0m│ padder_train            │ ConstantPad1d            │      0 │ train │     0 │
+│[2m [0m[2m2[0m[2m [0m│ scaler                  │ TemporalNorm             │      0 │ train │     0 │
+│[2m [0m[2m3[0m[2m [0m│ embedding               │ TFTEmbedding             │    512 │ train │     0 │
+│[2m [0m[2m4[0m[2m [0m│ temporal_encoder        │ TemporalCovariateEncoder │  613 K │ train │     0 │
+│[2m [0m[2m5[0m[2m [0m│ temporal_fusion_decoder │ TemporalFusionDecoder    │  256 K │ train │     0 │
+│[2m [0m[2m6[0m[2m [0m│ output_adapter          │ Linear                   │    129 │ train │     0 │
+└───┴─────────────────────────┴──────────────────────────┴────────┴───────┴───────┘
+
+[1mTrainable params[0m: 870 K                                                                                            
+[1mNon-trainable params[0m: 0                                                                                            
+[1mTotal params[0m: 870 K                                                                                                
+[1mTotal estimated model params size (MB)[0m: 3                                                                          
+[1mModules in train mode[0m: 88                                                                                          
+[1mModules in eval mode[0m: 0                                                                                            
+[1mTotal FLOPs[0m: 0                                                                                                     
+
+`Trainer.fit` stopped: `max_steps=5` reached.
+
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+ok (0.3s, 1400 pts)
+▶ Informer ... 
+Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+┏━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃[1;35m [0m[1;35m [0m[1;35m [0m┃[1;35m [0m[1;35mName         [0m[1;35m [0m┃[1;35m [0m[1;35mType         [0m[1;35m [0m┃[1;35m [0m[1;35mParams[0m[1;35m [0m┃[1;35m [0m[1;35mMode [0m[1;35m [0m┃[1;35m [0m[1;35mFLOPs[0m[1;35m [0m┃
+┡━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│[2m [0m[2m0[0m[2m [0m│ loss          │ MAE           │      0 │ train │     0 │
+│[2m [0m[2m1[0m[2m [0m│ padder_train  │ ConstantPad1d │      0 │ train │     0 │
+│[2m [0m[2m2[0m[2m [0m│ scaler        │ TemporalNorm  │      0 │ train │     0 │
+│[2m [0m[2m3[0m[2m [0m│ enc_embedding │ DataEmbedding │    384 │ train │     0 │
+│[2m [0m[2m4[0m[2m [0m│ dec_embedding │ DataEmbedding │    384 │ train │     0 │
+│[2m [0m[2m5[0m[2m [0m│ encoder       │ TransEncoder  │  199 K │ train │     0 │
+│[2m [0m[2m6[0m[2m [0m│ decoder       │ TransDecoder  │  141 K │ train │     0 │
+└───┴───────────────┴───────────────┴────────┴───────┴───────┘
+
+[1mTrainable params[0m: 341 K                                                                                            
+[1mNon-trainable params[0m: 0                                                                                            
+[1mTotal params[0m: 341 K                                                                                                
+[1mTotal estimated model params size (MB)[0m: 1                                                                          
+[1mModules in train mode[0m: 73                                                                                          
+[1mModules in eval mode[0m: 0                                                                                            
+[1mTotal FLOPs[0m: 0                                                                                                     
+
+`Trainer.fit` stopped: `max_steps=5` reached.
+
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+ok (0.3s, 1400 pts)
+▶ PatchTST ... 
+Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+┏━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃[1;35m [0m[1;35m [0m[1;35m [0m┃[1;35m [0m[1;35mName        [0m[1;35m [0m┃[1;35m [0m[1;35mType             [0m[1;35m [0m┃[1;35m [0m[1;35mParams[0m[1;35m [0m┃[1;35m [0m[1;35mMode [0m[1;35m [0m┃[1;35m [0m[1;35mFLOPs[0m[1;35m [0m┃
+┡━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│[2m [0m[2m0[0m[2m [0m│ loss         │ MAE               │      0 │ train │     0 │
+│[2m [0m[2m1[0m[2m [0m│ padder_train │ ConstantPad1d     │      0 │ train │     0 │
+│[2m [0m[2m2[0m[2m [0m│ scaler       │ TemporalNorm      │      0 │ train │     0 │
+│[2m [0m[2m3[0m[2m [0m│ model        │ PatchTST_backbone │  404 K │ train │     0 │
+└───┴──────────────┴───────────────────┴────────┴───────┴───────┘
+
+[1mTrainable params[0m: 404 K                                                                                            
+[1mNon-trainable params[0m: 3                                                                                            
+[1mTotal params[0m: 404 K                                                                                                
+[1mTotal estimated model params size (MB)[0m: 1                                                                          
+[1mModules in train mode[0m: 90                                                                                          
+[1mModules in eval mode[0m: 0                                                                                            
+[1mTotal FLOPs[0m: 0                                                                                                     
+
+`Trainer.fit` stopped: `max_steps=5` reached.
+
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+ok (0.2s, 1400 pts)
+▶ FEDformer ... 
+Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+┏━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃[1;35m [0m[1;35m [0m[1;35m [0m┃[1;35m [0m[1;35mName         [0m[1;35m [0m┃[1;35m [0m[1;35mType         [0m[1;35m [0m┃[1;35m [0m[1;35mParams[0m[1;35m [0m┃[1;35m [0m[1;35mMode [0m[1;35m [0m┃[1;35m [0m[1;35mFLOPs[0m[1;35m [0m┃
+┡━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│[2m [0m[2m0[0m[2m [0m│ loss          │ MAE           │      0 │ train │     0 │
+│[2m [0m[2m1[0m[2m [0m│ padder_train  │ ConstantPad1d │      0 │ train │     0 │
+│[2m [0m[2m2[0m[2m [0m│ scaler        │ TemporalNorm  │      0 │ train │     0 │
+│[2m [0m[2m3[0m[2m [0m│ decomp        │ SeriesDecomp  │      0 │ train │     0 │
+│[2m [0m[2m4[0m[2m [0m│ enc_embedding │ DataEmbedding │    384 │ train │     0 │
+│[2m [0m[2m5[0m[2m [0m│ dec_embedding │ DataEmbedding │    384 │ train │     0 │
+│[2m [0m[2m6[0m[2m [0m│ encoder       │ Encoder       │  199 K │ train │     0 │
+│[2m [0m[2m7[0m[2m [0m│ decoder       │ Decoder       │  202 K │ train │     0 │
+└───┴───────────────┴───────────────┴────────┴───────┴───────┘
+
+[1mTrainable params[0m: 403 K                                                                                            
+[1mNon-trainable params[0m: 0                                                                                            
+[1mTotal params[0m: 403 K                                                                                                
+[1mTotal estimated model params size (MB)[0m: 1                                                                          
+[1mModules in train mode[0m: 80                                                                                          
+[1mModules in eval mode[0m: 0                                                                                            
+[1mTotal FLOPs[0m: 0                                                                                                     
+
+`Trainer.fit` stopped: `max_steps=5` reached.
+
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+ok (0.4s, 1400 pts)
+▶ TCN ... 
+Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+┏━━━┳━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃[1;35m [0m[1;35m [0m[1;35m [0m┃[1;35m [0m[1;35mName           [0m[1;35m [0m┃[1;35m [0m[1;35mType                      [0m[1;35m [0m┃[1;35m [0m[1;35mParams[0m[1;35m [0m┃[1;35m [0m[1;35mMode [0m[1;35m [0m┃[1;35m [0m[1;35mFLOPs[0m[1;35m [0m┃
+┡━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│[2m [0m[2m0[0m[2m [0m│ loss            │ MAE                        │      0 │ train │     0 │
+│[2m [0m[2m1[0m[2m [0m│ padder_train    │ ConstantPad1d              │      0 │ train │     0 │
+│[2m [0m[2m2[0m[2m [0m│ scaler          │ TemporalNorm               │      0 │ train │     0 │
+│[2m [0m[2m3[0m[2m [0m│ hist_encoder    │ TemporalConvolutionEncoder │  131 K │ train │     0 │
+│[2m [0m[2m4[0m[2m [0m│ context_adapter │ Linear                     │    255 │ train │     0 │
+│[2m [0m[2m5[0m[2m [0m│ mlp_decoder     │ MLP                        │ 16.6 K │ train │     0 │
+└───┴─────────────────┴────────────────────────────┴────────┴───────┴───────┘
+
+[1mTrainable params[0m: 148 K                                                                                            
+[1mNon-trainable params[0m: 0                                                                                            
+[1mTotal params[0m: 148 K                                                                                                
+[1mTotal estimated model params size (MB)[0m: 0                                                                          
+[1mModules in train mode[0m: 37                                                                                          
+[1mModules in eval mode[0m: 0                                                                                            
+[1mTotal FLOPs[0m: 0                                                                                                     
+
+`Trainer.fit` stopped: `max_steps=5` reached.
+
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+ok (0.2s, 1400 pts)
+▶ BiTCN ... 
+Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+┏━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃[1;35m [0m[1;35m [0m[1;35m [0m┃[1;35m [0m[1;35mName         [0m[1;35m [0m┃[1;35m [0m[1;35mType         [0m[1;35m [0m┃[1;35m [0m[1;35mParams[0m[1;35m [0m┃[1;35m [0m[1;35mMode [0m[1;35m [0m┃[1;35m [0m[1;35mFLOPs[0m[1;35m [0m┃
+┡━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│[2m [0m[2m0[0m[2m [0m│ loss          │ MAE           │      0 │ train │     0 │
+│[2m [0m[2m1[0m[2m [0m│ padder_train  │ ConstantPad1d │      0 │ train │     0 │
+│[2m [0m[2m2[0m[2m [0m│ scaler        │ TemporalNorm  │      0 │ train │     0 │
+│[2m [0m[2m3[0m[2m [0m│ lin_hist      │ Linear        │     32 │ train │     0 │
+│[2m [0m[2m4[0m[2m [0m│ drop_hist     │ Dropout       │      0 │ train │     0 │
+│[2m [0m[2m5[0m[2m [0m│ net_bwd       │ Sequential    │  6.4 K │ train │     0 │
+│[2m [0m[2m6[0m[2m [0m│ drop_temporal │ Dropout       │      0 │ train │     0 │
+│[2m [0m[2m7[0m[2m [0m│ temporal_lin1 │ Linear        │    816 │ train │     0 │
+│[2m [0m[2m8[0m[2m [0m│ temporal_lin2 │ Linear        │     85 │ train │     0 │
+│[2m [0m[2m9[0m[2m [0m│ output_lin    │ Linear        │     17 │ train │     0 │
+└───┴───────────────┴───────────────┴────────┴───────┴───────┘
+
+[1mTrainable params[0m: 7.4 K                                                                                            
+[1mNon-trainable params[0m: 0                                                                                            
+[1mTotal params[0m: 7.4 K                                                                                                
+[1mTotal estimated model params size (MB)[0m: 0                                                                          
+[1mModules in train mode[0m: 34                                                                                          
+[1mModules in eval mode[0m: 0                                                                                            
+[1mTotal FLOPs[0m: 0                                                                                                     
+
+`Trainer.fit` stopped: `max_steps=5` reached.
+
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+ok (0.2s, 1400 pts)
+▶ TimesNet ... 
+Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+┏━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃[1;35m [0m[1;35m [0m[1;35m [0m┃[1;35m [0m[1;35mName          [0m[1;35m [0m┃[1;35m [0m[1;35mType         [0m[1;35m [0m┃[1;35m [0m[1;35mParams[0m[1;35m [0m┃[1;35m [0m[1;35mMode [0m[1;35m [0m┃[1;35m [0m[1;35mFLOPs[0m[1;35m [0m┃
+┡━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│[2m [0m[2m0[0m[2m [0m│ loss           │ MAE           │      0 │ train │     0 │
+│[2m [0m[2m1[0m[2m [0m│ padder_train   │ ConstantPad1d │      0 │ train │     0 │
+│[2m [0m[2m2[0m[2m [0m│ scaler         │ TemporalNorm  │      0 │ train │     0 │
+│[2m [0m[2m3[0m[2m [0m│ model          │ ModuleList    │  4.7 M │ train │     0 │
+│[2m [0m[2m4[0m[2m [0m│ enc_embedding  │ DataEmbedding │    192 │ train │     0 │
+│[2m [0m[2m5[0m[2m [0m│ layer_norm     │ LayerNorm     │    128 │ train │     0 │
+│[2m [0m[2m6[0m[2m [0m│ predict_linear │ Linear        │  2.8 K │ train │     0 │
+│[2m [0m[2m7[0m[2m [0m│ projection     │ Linear        │     65 │ train │     0 │
+└───┴────────────────┴───────────────┴────────┴───────┴───────┘
+
+[1mTrainable params[0m: 4.7 M                                                                                            
+[1mNon-trainable params[0m: 0                                                                                            
+[1mTotal params[0m: 4.7 M                                                                                                
+[1mTotal estimated model params size (MB)[0m: 18                                                                         
+[1mModules in train mode[0m: 50                                                                                          
+[1mModules in eval mode[0m: 0                                                                                            
+[1mTotal FLOPs[0m: 0                                                                                                     
+
+`Trainer.fit` stopped: `max_steps=5` reached.
+
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+ok (0.4s, 1400 pts)
+▶ Autoformer ... 
+Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+┏━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃[1;35m [0m[1;35m [0m[1;35m [0m┃[1;35m [0m[1;35mName         [0m[1;35m [0m┃[1;35m [0m[1;35mType         [0m[1;35m [0m┃[1;35m [0m[1;35mParams[0m[1;35m [0m┃[1;35m [0m[1;35mMode [0m[1;35m [0m┃[1;35m [0m[1;35mFLOPs[0m[1;35m [0m┃
+┡━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│[2m [0m[2m0[0m[2m [0m│ loss          │ MAE           │      0 │ train │     0 │
+│[2m [0m[2m1[0m[2m [0m│ padder_train  │ ConstantPad1d │      0 │ train │     0 │
+│[2m [0m[2m2[0m[2m [0m│ scaler        │ TemporalNorm  │      0 │ train │     0 │
+│[2m [0m[2m3[0m[2m [0m│ decomp        │ SeriesDecomp  │      0 │ train │     0 │
+│[2m [0m[2m4[0m[2m [0m│ enc_embedding │ DataEmbedding │    384 │ train │     0 │
+│[2m [0m[2m5[0m[2m [0m│ dec_embedding │ DataEmbedding │    384 │ train │     0 │
+│[2m [0m[2m6[0m[2m [0m│ encoder       │ Encoder       │  148 K │ train │     0 │
+│[2m [0m[2m7[0m[2m [0m│ decoder       │ Decoder       │  141 K │ train │     0 │
+└───┴───────────────┴───────────────┴────────┴───────┴───────┘
+
+[1mTrainable params[0m: 290 K                                                                                            
+[1mNon-trainable params[0m: 0                                                                                            
+[1mTotal params[0m: 290 K                                                                                                
+[1mTotal estimated model params size (MB)[0m: 1                                                                          
+[1mModules in train mode[0m: 85                                                                                          
+[1mModules in eval mode[0m: 0                                                                                            
+[1mTotal FLOPs[0m: 0                                                                                                     
+
+`Trainer.fit` stopped: `max_steps=5` reached.
+
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+ok (0.4s, 1400 pts)
+▶ VanillaTransformer ... 
+Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+┏━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃[1;35m [0m[1;35m [0m[1;35m [0m┃[1;35m [0m[1;35mName         [0m[1;35m [0m┃[1;35m [0m[1;35mType         [0m[1;35m [0m┃[1;35m [0m[1;35mParams[0m[1;35m [0m┃[1;35m [0m[1;35mMode [0m[1;35m [0m┃[1;35m [0m[1;35mFLOPs[0m[1;35m [0m┃
+┡━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│[2m [0m[2m0[0m[2m [0m│ loss          │ MAE           │      0 │ train │     0 │
+│[2m [0m[2m1[0m[2m [0m│ padder_train  │ ConstantPad1d │      0 │ train │     0 │
+│[2m [0m[2m2[0m[2m [0m│ scaler        │ TemporalNorm  │      0 │ train │     0 │
+│[2m [0m[2m3[0m[2m [0m│ enc_embedding │ DataEmbedding │    384 │ train │     0 │
+│[2m [0m[2m4[0m[2m [0m│ dec_embedding │ DataEmbedding │    384 │ train │     0 │
+│[2m [0m[2m5[0m[2m [0m│ encoder       │ TransEncoder  │  150 K │ train │     0 │
+│[2m [0m[2m6[0m[2m [0m│ decoder       │ TransDecoder  │  141 K │ train │     0 │
+└───┴───────────────┴───────────────┴────────┴───────┴───────┘
+
+[1mTrainable params[0m: 292 K                                                                                            
+[1mNon-trainable params[0m: 0                                                                                            
+[1mTotal params[0m: 292 K                                                                                                
+[1mTotal estimated model params size (MB)[0m: 1                                                                          
+[1mModules in train mode[0m: 67                                                                                          
+[1mModules in eval mode[0m: 0                                                                                            
+[1mTotal FLOPs[0m: 0                                                                                                     
+
+`Trainer.fit` stopped: `max_steps=5` reached.
+
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+ok (0.3s, 1400 pts)
+▶ iTransformer ... 
+Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+┏━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃[1;35m [0m[1;35m [0m[1;35m [0m┃[1;35m [0m[1;35mName         [0m[1;35m [0m┃[1;35m [0m[1;35mType                  [0m[1;35m [0m┃[1;35m [0m[1;35mParams[0m[1;35m [0m┃[1;35m [0m[1;35mMode [0m[1;35m [0m┃[1;35m [0m[1;35mFLOPs[0m[1;35m [0m┃
+┡━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│[2m [0m[2m0[0m[2m [0m│ loss          │ MAE                    │      0 │ train │     0 │
+│[2m [0m[2m1[0m[2m [0m│ padder_train  │ ConstantPad1d          │      0 │ train │     0 │
+│[2m [0m[2m2[0m[2m [0m│ scaler        │ TemporalNorm           │      0 │ train │     0 │
+│[2m [0m[2m3[0m[2m [0m│ enc_embedding │ DataEmbedding_inverted │ 26.1 K │ train │     0 │
+│[2m [0m[2m4[0m[2m [0m│ encoder       │ TransEncoder           │  6.3 M │ train │     0 │
+│[2m [0m[2m5[0m[2m [0m│ projector     │ Linear                 │  2.6 K │ train │     0 │
+└───┴───────────────┴────────────────────────┴────────┴───────┴───────┘
+
+[1mTrainable params[0m: 6.3 M                                                                                            
+[1mNon-trainable params[0m: 0                                                                                            
+[1mTotal params[0m: 6.3 M                                                                                                
+[1mTotal estimated model params size (MB)[0m: 25                                                                         
+[1mModules in train mode[0m: 36                                                                                          
+[1mModules in eval mode[0m: 0                                                                                            
+[1mTotal FLOPs[0m: 0                                                                                                     
+
+`Trainer.fit` stopped: `max_steps=5` reached.
+
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+ok (0.4s, 1400 pts)
+▶ TimeMixer ... 
+Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+┏━━━━┳━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃[1;35m [0m[1;35m  [0m[1;35m [0m┃[1;35m [0m[1;35mName             [0m[1;35m [0m┃[1;35m [0m[1;35mType                [0m[1;35m [0m┃[1;35m [0m[1;35mParams[0m[1;35m [0m┃[1;35m [0m[1;35mMode [0m[1;35m [0m┃[1;35m [0m[1;35mFLOPs[0m[1;35m [0m┃
+┡━━━━╇━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│[2m [0m[2m0 [0m[2m [0m│ loss              │ MAE                  │      0 │ train │     0 │
+│[2m [0m[2m1 [0m[2m [0m│ padder_train      │ ConstantPad1d        │      0 │ train │     0 │
+│[2m [0m[2m2 [0m[2m [0m│ scaler            │ TemporalNorm         │      0 │ train │     0 │
+│[2m [0m[2m3 [0m[2m [0m│ pdm_blocks        │ ModuleList           │ 40.3 K │ train │     0 │
+│[2m [0m[2m4 [0m[2m [0m│ preprocess        │ SeriesDecomp         │      0 │ train │     0 │
+│[2m [0m[2m5 [0m[2m [0m│ enc_embedding     │ DataEmbedding_wo_pos │  2.5 K │ train │     0 │
+│[2m [0m[2m6 [0m[2m [0m│ normalize_layers  │ ModuleList           │      4 │ train │     0 │
+│[2m [0m[2m7 [0m[2m [0m│ predict_layers    │ ModuleList           │    385 │ train │     0 │
+│[2m [0m[2m8 [0m[2m [0m│ projection_layer  │ Linear               │     33 │ train │     0 │
+│[2m [0m[2m9 [0m[2m [0m│ out_res_layers    │ ModuleList           │  3.2 K │ train │     0 │
+│[2m [0m[2m10[0m[2m [0m│ regression_layers │ ModuleList           │    385 │ train │     0 │
+└────┴───────────────────┴──────────────────────┴────────┴───────┴───────┘
+
+[1mTrainable params[0m: 44.4 K                                                                                           
+[1mNon-trainable params[0m: 2.4 K                                                                                        
+[1mTotal params[0m: 46.8 K                                                                                               
+[1mTotal estimated model params size (MB)[0m: 0                                                                          
+[1mModules in train mode[0m: 138                                                                                         
+[1mModules in eval mode[0m: 0                                                                                            
+[1mTotal FLOPs[0m: 0                                                                                                     
+
+`Trainer.fit` stopped: `max_steps=5` reached.
+
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+ok (0.2s, 1400 pts)
+▶ TimeXer ... 
+Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+┏━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃[1;35m [0m[1;35m [0m[1;35m [0m┃[1;35m [0m[1;35mName        [0m[1;35m [0m┃[1;35m [0m[1;35mType                  [0m[1;35m [0m┃[1;35m [0m[1;35mParams[0m[1;35m [0m┃[1;35m [0m[1;35mMode [0m[1;35m [0m┃[1;35m [0m[1;35mFLOPs[0m[1;35m [0m┃
+┡━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│[2m [0m[2m0[0m[2m [0m│ loss         │ MAE                    │      0 │ train │     0 │
+│[2m [0m[2m1[0m[2m [0m│ padder_train │ ConstantPad1d          │      0 │ train │     0 │
+│[2m [0m[2m2[0m[2m [0m│ scaler       │ TemporalNorm           │      0 │ train │     0 │
+│[2m [0m[2m3[0m[2m [0m│ en_embedding │ EnEmbedding            │  8.7 K │ train │     0 │
+│[2m [0m[2m4[0m[2m [0m│ ex_embedding │ DataEmbedding_inverted │ 26.1 K │ train │     0 │
+│[2m [0m[2m5[0m[2m [0m│ encoder      │ Encoder                │  8.4 M │ train │     0 │
+│[2m [0m[2m6[0m[2m [0m│ head         │ FlattenHead            │ 10.2 K │ train │     0 │
+└───┴──────────────┴────────────────────────┴────────┴───────┴───────┘
+
+[1mTrainable params[0m: 8.5 M                                                                                            
+[1mNon-trainable params[0m: 0                                                                                            
+[1mTotal params[0m: 8.5 M                                                                                                
+[1mTotal estimated model params size (MB)[0m: 33                                                                         
+[1mModules in train mode[0m: 59                                                                                          
+[1mModules in eval mode[0m: 0                                                                                            
+[1mTotal FLOPs[0m: 0                                                                                                     
+
+`Trainer.fit` stopped: `max_steps=5` reached.
+
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+ok (0.3s, 1400 pts)
+▶ StemGNN ... 
+Seed set to 1
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+┏━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃[1;35m [0m[1;35m [0m[1;35m [0m┃[1;35m [0m[1;35mName        [0m[1;35m [0m┃[1;35m [0m[1;35mType         [0m[1;35m [0m┃[1;35m [0m[1;35mParams[0m[1;35m [0m┃[1;35m [0m[1;35mMode [0m[1;35m [0m┃[1;35m [0m[1;35mFLOPs[0m[1;35m [0m┃
+┡━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│[2m [0m[2m0[0m[2m [0m│ loss         │ MAE           │      0 │ train │     0 │
+│[2m [0m[2m1[0m[2m [0m│ padder_train │ ConstantPad1d │      0 │ train │     0 │
+│[2m [0m[2m2[0m[2m [0m│ scaler       │ TemporalNorm  │      0 │ train │     0 │
+│[2m [0m[2m3[0m[2m [0m│ GRU          │ GRU           │    159 │ train │     0 │
+│[2m [0m[2m4[0m[2m [0m│ stock_block  │ ModuleList    │ 18.3 M │ train │     0 │
+│[2m [0m[2m5[0m[2m [0m│ fc           │ Sequential    │  2.8 K │ train │     0 │
+│[2m [0m[2m6[0m[2m [0m│ leakyrelu    │ LeakyReLU     │      0 │ train │     0 │
+│[2m [0m[2m7[0m[2m [0m│ dropout      │ Dropout       │      0 │ train │     0 │
+│[2m [0m[2m [0m[2m [0m│ other params │ n/a           │      2 │ n/a   │   n/a │
+└───┴──────────────┴───────────────┴────────┴───────┴───────┘
+
+[1mTrainable params[0m: 18.3 M                                                                                           
+[1mNon-trainable params[0m: 0                                                                                            
+[1mTotal params[0m: 18.3 M                                                                                               
+[1mTotal estimated model params size (MB)[0m: 73                                                                         
+[1mModules in train mode[0m: 60                                                                                          
+[1mModules in eval mode[0m: 0                                                                                            
+[1mTotal FLOPs[0m: 0                                                                                                     
+
+`Trainer.fit` stopped: `max_steps=5` reached.
+
+Trainer already configured with model summary callbacks: [<class 'pytorch_lightning.callbacks.rich_model_summary.RichModelSummary'>]. Skipping setting a default `ModelSummary` callback.
+GPU available: True (cuda), used: True
+TPU available: False, using: 0 TPU cores
+💡 Tip: For seamless cloud logging and experiment tracking, try installing [litlogger](https://pypi.org/project/litlogger/) to enable LitLogger, which logs metrics and artifacts automatically to the Lightning Experiments platform.
+LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+
+ok (0.3s, 1400 pts)
+
+================================================================================
+RESULTS (Normalized Space)
+================================================================================
+                     RMSE    MSE    MAE       MAPE   Time   N_Points
+PatchTST           0.0931 0.0087 0.0376    64.8057 0.2174 1,400.0000
+NBEATSx            0.1019 0.0104 0.0721   844.2934 0.2101 1,400.0000
+NBEATS             0.1019 0.0104 0.0721   844.2934 0.2143 1,400.0000
+NHITS              0.1332 0.0177 0.1064 1,043.4889 0.2163 1,400.0000
+TimeMixer          0.2147 0.0461 0.1030   212.2987 0.2420 1,400.0000
+TimeXer            0.2211 0.0489 0.1172   327.7700 0.3062 1,400.0000
+TimesNet           0.2222 0.0494 0.1080   190.1386 0.4007 1,400.0000
+GRU                0.2281 0.0520 0.1116   242.2276 0.1920 1,400.0000
+DeepAR             0.2498 0.0624 0.1775   857.8983 0.2283 1,400.0000
+VanillaTransformer 0.2575 0.0663 0.1804 1,073.7042 0.2824 1,400.0000
+LSTM               0.2599 0.0676 0.1302   308.7577 0.1913 1,400.0000
+StemGNN            0.2641 0.0698 0.1334   341.0433 0.3204 1,400.0000
+TCN                0.2665 0.0710 0.1331   318.4150 0.1947 1,400.0000
+BiTCN              0.2689 0.0723 0.1962 1,804.1080 0.1916 1,400.0000
+TFT                0.2750 0.0756 0.1343   478.3305 0.3223 1,400.0000
+TiDE               0.2873 0.0825 0.1952 1,231.6836 0.2030 1,400.0000
+iTransformer       0.3116 0.0971 0.1249   357.4481 0.3824 1,400.0000
+Autoformer         0.3804 0.1447 0.3219 2,997.6875 0.4295 1,400.0000
+FEDformer          0.4009 0.1607 0.2445 1,306.6236 0.3801 1,400.0000
+Informer           0.4953 0.2453 0.3960 4,916.6622 0.3005 1,400.0000
+
+================================================================================
+RESULTS (Original Scale)
+================================================================================
+                     RMSE    MSE    MAE       MAPE   Time   N_Points
+PatchTST           0.0931 0.0087 0.0376    64.8057 0.2174 1,400.0000
+NBEATSx            0.1019 0.0104 0.0721   844.2934 0.2101 1,400.0000
+NBEATS             0.1019 0.0104 0.0721   844.2934 0.2143 1,400.0000
+NHITS              0.1332 0.0177 0.1064 1,043.4889 0.2163 1,400.0000
+TimeMixer          0.2147 0.0461 0.1030   212.2987 0.2420 1,400.0000
+TimeXer            0.2211 0.0489 0.1172   327.7700 0.3062 1,400.0000
+TimesNet           0.2222 0.0494 0.1080   190.1386 0.4007 1,400.0000
+GRU                0.2281 0.0520 0.1116   242.2276 0.1920 1,400.0000
+DeepAR             0.2498 0.0624 0.1775   857.8983 0.2283 1,400.0000
+VanillaTransformer 0.2575 0.0663 0.1804 1,073.7042 0.2824 1,400.0000
+LSTM               0.2599 0.0676 0.1302   308.7577 0.1913 1,400.0000
+StemGNN            0.2641 0.0698 0.1334   341.0433 0.3204 1,400.0000
+TCN                0.2665 0.0710 0.1331   318.4150 0.1947 1,400.0000
+BiTCN              0.2689 0.0723 0.1962 1,804.1080 0.1916 1,400.0000
+TFT                0.2750 0.0756 0.1343   478.3305 0.3223 1,400.0000
+TiDE               0.2873 0.0825 0.1952 1,231.6836 0.2030 1,400.0000
+iTransformer       0.3116 0.0971 0.1249   357.4481 0.3824 1,400.0000
+Autoformer         0.3804 0.1447 0.3219 2,997.6875 0.4295 1,400.0000
+FEDformer          0.4009 0.1607 0.2445 1,306.6236 0.3801 1,400.0000
+Informer           0.4953 0.2453 0.3960 4,916.6622 0.3005 1,400.0000
+
+================================================================================
+BEST MODELS
+================================================================================
+Normalized: PatchTST  (RMSE=0.0931)
+Original:   PatchTST  (RMSE=0.0931)

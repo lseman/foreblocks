@@ -1,0 +1,77 @@
+Starting {'name': 'original', 'train_windows': 5568, 'inner_origins': 1388, 'scoring_origins': 1388, 'raw_training_end_exclusive': 5622, 'score_origin_range': [5572, 6959]}
+original (0, 0, 0, 'c') inner MSE 0.06207679814438928 
+original (0, 0, 1, 'c') inner MSE 0.053275077619488055 
+original (0, 1, 0, 'n') inner MSE 0.007248591781710101 
+original (0, 1, 1, 'n') inner MSE 0.006802676173035728 
+original (1, 0, 0, 'c') inner MSE 0.007227456609165392 
+original (1, 0, 1, 'c') inner MSE 0.006785253382952882 
+original (1, 1, 0, 'n') inner MSE 0.010745567975337635 
+original (1, 1, 1, 'n') inner MSE 0.009933054867040086 
+original (2, 0, 0, 'c') inner MSE 0.010630403554368995 
+original (2, 0, 1, 'c') inner MSE 0.009269100444599937 
+original (2, 1, 0, 'n') inner MSE None nonconverged after fixed retry
+original (2, 1, 1, 'n') inner MSE 0.009897222354137912 
+original (4, 0, 0, 'c') inner MSE 0.009663358662081813 
+original (4, 0, 1, 'c') inner MSE 0.010072758927925451 
+original (4, 1, 0, 'n') inner MSE 0.010927233603189581 
+original (4, 1, 1, 'n') inner MSE None nonconverged after fixed retry
+original (0, 1, 0, 't') inner MSE 0.00725845075462463 
+original selected ARIMA (1, 0, 1, 'c') AR 1 0.001
+Starting {'name': 'fold1', 'train_windows': 2784, 'inner_origins': 692, 'scoring_origins': 692, 'raw_training_end_exclusive': 2838, 'score_origin_range': [3484, 4175]}
+fold1 (0, 0, 0, 'c') inner MSE 0.26848735040014143 
+fold1 (0, 0, 1, 'c') inner MSE 0.23035428731332622 
+fold1 (0, 1, 0, 'n') inner MSE 0.007473884727461635 
+fold1 (0, 1, 1, 'n') inner MSE 0.005917269694514902 
+fold1 (1, 0, 0, 'c') inner MSE 0.007488540614347171 
+fold1 (1, 0, 1, 'c') inner MSE 0.005931228088322887 
+fold1 (1, 1, 0, 'n') inner MSE 0.0008067539528080244 
+fold1 (1, 1, 1, 'n') inner MSE 0.0009276841264310441 
+fold1 (2, 0, 0, 'c') inner MSE 0.000689249541805185 
+fold1 (2, 0, 1, 'c') inner MSE None nonconverged after fixed retry
+fold1 (2, 1, 0, 'n') inner MSE 0.000903921416949402 
+fold1 (2, 1, 1, 'n') inner MSE 0.0008396866559248002 
+fold1 (4, 0, 0, 'c') inner MSE 0.0007486089937558625 
+fold1 (4, 0, 1, 'c') inner MSE 0.0007482127465430983 
+fold1 (4, 1, 0, 'n') inner MSE 0.0008045529337592309 
+fold1 (4, 1, 1, 'n') inner MSE 0.000875390682444031 
+fold1 (0, 1, 0, 't') inner MSE 0.007433232433903405 
+fold1 selected ARIMA (2, 0, 0, 'c') AR 50 0.0
+Starting {'name': 'fold2', 'train_windows': 4176, 'inner_origins': 692, 'scoring_origins': 692, 'raw_training_end_exclusive': 4230, 'score_origin_range': [4876, 5567]}
+fold2 (0, 0, 0, 'c') inner MSE 4.0508711227791325 
+fold2 (0, 0, 1, 'c') inner MSE 3.4504536753268003 
+fold2 (0, 1, 0, 'n') inner MSE 0.055914109324047764 
+fold2 (0, 1, 1, 'n') inner MSE 0.04436813075184872 
+fold2 (1, 0, 0, 'c') inner MSE 0.055739061693402106 
+fold2 (1, 0, 1, 'c') inner MSE 0.044276747040708886 
+fold2 (1, 1, 0, 'n') inner MSE 0.008755702658055585 
+fold2 (1, 1, 1, 'n') inner MSE 0.008543133691796222 
+fold2 (2, 0, 0, 'c') inner MSE 0.008433515187552932 
+fold2 (2, 0, 1, 'c') inner MSE 0.008143436307094907 
+fold2 (2, 1, 0, 'n') inner MSE 0.008309028721792889 
+fold2 (2, 1, 1, 'n') inner MSE 0.008346307273975692 
+fold2 (4, 0, 0, 'c') inner MSE 0.007888133673433658 
+fold2 (4, 0, 1, 'c') inner MSE 0.00813695114334634 
+fold2 (4, 1, 0, 'n') inner MSE 0.008025288838095765 
+fold2 (4, 1, 1, 'n') inner MSE 0.008349806397510085 
+fold2 (0, 1, 0, 't') inner MSE 0.05589890334566413 
+fold2 selected ARIMA (4, 0, 0, 'c') AR 50 0.0
+Starting {'name': 'fold3', 'train_windows': 5568, 'inner_origins': 692, 'scoring_origins': 692, 'raw_training_end_exclusive': 5622, 'score_origin_range': [6268, 6959]}
+fold3 (0, 0, 0, 'c') inner MSE 0.060556041153995016 
+fold3 (0, 0, 1, 'c') inner MSE 0.0515097407831479 
+fold3 (0, 1, 0, 'n') inner MSE 0.0007867456951752554 
+fold3 (0, 1, 1, 'n') inner MSE 0.0006200592491605885 
+fold3 (1, 0, 0, 'c') inner MSE 0.0007827027357625661 
+fold3 (1, 0, 1, 'c') inner MSE 0.0006172940402235257 
+fold3 (1, 1, 0, 'n') inner MSE 9.699541305944177e-05 
+fold3 (1, 1, 1, 'n') inner MSE 0.00010180512651284955 
+fold3 (2, 0, 0, 'c') inner MSE 9.084172210789736e-05 
+fold3 (2, 0, 1, 'c') inner MSE 9.642418288474989e-05 
+fold3 (2, 1, 0, 'n') inner MSE None nonconverged after fixed retry
+fold3 (2, 1, 1, 'n') inner MSE 0.0001000467235770677 
+fold3 (4, 0, 0, 'c') inner MSE 9.345017664521271e-05 
+fold3 (4, 0, 1, 'c') inner MSE 9.354543811692096e-05 
+fold3 (4, 1, 0, 'n') inner MSE 9.419919936346238e-05 
+fold3 (4, 1, 1, 'n') inner MSE None nonconverged after fixed retry
+fold3 (0, 1, 0, 't') inner MSE 0.000792183253920548 
+fold3 selected ARIMA (2, 0, 0, 'c') AR 50 0.0
+COMPLETE: all candidates and selected baseline predictions retained.

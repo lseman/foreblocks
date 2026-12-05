@@ -1,0 +1,20 @@
+[TransformerEncoder] att_type=standard | attention_mode=standard (layers=standard) | norm=rms/pre_norm final_norm=True | moe=False experts=8 top_k=2 moe_aux_lambda=1.0 | gateskip=False budget=None gate_lambda=0.1 | mhc=False streams=4 collapse=first | patch(enc=True,dec=False,len=16,stride=8) | layer_skip=False/seq | shared_layers=False grad_ckpt=False
+[TransformerDecoder] att_type=standard | attention_mode=standard (layers=standard) | norm=rms/pre_norm final_norm=True | moe=False experts=8 top_k=2 moe_aux_lambda=1.0 | gateskip=False budget=None gate_lambda=0.1 | mhc=False streams=4 collapse=first | patch(enc=True,dec=False,len=16,stride=8) | layer_skip=False/seq | shared_layers=False grad_ckpt=False
+[MLTracker] Resolved mltracker_uri to: /data/back_home/baseline/foreblocks/foreblocks/mltracker/mltracker_data
+
+Training: 100%|██████████| 10/10 [00:02<00:00,  3.35epoch/s, train=0.0107, val=None, lr=0.001]
+
+[TransformerEncoder] att_type=standard | attention_mode=standard (layers=standard) | norm=rms/pre_norm final_norm=True | moe=False experts=8 top_k=2 moe_aux_lambda=1.0 | gateskip=False budget=None gate_lambda=0.1 | mhc=False streams=4 collapse=first | patch(enc=True,dec=False,len=16,stride=8) | layer_skip=False/seq | shared_layers=False grad_ckpt=False
+[TransformerDecoder] att_type=standard | attention_mode=standard (layers=standard) | norm=rms/pre_norm final_norm=True | moe=False experts=8 top_k=2 moe_aux_lambda=1.0 | gateskip=False budget=None gate_lambda=0.1 | mhc=False streams=4 collapse=first | patch(enc=True,dec=False,len=16,stride=8) | layer_skip=False/seq | shared_layers=False grad_ckpt=False
+[MLTracker] Resolved mltracker_uri to: /data/back_home/baseline/foreblocks/foreblocks/mltracker/mltracker_data
+
+Training: 100%|██████████| 10/10 [00:02<00:00,  3.94epoch/s, train=0.0113, val=None, lr=0.001]
+
+[TransformerEncoder] att_type=standard | attention_mode=standard (layers=standard) | norm=rms/pre_norm final_norm=True | moe=False experts=8 top_k=2 moe_aux_lambda=1.0 | gateskip=False budget=None gate_lambda=0.1 | mhc=False streams=4 collapse=first | patch(enc=True,dec=False,len=16,stride=8) | layer_skip=False/seq | shared_layers=False grad_ckpt=False
+[TransformerDecoder] att_type=standard | attention_mode=standard (layers=standard) | norm=rms/pre_norm final_norm=True | moe=False experts=8 top_k=2 moe_aux_lambda=1.0 | gateskip=False budget=None gate_lambda=0.1 | mhc=False streams=4 collapse=first | patch(enc=True,dec=False,len=16,stride=8) | layer_skip=False/seq | shared_layers=False grad_ckpt=False
+[MLTracker] Resolved mltracker_uri to: /data/back_home/baseline/foreblocks/foreblocks/mltracker/mltracker_data
+
+Training:  80%|████████  | 8/10 [00:02<00:00,  3.69epoch/s, train=0.0112, val=None, lr=0.001]
+
+
+KeyboardInterrupt: 

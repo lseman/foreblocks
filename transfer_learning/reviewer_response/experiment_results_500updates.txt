@@ -1,0 +1,64 @@
+Experiment status — 5 December 2026
+
+All scores below are on saved arrays of unverified preprocessing/units.
+The new 64/16/20 index split has disjoint target timestamps. This does not
+establish that upstream preprocessing was causal or fitted on training data.
+
+COMPLETED BASELINES
+Persistence and validation-selected direct ridge AR: 164 series.
+AR lower test MSE on 161/164 series.
+20 AR configurations per series: lag 1/6/12/24/50 x ridge 0/0.001/0.1/10.
+Models fit only on training; validation selects lag/ridge; no refit on validation.
+Persistence and AR share test origins and horizon-1-through-5 targets.
+Paired circular-block intervals: 500 replicates, blocks 24/72/168 samples.
+Intervals are within-series exploratory estimates, not multiplicity adjusted.
+
+model        direct_ridge_ar  persistence
+series                                   
+S.DO FACÃO          0.012638     0.007192
+A. VERMELHA         0.007865     0.036489
+B. BONITA           0.009408     0.038879
+CACONDE             0.009808     0.038092
+
+COMPLETED GRAPH RANK SENSITIVITY
+45 saved-artifact configurations: 5 edge caps x 3 correlation thresholds x
+3 score modes. Source identity changes. This does not reconstruct graph fitting
+or resolve Granger multiplicity, stationarity or raw-data leakage.
+
+COMPLETED CUDA SOURCE-COMPARISON PILOT
+GPU: NVIDIA GeForce RTX 5090
+Seeds: [0, 1, 2]; source and target updates: 500/500.
+Current Foreblocks reconstruction: d_model64, 1 encoder and 1 decoder layer,
+4 heads, ff256, patch5/stride5, RevIN and 4-scale spectral pyramid.
+This explicit pilot architecture is not a verified reproduction of Table 5.
+Fresh source checkpoint copy per target; no cascade; all layers fine-tuned.
+Lazy spectral weights materialized before optimizer construction and snapshots.
+Target updates, sampled minibatches and random seeds matched across sources.
+Source checkpoint: minimum validation MSE at 25-update checks; same rule for targets.
+One random source only: no estimate of expected random-source performance.
+Zero-lag correlation rules use training index range; artifact graph candidates
+have unknown original fitting interval. Calendar alignment is not verified.
+
+Mean test MSE (3 seeds):
+source       JURUMIRIM  MARIMBONDO  S.DO FACÃO  SANTA CLARA-PR  SÃO SIMÃO  VOLTA GRANDE   scratch
+target                                                                                           
+A. VERMELHA        NaN    0.084963    0.135196        0.078197   0.148931      0.047898  0.169864
+B. BONITA     0.082397         NaN    0.108174        0.056501   0.122213      0.037755  0.077008
+CACONDE            NaN         NaN    0.262916        0.116677   0.240802      0.053180  0.252427
+
+Per-horizon mean/std and target times: transfer_500updates/summary.csv.
+Paired transfer-minus-scratch intervals: transfer_500updates/paired_intervals.csv.
+Intervals resample matched seeds and common time blocks (1000 replicates).
+Only three seeds; intervals are exploratory, not adjusted for many comparisons.
+Source pretraining time is in learning_curves.csv and is additional to target time.
+Convergence curves include validation MSE and elapsed time every 25 updates.
+Do not claim compute savings without including/amortizing source pretraining.
+
+NEXT REQUIRED EXPERIMENTS
+Recover raw timestamped data and preprocessing producer before physical-unit
+or leakage-free graph claims. Confirm model configuration against the historical
+paper runs before a full-budget proposed/PatchTST comparison. Use validation
+curves to set a common, prespecified convergence budget; do not choose settings
+by pilot test performance. Expand random sources and seed count for definitive
+selection claims. Regenerate train-only graphs with explicit lag/screen/test
+separation and stationarity checks. Run target-history fractions for data efficiency.

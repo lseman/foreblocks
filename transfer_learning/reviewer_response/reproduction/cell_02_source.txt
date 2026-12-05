@@ -1,0 +1,144 @@
+import numpy as np
+import pandas as pd
+
+def causal_matrix_from_edges(
+    edges: pd.DataFrame,
+    value_col: str = "weight",
+    top_k_nodes: int = 40,
+    node_order: str = "strength",  # {"strength","degree","alphabetical"}
+    aggregate: str = "max",         # {"max","mean","sum"}
+) -> pd.DataFrame:
+    """
+    Returns a square matrix M where M.loc[x, y] = causal strength from x -> y.
+
+    Picks top_k_nodes based on outgoing strength/degree to keep plots readable.
+    """
+    if edges.empty:
+        return pd.DataFrame()
+
+    e = edges.copy()
+    e["x"] = e["x"].astype(str)
+    e["y"] = e["y"].astype(str)
+    e[value_col] = pd.to_numeric(e[value_col], errors="coerce").fillna(0.0).astype(float)
+
+    # Aggregate duplicates (x,y)
+    if aggregate == "max":
+        e = e.groupby(["x", "y"], as_index=False)[value_col].max()
+    elif aggregate == "mean":
+        e = e.groupby(["x", "y"], as_index=False)[value_col].mean()
+    elif aggregate == "sum":
+        e = e.groupby(["x", "y"], as_index=False)[value_col].sum()
+    else:
+        raise ValueError(f"Unknown aggregate={aggregate!r}")
+
+    # Choose nodes to include
+    out_strength = e.groupby("x")[value_col].sum()
+    out_degree = e.groupby("x")["y"].nunique()
+
+    if node_order == "strength":
+        ranked = out_strength.sort_values(ascending=False).index.tolist()
+    elif node_order == "degree":
+        ranked = out_degree.sort_values(ascending=False).index.tolist()
+    elif node_order == "alphabetical":
+        ranked = sorted(set(e["x"]).union(set(e["y"])))
+    else:
+        raise ValueError(f"Unknown node_order={node_order!r}")
+
+    nodes = ranked[:top_k_nodes]
+    nodes_set = set(nodes)
+
+    # Keep edges within selected nodes
+    e = e[e["x"].isin(nodes_set) & e["y"].isin(nodes_set)].copy()
+
+    # Build matrix
+    M = pd.DataFrame(0.0, index=nodes, columns=nodes)
+    for r in e.itertuples(index=False):
+        M.loc[r.x, r.y] = float(getattr(r, value_col))
+
+    # Optional: kill diagonal (self-causality)
+    np.fill_diagonal(M.values, 0.0)
+
+    return M
+
+import matplotlib.pyplot as plt
+
+def plot_causality_heatmap(
+    M: pd.DataFrame,
+    title: str = "Directed Causality Strength (x → y)",
+    figsize=(10, 8),
+    clip_quantile: float = 0.98,   # clip outliers for better contrast
+    show_values: bool = False,     # usually False for K>20
+    save_path: str | None = None,
+):
+    if M.empty:
+        raise ValueError("Matrix is empty. Check your edges/top_k settings.")
+
+    A = M.to_numpy().astype(float)
+
+    # Clip large values to improve contrast
+    vmax = np.quantile(A[A > 0], clip_quantile) if np.any(A > 0) else 1.0
+    vmax = float(vmax) if np.isfinite(vmax) and vmax > 0 else 1.0
+
+    fig, ax = plt.subplots(figsize=figsize)
+    im = ax.imshow(A, aspect="auto", vmin=0.0, vmax=vmax)
+
+    ax.set_title(title)
+    ax.set_xlabel("Effect node (y)")
+    ax.set_ylabel("Cause node (x)")
+
+    ax.set_xticks(np.arange(len(M.columns)))
+    ax.set_yticks(np.arange(len(M.index)))
+    ax.set_xticklabels(M.columns, rotation=90, fontsize=8)
+    ax.set_yticklabels(M.index, fontsize=8)
+
+    cbar = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
+    cbar.set_label("Strength (weight)", rotation=90)
+
+    # Optional: annotate values (use only for small matrices)
+    if show_values and len(M) <= 20:
+        for i in range(A.shape[0]):
+            for j in range(A.shape[1]):
+                if A[i, j] > 0:
+                    ax.text(j, i, f"{A[i,j]:.2f}", ha="center", va="center", fontsize=7)
+
+    plt.tight_layout()
+    if save_path:
+        plt.savefig(save_path, dpi=300, bbox_inches="tight")
+    plt.show()
+
+def reorder_by_similarity(M: pd.DataFrame, mode: str = "outgoing") -> pd.DataFrame:
+    """
+    Simple clustering-like reorder using hierarchical clustering on rows.
+    mode:
+      - "outgoing": cluster causes based on their outgoing patterns (rows)
+      - "incoming": cluster effects based on incoming patterns (cols)
+    """
+    from scipy.cluster.hierarchy import linkage, leaves_list
+    from scipy.spatial.distance import pdist
+
+    A = M.to_numpy().astype(float)
+
+    if mode == "outgoing":
+        # cluster rows
+        D = pdist(A, metric="cosine")
+        Z = linkage(D, method="average")
+        order = leaves_list(Z)
+        idx = M.index[order]
+        return M.loc[idx, idx]  # keep square consistent
+    elif mode == "incoming":
+        # cluster columns (transpose)
+        D = pdist(A.T, metric="cosine")
+        Z = linkage(D, method="average")
+        order = leaves_list(Z)
+        cols = M.columns[order]
+        return M.loc[cols, cols]
+    else:
+        raise ValueError("mode must be 'outgoing' or 'incoming'")
+
+
+# edges = build_causal_edges(granger_df, xcorr_df)
+# M = causal_matrix_from_edges(edges, value_col="weight", top_k_nodes=40, node_order="strength")
+# plot_causality_heatmap(M, title="Causality adjacency (top-40 by outgoing strength)", save_path="msconv/causality_heatmap.pdf")
+
+# M2 = reorder_by_similarity(M, mode="outgoing")
+# plot_causality_heatmap(M2, title="Clustered causality adjacency (cosine, outgoing)", save_path="msconv/causality_heatmap_clustered.pdf")

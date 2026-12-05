@@ -1,0 +1,58 @@
+[TransformerEncoder] att_type=standard | attention_mode=standard (layers=standard) | norm=rms/pre_norm final_norm=True | moe=False experts=8 top_k=2 moe_aux_lambda=1.0 | gateskip=False budget=None gate_lambda=0.1 | mhc=False streams=4 collapse=first | patch(enc=True,dec=False,len=16,stride=8) | layer_skip=False/seq | shared_layers=False grad_ckpt=False
+[TransformerDecoder] att_type=standard | attention_mode=standard (layers=standard) | norm=rms/pre_norm final_norm=True | moe=False experts=8 top_k=2 moe_aux_lambda=1.0 | gateskip=False budget=None gate_lambda=0.1 | mhc=False streams=4 collapse=first | patch(enc=True,dec=False,len=16,stride=8) | layer_skip=False/seq | shared_layers=False grad_ckpt=False
+[MLTracker] Resolved mltracker_uri to: /data/back_home/baseline/foreblocks/foreblocks/mltracker/mltracker_data
+
+Training: 100%|██████████| 20/20 [00:03<00:00,  5.34epoch/s, train=0.00811, val=None, lr=0.001]
+
+{'mse': 0.011223788373172283, 'rmse': 0.10594238232724561, 'mae': 0.03506346791982651, 'mape': 172.7092981338501}
+[TransformerEncoder] att_type=standard | attention_mode=standard (layers=standard) | norm=rms/pre_norm final_norm=True | moe=False experts=8 top_k=2 moe_aux_lambda=1.0 | gateskip=False budget=None gate_lambda=0.1 | mhc=False streams=4 collapse=first | patch(enc=True,dec=False,len=16,stride=8) | layer_skip=False/seq | shared_layers=False grad_ckpt=False
+[TransformerDecoder] att_type=standard | attention_mode=standard (layers=standard) | norm=rms/pre_norm final_norm=True | moe=False experts=8 top_k=2 moe_aux_lambda=1.0 | gateskip=False budget=None gate_lambda=0.1 | mhc=False streams=4 collapse=first | patch(enc=True,dec=False,len=16,stride=8) | layer_skip=False/seq | shared_layers=False grad_ckpt=False
+[MLTracker] Resolved mltracker_uri to: /data/back_home/baseline/foreblocks/foreblocks/mltracker/mltracker_data
+
+Training: 100%|██████████| 20/20 [00:03<00:00,  5.35epoch/s, train=0.00932, val=None, lr=0.001]
+
+{'mse': 0.079491026699543, 'rmse': 0.2819415306398527, 'mae': 0.07802348583936691, 'mape': 30.752497911453247}
+[MLTracker] Resolved mltracker_uri to: /data/back_home/baseline/foreblocks/foreblocks/mltracker/mltracker_data
+
+Training: 100%|██████████| 20/20 [00:03<00:00,  5.15epoch/s, train=0.00647, val=None, lr=0.001]
+
+{'mse': 0.03297436237335205, 'rmse': 0.18158844229011947, 'mae': 0.044420771300792694, 'mape': 15.021328628063202}
+[TransformerEncoder] att_type=standard | attention_mode=standard (layers=standard) | norm=rms/pre_norm final_norm=True | moe=False experts=8 top_k=2 moe_aux_lambda=1.0 | gateskip=False budget=None gate_lambda=0.1 | mhc=False streams=4 collapse=first | patch(enc=True,dec=False,len=16,stride=8) | layer_skip=False/seq | shared_layers=False grad_ckpt=False
+[TransformerDecoder] att_type=standard | attention_mode=standard (layers=standard) | norm=rms/pre_norm final_norm=True | moe=False experts=8 top_k=2 moe_aux_lambda=1.0 | gateskip=False budget=None gate_lambda=0.1 | mhc=False streams=4 collapse=first | patch(enc=True,dec=False,len=16,stride=8) | layer_skip=False/seq | shared_layers=False grad_ckpt=False
+[MLTracker] Resolved mltracker_uri to: /data/back_home/baseline/foreblocks/foreblocks/mltracker/mltracker_data
+
+Training: 100%|██████████| 20/20 [00:03<00:00,  5.24epoch/s, train=0.00643, val=None, lr=0.001]
+
+{'mse': 0.05576369911432266, 'rmse': 0.23614338676813007, 'mae': 0.07288043946027756, 'mape': 26.43420696258545}
+[MLTracker] Resolved mltracker_uri to: /data/back_home/baseline/foreblocks/foreblocks/mltracker/mltracker_data
+
+Training: 100%|██████████| 20/20 [00:03<00:00,  5.35epoch/s, train=0.00278, val=None, lr=0.001]
+
+{'mse': 0.024981696158647537, 'rmse': 0.15805599058133651, 'mae': 0.04619301110506058, 'mape': 17.048852145671844}
+[TransformerEncoder] att_type=standard | attention_mode=standard (layers=standard) | norm=rms/pre_norm final_norm=True | moe=False experts=8 top_k=2 moe_aux_lambda=1.0 | gateskip=False budget=None gate_lambda=0.1 | mhc=False streams=4 collapse=first | patch(enc=True,dec=False,len=16,stride=8) | layer_skip=False/seq | shared_layers=False grad_ckpt=False
+[TransformerDecoder] att_type=standard | attention_mode=standard (layers=standard) | norm=rms/pre_norm final_norm=True | moe=False experts=8 top_k=2 moe_aux_lambda=1.0 | gateskip=False budget=None gate_lambda=0.1 | mhc=False streams=4 collapse=first | patch(enc=True,dec=False,len=16,stride=8) | layer_skip=False/seq | shared_layers=False grad_ckpt=False
+[MLTracker] Resolved mltracker_uri to: /data/back_home/baseline/foreblocks/foreblocks/mltracker/mltracker_data
+
+Training: 100%|██████████| 20/20 [00:03<00:00,  5.25epoch/s, train=0.0114, val=None, lr=0.001] 
+
+{'mse': 0.03936642035841942, 'rmse': 0.1984097284873386, 'mae': 0.08360407501459122, 'mape': 24.54495131969452}
+[MLTracker] Resolved mltracker_uri to: /data/back_home/baseline/foreblocks/foreblocks/mltracker/mltracker_data
+
+Training: 100%|██████████| 20/20 [00:03<00:00,  5.21epoch/s, train=0.00611, val=None, lr=0.001]
+
+{'mse': 0.027246396988630295, 'rmse': 0.16506482662466374, 'mae': 0.059959445148706436, 'mape': 20.971637964248657}
+
+<Figure size 650x420 with 1 Axes>
+<Figure size 1000x460 with 1 Axes>
+<Figure size 900x600 with 1 Axes>
+<Figure size 900x600 with 1 Axes>
+<Figure size 900x600 with 1 Axes>
+          count      mean       std       min       25%       50%       75%  \
+setting                                                                       
+scratch     3.0  0.058207  0.020174  0.039366  0.047565  0.055764  0.067627   
+transfer    3.0  0.028401  0.004119  0.024982  0.026114  0.027246  0.030110   
+
+               max  
+setting             
+scratch   0.079491  
+transfer  0.032974  

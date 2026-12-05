@@ -1,0 +1,16 @@
+mother = top_mothers[0]
+
+children = get_children(children_map, mother)
+
+edges = build_causal_edges(granger_df, xcorr_df, cfg=MotherNodeConfig())
+mothers_df, children_map = mother_nodes_from_edges(edges)
+
+strength_map = strength_map_from_edges(edges)
+
+plot_mother_children_network(
+    mother,
+    children,
+    strength_map,
+    max_children=15,
+    label_mode="both",
+)

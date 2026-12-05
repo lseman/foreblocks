@@ -1,0 +1,41 @@
+▶ DeepAR ... ┏━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃   ┃ Name                ┃ Type             ┃ Params ┃ Mode  ┃ FLOPs ┃
+┡━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│ 0 │ loss                │ DistributionLoss │      5 │ train │     0 │
+│ 1 │ valid_loss          │ MAE              │      0 │ train │     0 │
+│ 2 │ hist_cat_embeddings │ ModuleList       │      0 │ train │     0 │
+│ 3 │ futr_cat_embeddings │ ModuleList       │      0 │ train │     0 │
+│ 4 │ stat_cat_embeddings │ ModuleList       │      0 │ train │     0 │
+│ 5 │ padder_train        │ ConstantPad1d    │      0 │ train │     0 │
+│ 6 │ scaler              │ TemporalNorm     │      0 │ train │     0 │
+│ 7 │ hist_encoder        │ LSTM             │  199 K │ train │     0 │
+│ 8 │ decoder             │ MLP              │    387 │ train │     0 │
+└───┴─────────────────────┴──────────────────┴────────┴───────┴───────┘
+Trainable params: 199 K                                                         
+Non-trainable params: 5                                                         
+Total params: 199 K                                                             
+Total estimated model params size (MB): 0.798                                   
+Modules in train mode: 11                                                       
+Modules in eval mode: 0                                                         
+Total FLOPs: 0                                                                  
+Epoch 0/-2                    0/1 0:00:00 • -:--:-- 0.00it/s v_num: 34.000      
+                                                             valid_loss: 0.396  
+error: CUDA out of memory. Tried to allocate 586.00 MiB. GPU 0 has a total capacity of 31.42 GiB of which 4.50 MiB is free. Of the allocated memory 436.41 MiB is allocated by PyTorch, and
+
+================================================================================
+RESULTS (Normalized Space)
+================================================================================
+        RMSE  MSE  MAE  MAPE  Time  Training_Time  Inference_Time  N_Points
+DeepAR   NaN  NaN  NaN   NaN   NaN            NaN             NaN    0.0000
+
+================================================================================
+RESULTS (Original Scale)
+================================================================================
+        RMSE  MSE  MAE  MAPE  Time  Training_Time  Inference_Time  N_Points
+DeepAR   NaN  NaN  NaN   NaN   NaN            NaN             NaN    0.0000
+
+================================================================================
+BEST MODELS
+================================================================================
+Normalized: DeepAR  (RMSE=nan)
+Original:   DeepAR  (RMSE=nan)

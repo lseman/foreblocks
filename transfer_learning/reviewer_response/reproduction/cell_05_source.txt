@@ -1,0 +1,27 @@
+import numpy as np
+import pandas as pd
+
+def strength_map_from_edges(edges: pd.DataFrame) -> dict[tuple[str, str], float]:
+    """
+    Returns:
+      strength_map[(x, y)] = weight
+
+    If multiple rows exist for same (x,y), we keep the max weight.
+    """
+    if edges.empty:
+        return {}
+
+    e = edges.copy()
+    e["x"] = e["x"].astype(str)
+    e["y"] = e["y"].astype(str)
+
+    # Ensure weight exists
+    if "weight" not in e.columns:
+        raise ValueError("edges must contain a 'weight' column. Run build_causal_edges() first.")
+
+    e["weight"] = pd.to_numeric(e["weight"], errors="coerce").fillna(0.0).astype(float)
+
+    # If duplicates exist for (x,y), take max
+    e = e.groupby(["x", "y"], as_index=False)["weight"].max()
+
+    return {(r.x, r.y): float(r.weight) for r in e.itertuples(index=False)}

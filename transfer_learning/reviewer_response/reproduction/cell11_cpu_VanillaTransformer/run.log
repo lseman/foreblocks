@@ -1,0 +1,47 @@
+▶ VanillaTransformer ... ┏━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃   ┃ Name                ┃ Type          ┃ Params ┃ Mode  ┃ FLOPs ┃
+┡━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│ 0 │ loss                │ MAE           │      0 │ train │     0 │
+│ 1 │ hist_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 2 │ futr_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 3 │ stat_cat_embeddings │ ModuleList    │      0 │ train │     0 │
+│ 4 │ padder_train        │ ConstantPad1d │      0 │ train │     0 │
+│ 5 │ scaler              │ TemporalNorm  │      0 │ train │     0 │
+│ 6 │ enc_embedding       │ DataEmbedding │    384 │ train │     0 │
+│ 7 │ dec_embedding       │ DataEmbedding │    384 │ train │     0 │
+│ 8 │ encoder             │ TransEncoder  │  150 K │ train │     0 │
+│ 9 │ decoder             │ TransDecoder  │  141 K │ train │     0 │
+└───┴─────────────────────┴───────────────┴────────┴───────┴───────┘
+Trainable params: 292 K                                                         
+Non-trainable params: 0                                                         
+Total params: 292 K                                                             
+Total estimated model params size (MB): 1.170                                   
+Modules in train mode: 70                                                       
+Modules in eval mode: 0                                                         
+Total FLOPs: 0                                                                  
+Epoch 4/-2 ━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s v_num: 50.000      
+                                                             train_loss_step:   
+                                                             0.663              
+                                                             train_loss_epoch:  
+                                                             0.663 valid_loss:  
+                                                             0.090              
+Predicting ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s 
+ok (5.0s, 1400 pts)
+
+================================================================================
+RESULTS (Normalized Space)
+================================================================================
+                     RMSE    MSE    MAE       MAPE   Time  Training_Time  Inference_Time   N_Points
+VanillaTransformer 0.2609 0.0681 0.1837 1,208.1709 4.9670         4.8178          0.0516 1,400.0000
+
+================================================================================
+RESULTS (Original Scale)
+================================================================================
+                     RMSE    MSE    MAE       MAPE   Time  Training_Time  Inference_Time   N_Points
+VanillaTransformer 0.2609 0.0681 0.1837 1,208.1709 4.9670         4.8178          0.0516 1,400.0000
+
+================================================================================
+BEST MODELS
+================================================================================
+Normalized: VanillaTransformer  (RMSE=0.2609)
+Original:   VanillaTransformer  (RMSE=0.2609)

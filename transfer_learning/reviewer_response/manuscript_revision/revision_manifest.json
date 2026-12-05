@@ -1,0 +1,33 @@
+{
+  "date": "2026-12-05",
+  "scope": "Blue manuscript model revision and point-by-point reviewer responses",
+  "overleaf_pushed": true,
+  "reviewer_document_updated": true,
+  "reviewer_document": "https://docs.google.com/document/d/1SaY4dlJXhi6z4o6HPpMn5iSYjCjpuEAZMooxNFgn5nQ/edit",
+  "full_answers": [
+    "Reviewer 1 point 5",
+    "Reviewer 2 point 4"
+  ],
+  "related_references": [
+    "Reviewer 1 point 4 -> point 5",
+    "Reviewer 1 point 8 -> point 5",
+    "Reviewer 2 point 2 -> point 4"
+  ],
+  "pdf_pages": 23,
+  "source_sha256": {
+    "access.tex": "10e411ec4542013aa8005b9593cf39ae1ce88554b882fba588cd9d253b9d2e25",
+    "revised_base_results.tex": "8733d18c31d23111d679c225b08a56773a3609afb6c9f4c74f28c49294b33c75",
+    "reviewer_model_response.tex": "4e743a5bfbdfaad1e1d5c263f99b6e9b455973bd14bd1f6df8d63d9f017dc71f"
+  },
+  "untouched_test_claim": false,
+  "historical_benchmark_replaced": false,
+  "historical_transfer_rerun": false,
+  "manuscript_commit": "eea7d2d6c4ee791cb64b90e740a14909736c5f40",
+  "remote_branch": "main",
+  "main_result_metrics": {
+    "mse": 0.006748,
+    "rmse": 0.082093,
+    "mae": 0.025624
+  },
+  "main_result_table": 3
+}

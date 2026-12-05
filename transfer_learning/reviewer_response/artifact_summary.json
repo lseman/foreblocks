@@ -1,0 +1,194 @@
+{
+  "python": "3.14.10",
+  "numpy": "2.5.2",
+  "pandas": "3.0.6",
+  "caveat": "Saved artifacts have no verified training interval, timestamps, physical units, or preprocessing provenance. Rankings do not establish graph validity; baseline scores do not reproduce the manuscript protocol.",
+  "sha256": {
+    "xcorr_df": "ed48f8ce66e1ed38bde3b8f046a05bf1bbaed1fad5d10a12c20acd4477856805",
+    "granger_df": "6f09852eae8290f4761a905697c017e98f01bcd266b0b1b2a22d8e3820c7adc7",
+    "time_series_dict": "2510894dec6a6d7cbcaa577d6073b2044061f65a9d3b76dba13056f0ac528a4f"
+  },
+  "rankings": {
+    "notebook_cell4_hybrid_top500": {
+      "edges": 500,
+      "top5": [
+        {
+          "node": "S.DO FACÃO",
+          "out_degree": 12,
+          "out_strength": 5.4213053495279695,
+          "score": 39.10652674763985
+        },
+        {
+          "node": "MANSO",
+          "out_degree": 11,
+          "out_strength": 4.602731140280348,
+          "score": 34.01365570140174
+        },
+        {
+          "node": "B. BONITA",
+          "out_degree": 11,
+          "out_strength": 4.369749062640299,
+          "score": 32.84874531320149
+        },
+        {
+          "node": "G. B. MUNHOZ",
+          "out_degree": 10,
+          "out_strength": 4.396601491669483,
+          "score": 31.983007458347416
+        },
+        {
+          "node": "SAO ROQUE",
+          "out_degree": 10,
+          "out_strength": 4.396353901391073,
+          "score": 31.981769506955366
+        }
+      ],
+      "top_source_children": [
+        "CACONDE",
+        "B. BONITA",
+        "A. VERMELHA",
+        "PROMISSÃO",
+        "LIMOEIRO",
+        "SÃO SIMÃO",
+        "SAMUEL",
+        "N. AVANHANDAVA",
+        "CAMARGOS",
+        "E. DA CUNHA",
+        "RIO BONITO",
+        "SAO MANOEL"
+      ]
+    },
+    "notebook_defaults_out_strength": {
+      "edges": 1965,
+      "top5": [
+        {
+          "node": "SANTA CLARA-PR",
+          "out_degree": 33,
+          "out_strength": 11.959078824209078,
+          "score": 11.959078824209078
+        },
+        {
+          "node": "MANSO",
+          "out_degree": 26,
+          "out_strength": 11.087726393633849,
+          "score": 11.087726393633849
+        },
+        {
+          "node": "JURUMIRIM",
+          "out_degree": 26,
+          "out_strength": 10.58045935348381,
+          "score": 10.58045935348381
+        },
+        {
+          "node": "SAO ROQUE",
+          "out_degree": 24,
+          "out_strength": 9.682164136525374,
+          "score": 9.682164136525374
+        },
+        {
+          "node": "ESTREITO",
+          "out_degree": 23,
+          "out_strength": 9.305167809218355,
+          "score": 9.305167809218355
+        }
+      ],
+      "top_source_children": [
+        "SAO ROQUE",
+        "FUNDÃO",
+        "COLIDER",
+        "G. B. MUNHOZ",
+        "PASSO REAL",
+        "GOV JAYME CANET JR",
+        "G. P. SOUZA",
+        "TUCURUI",
+        "SALTO PILAO",
+        "ERNESTINA",
+        "BALBINA",
+        "QUEBRA QUEIXO",
+        "TELES PIRES",
+        "COARACY NUNES",
+        "SEGREDO",
+        "GARIBALDI",
+        "SALTO CAXIAS",
+        "L. C. BARRETO",
+        "MASCARENHAS",
+        "BARRA BRAUNA",
+        "S.R.VERDINHO",
+        "ITUTINGA",
+        "EMBORCAÇÃO",
+        "ITIQUIRA I",
+        "CORUMBA-4"
+      ]
+    },
+    "out_strength_top500_corr012": {
+      "edges": 500,
+      "top5": [
+        {
+          "node": "S.DO FACÃO",
+          "out_degree": 12,
+          "out_strength": 5.4213053495279695,
+          "score": 5.4213053495279695
+        },
+        {
+          "node": "BALBINA",
+          "out_degree": 6,
+          "out_strength": 4.833042023219346,
+          "score": 4.833042023219346
+        },
+        {
+          "node": "TUCURUI",
+          "out_degree": 6,
+          "out_strength": 4.739161766731109,
+          "score": 4.739161766731109
+        },
+        {
+          "node": "COARACY NUNES",
+          "out_degree": 6,
+          "out_strength": 4.626623454959777,
+          "score": 4.626623454959777
+        },
+        {
+          "node": "MANSO",
+          "out_degree": 11,
+          "out_strength": 4.602731140280348,
+          "score": 4.602731140280348
+        }
+      ],
+      "top_source_children": [
+        "CACONDE",
+        "B. BONITA",
+        "A. VERMELHA",
+        "PROMISSÃO",
+        "LIMOEIRO",
+        "SÃO SIMÃO",
+        "SAMUEL",
+        "N. AVANHANDAVA",
+        "CAMARGOS",
+        "E. DA CUNHA",
+        "RIO BONITO",
+        "SAO MANOEL"
+      ]
+    }
+  },
+  "series_count": 164,
+  "unique_lengths": [
+    6959,
+    7014
+  ],
+  "granger": {
+    "rows": 2308,
+    "zero_p_values": 112,
+    "significant": 1965,
+    "max_selected_lag": 48
+  },
+  "window_split": {
+    "example_length": 6959,
+    "train_windows": 5524,
+    "shared_target_indices_at_boundary": [
+      5574,
+      5575,
+      5576,
+      5577
+    ]
+  }
+}

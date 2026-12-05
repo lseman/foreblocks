@@ -1,0 +1,29 @@
+{
+  "date": "2026-12-05",
+  "scope": "Findings-first manuscript; detailed regime analyses in supplement; reviewer responses only in Docs",
+  "manuscript_pages": 22,
+  "supplementary_pages": 3,
+  "total_pages": 25,
+  "reviewer_responses_in_pdf": false,
+  "reviewer_response_source_removed_from_manuscript": true,
+  "reviewer_document": "https://docs.google.com/document/d/1SaY4dlJXhi6z4o6HPpMn5iSYjCjpuEAZMooxNFgn5nQ",
+  "response_document_verified": true,
+  "main_figure": "figures/msconv_difficult_periods.pdf",
+  "detailed_complete_regime_results_preserved": true,
+  "measurements_changed": false,
+  "training_runs_added": 0,
+  "source_sha256": {
+    "6ac570d408c34c2766f0409c/access.tex": "651d4a4ad2275ed7fac3e323129a80e74e5f22aa31676b548cf5b4ba9c77c9be",
+    "6ac570d408c34c2766f0409c/revised_regime_results.tex": "77b8e79b13e62b68a7ab465fe2e7f795bba05ddab2841b110c08b72dba70a9fb",
+    "6ac570d408c34c2766f0409c/supplementary_regime_results.tex": "2c133bc68e5c0a904885ffcd948280747a9f92cad18339e7138349e9fca3e0f2",
+    "reviewer_response/msconv_regime_study/focus_figure.py": "2df3abe6ed7c312798767e600127d7b22218c9630e66b0f86fdeb013e5970dfb"
+  },
+  "pdf_sha256": {
+    "manuscript_only.pdf": "aab6af8816626d0aca46284f69fb08c18ee2ffca9a4443eecee27355d4e2917d",
+    "supplementary_material.pdf": "8aa0819d0b36fba1a056e67f1ebef13dd5c7e5fd6dfeaf1cd5b7da5be2be614f",
+    "manuscript_with_supplement.pdf": "46804f71ca06e5b613c590c732db2bf051a2028ea4147d0201a46d8209b022e1"
+  },
+  "compiled": true,
+  "unresolved_references": false,
+  "remote_manuscript_push": false
+}

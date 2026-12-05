@@ -1,0 +1,35 @@
+
+MOTHER: SANTA CLARA-PR
+Final processed data shape: (7014, 1)
+X_train shape: torch.Size([5568, 50, 1])
+Y_train shape: torch.Size([5568, 5, 1])
+[TransformerEncoder] att_type=standard | attention_mode=standard (layers=standard) | norm=rms/pre_norm final_norm=True | moe=False experts=8 top_k=2 moe_aux_lambda=1.0 | gateskip=False budget=None gate_lambda=0.1 | mhc=False streams=4 collapse=first | patch(enc=True,dec=False,len=16,stride=8) | layer_skip=False/seq | shared_layers=False grad_ckpt=False
+[TransformerDecoder] att_type=standard | attention_mode=standard (layers=standard) | norm=rms/pre_norm final_norm=True | moe=False experts=8 top_k=2 moe_aux_lambda=1.0 | gateskip=False budget=None gate_lambda=0.1 | mhc=False streams=4 collapse=first | patch(enc=True,dec=False,len=16,stride=8) | layer_skip=False/seq | shared_layers=False grad_ckpt=False
+[MLTracker] Resolved mltracker_uri to: /data/back_home/baseline/foreblocks/foreblocks/mltracker/mltracker_data
+
+Training: 100%|██████████| 20/20 [00:03<00:00,  6.43epoch/s, train=0.00892, val=None, lr=0.001]
+
+{'mse': 0.012069007381796837, 'rmse': 0.10985903413828485, 'mae': 0.06965941935777664, 'mape': 21.36344015598297}
+  children: ['SAO ROQUE', 'FUNDÃO', 'COLIDER', 'G. B. MUNHOZ', 'PASSO REAL', 'GOV JAYME CANET JR', 'G. P. SOUZA', 'TUCURUI', 'SALTO PILAO', 'ERNESTINA', 'BALBINA', 'QUEBRA QUEIXO', 'TELES PIRES', 'COARACY NUNES', 'SEGREDO', 'GARIBALDI', 'SALTO CAXIAS', 'L. C. BARRETO', 'MASCARENHAS', 'BARRA BRAUNA', 'S.R.VERDINHO', 'ITUTINGA', 'EMBORCAÇÃO', 'ITIQUIRA I', 'CORUMBA-4']
+Final processed data shape: (7014, 1)
+X_train shape: torch.Size([5568, 50, 1])
+Y_train shape: torch.Size([5568, 5, 1])
+[TransformerEncoder] att_type=standard | attention_mode=standard (layers=standard) | norm=rms/pre_norm final_norm=True | moe=False experts=8 top_k=2 moe_aux_lambda=1.0 | gateskip=False budget=None gate_lambda=0.1 | mhc=False streams=4 collapse=first | patch(enc=True,dec=False,len=16,stride=8) | layer_skip=False/seq | shared_layers=False grad_ckpt=False
+[TransformerDecoder] att_type=standard | attention_mode=standard (layers=standard) | norm=rms/pre_norm final_norm=True | moe=False experts=8 top_k=2 moe_aux_lambda=1.0 | gateskip=False budget=None gate_lambda=0.1 | mhc=False streams=4 collapse=first | patch(enc=True,dec=False,len=16,stride=8) | layer_skip=False/seq | shared_layers=False grad_ckpt=False
+[MLTracker] Resolved mltracker_uri to: /data/back_home/baseline/foreblocks/foreblocks/mltracker/mltracker_data
+
+Training: 100%|██████████| 20/20 [00:03<00:00,  6.45epoch/s, train=0.00751, val=None, lr=0.001]
+
+{'mse': 0.0014073997735977173, 'rmse': 0.03751532718233599, 'mae': 0.023593708872795105, 'mape': 9.165014326572418}
+Final processed data shape: (7014, 1)
+X_train shape: torch.Size([5568, 50, 1])
+Y_train shape: torch.Size([5568, 5, 1])
+[TransformerEncoder] att_type=standard | attention_mode=standard (layers=standard) | norm=rms/pre_norm final_norm=True | moe=False experts=8 top_k=2 moe_aux_lambda=1.0 | gateskip=False budget=None gate_lambda=0.1 | mhc=False streams=4 collapse=first | patch(enc=True,dec=False,len=16,stride=8) | layer_skip=False/seq | shared_layers=False grad_ckpt=False
+[TransformerDecoder] att_type=standard | attention_mode=standard (layers=standard) | norm=rms/pre_norm final_norm=True | moe=False experts=8 top_k=2 moe_aux_lambda=1.0 | gateskip=False budget=None gate_lambda=0.1 | mhc=False streams=4 collapse=first | patch(enc=True,dec=False,len=16,stride=8) | layer_skip=False/seq | shared_layers=False grad_ckpt=False
+[MLTracker] Resolved mltracker_uri to: /data/back_home/baseline/foreblocks/foreblocks/mltracker/mltracker_data
+
+Training: 100%|██████████| 20/20 [00:03<00:00,  6.41epoch/s, train=0.0171, val=None, lr=0.001]
+
+{'mse': 0.011445049196481705, 'rmse': 0.10698153670835779, 'mae': 0.06914758682250977, 'mape': 94.92759108543396}
+
+<Figure size 640x480 with 1 Axes>

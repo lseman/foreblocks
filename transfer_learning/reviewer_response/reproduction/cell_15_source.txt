@@ -1,0 +1,128 @@
+# ✅ Plot "plot_child_layerwise_transfer_delta" in CASCADE mode
+# ------------------------------------------------------------
+# In cascade mode you MUST capture (before_state, after_state) for each child.
+# Easiest: run a small helper that trains mother, then sequentially fine-tunes
+# the SAME model across children while saving snapshots.
+
+from typing import Dict, List, Optional, Callable, Tuple
+
+def run_cascade_and_capture_states(
+    time_series_dict: Dict[str, np.ndarray],
+    mother: str,
+    children: List[str],
+    cfg: ModelCfg,
+    n_epochs_mother: int = 20,
+    n_epochs_child: int = 20,
+    seed: int = 1234,
+    device: Optional[str] = None,
+    freeze_backbone_on_child: bool = False,
+) -> Tuple[ForecastingModel, Dict[str, torch.Tensor], Dict[str, Dict[str, Dict[str, torch.Tensor]]], pd.DataFrame]:
+    """
+    Returns:
+      mother_model: trained on mother
+      mother_state_cpu: state dict snapshot after mother training
+      child_states: dict child -> {"before": state_cpu, "after": state_cpu}
+                   where "before" is the model state immediately before training on that child
+      df_perf: tidy df with scratch+transfer mse per child (same as your earlier logic),
+               but focused on a single run for state capture.
+    """
+    device = get_device(device)
+    set_seed(seed)
+
+    # 1) Train mother
+    mother_model, mother_mse, mother_state_cpu = train_once(
+        time_series_dict[mother],
+        cfg=cfg,
+        n_epochs=n_epochs_mother,
+        seed=seed,
+        device=device,
+        init_model=None,
+        freeze_backbone=False,
+        return_state=True,
+    )
+    assert mother_state_cpu is not None
+
+    rows = []
+    child_states: Dict[str, Dict[str, Dict[str, torch.Tensor]]] = {}
+
+    # 2) Scratch baselines (optional but useful for perf table)
+    #    If you don't need scratch here, you can remove this block.
+    for j, c in enumerate(children):
+        _, mse_scratch, _ = train_once(
+            time_series_dict[c],
+            cfg=cfg,
+            n_epochs=n_epochs_child,
+            seed=seed + 10_000 + j,
+            device=device,
+            init_model=None,
+            freeze_backbone=False,
+            return_state=False,
+        )
+        rows.append({"run": 0, "mother": mother, "child": c, "setting": "scratch", "mse": mse_scratch})
+
+    # 3) CASCADE transfer with state snapshots
+    transfer_model = mother_model  # <- SAME model object (cascade)
+    for j, c in enumerate(children):
+        before_cpu = clone_state_dict(transfer_model.state_dict())
+
+        transfer_model, mse_transfer, after_cpu = train_once(
+            time_series_dict[c],
+            cfg=cfg,
+            n_epochs=n_epochs_child,
+            seed=seed + 20_000 + j,
+            device=device,
+            init_model=transfer_model,                 # <- in-place training
+            freeze_backbone=freeze_backbone_on_child,  # <- works now
+            return_state=True,
+        )
+        assert after_cpu is not None
+
+        child_states[c] = {"before": before_cpu, "after": after_cpu}
+        rows.append({"run": 0, "mother": mother, "child": c, "setting": "transfer", "mse": mse_transfer})
+
+    df_perf = pd.DataFrame(rows)
+    return mother_model, mother_state_cpu, child_states, df_perf
+
+
+# ------------------------------------------------------------
+# Usage: run once, then plot per-child deltas
+# ------------------------------------------------------------
+# mother = mothers_df["node"].iloc[0]
+# children = get_children(children_map, mother)[:3]
+cfg = ModelCfg(seq_len=50, target_len=5, batch_size=256)
+
+mother_model, mother_state_cpu, child_states, df_perf = run_cascade_and_capture_states(
+    time_series_dict=time_series_dict,
+    mother=mother,
+    children=children,
+    cfg=cfg,
+    n_epochs_mother=20,
+    n_epochs_child=20,
+    seed=1234,
+    device="cuda",
+    freeze_backbone_on_child=False,
+)
+
+# Optional: restrict to backbone params only (cleaner plot)
+def backbone_only(k: str) -> bool:
+    return k.startswith("encoder.") or k.startswith("decoder.")
+
+# Pick a child (or loop through all)
+for c in children:
+    before_cpu = child_states[c]["before"]
+    after_cpu = child_states[c]["after"]
+    plot_child_layerwise_transfer_delta(
+        before_cpu=before_cpu,
+        after_cpu=after_cpu,
+        child=c,
+        depth=3,                # grouping depth; 2–4 is usually good
+        top_k=25,
+        save_path=f"transfer_layerwise_delta_{c}.pdf",
+        key_filter=backbone_only,   # or None to include heads too
+    )
+
+# Also keep your existing plots if you want
+plot_transfer_boxplot(df_perf, save_path="transfer_vs_scratch_boxplot.pdf")
+plot_transfer_per_child(df_perf, save_path="transfer_delta_mse_per_child.pdf")
+
+print(df_perf.pivot_table(index="child", columns="setting", values="mse"))

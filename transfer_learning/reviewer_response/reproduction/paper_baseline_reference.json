@@ -1,0 +1,122 @@
+[
+  {
+    "model": "PatchTST",
+    "rmse": 0.0931,
+    "mse": 0.0087,
+    "mae": 0.0376
+  },
+  {
+    "model": "NBEATSx",
+    "rmse": 0.1019,
+    "mse": 0.0104,
+    "mae": 0.0721
+  },
+  {
+    "model": "NBEATS",
+    "rmse": 0.1019,
+    "mse": 0.0104,
+    "mae": 0.0721
+  },
+  {
+    "model": "NHITS",
+    "rmse": 0.1332,
+    "mse": 0.0177,
+    "mae": 0.1064
+  },
+  {
+    "model": "TimeMixer",
+    "rmse": 0.2147,
+    "mse": 0.0461,
+    "mae": 0.103
+  },
+  {
+    "model": "TimeXer",
+    "rmse": 0.2211,
+    "mse": 0.0489,
+    "mae": 0.1172
+  },
+  {
+    "model": "TimesNet",
+    "rmse": 0.2222,
+    "mse": 0.0494,
+    "mae": 0.108
+  },
+  {
+    "model": "GRU",
+    "rmse": 0.2281,
+    "mse": 0.052,
+    "mae": 0.1116
+  },
+  {
+    "model": "DeepAR",
+    "rmse": 0.2498,
+    "mse": 0.0624,
+    "mae": 0.1775
+  },
+  {
+    "model": "VanillaTransformer",
+    "rmse": 0.2575,
+    "mse": 0.0663,
+    "mae": 0.1804
+  },
+  {
+    "model": "LSTM",
+    "rmse": 0.2599,
+    "mse": 0.0676,
+    "mae": 0.1302
+  },
+  {
+    "model": "StemGNN",
+    "rmse": 0.2641,
+    "mse": 0.0698,
+    "mae": 0.1334
+  },
+  {
+    "model": "TCN",
+    "rmse": 0.2665,
+    "mse": 0.071,
+    "mae": 0.1331
+  },
+  {
+    "model": "BiTCN",
+    "rmse": 0.2689,
+    "mse": 0.0723,
+    "mae": 0.1962
+  },
+  {
+    "model": "TFT",
+    "rmse": 0.275,
+    "mse": 0.0756,
+    "mae": 0.1343
+  },
+  {
+    "model": "TiDE",
+    "rmse": 0.2873,
+    "mse": 0.0825,
+    "mae": 0.1952
+  },
+  {
+    "model": "iTransformer",
+    "rmse": 0.3116,
+    "mse": 0.0971,
+    "mae": 0.1249
+  },
+  {
+    "model": "Autoformer",
+    "rmse": 0.3804,
+    "mse": 0.1447,
+    "mae": 0.3219
+  },
+  {
+    "model": "FEDformer",
+    "rmse": 0.4009,
+    "mse": 0.1607,
+    "mae": 0.2445
+  },
+  {
+    "model": "Informer",
+    "rmse": 0.4953,
+    "mse": 0.2453,
+    "mae": 0.396
+  }
+]

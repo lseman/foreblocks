@@ -1,0 +1,378 @@
+# -*- coding: utf-8 -*-
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Dict, List, Optional, Sequence, Tuple
+
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+
+import torch
+import torch.nn as nn
+from torch.utils.data import DataLoader, TensorDataset
+
+from foreblocks import ForecastingModel, TransformerEncoder, TransformerDecoder, Trainer
+from foreblocks.core.heads.head_helper import HeadSpec, HeadComposer
+from foreblocks.core.heads.revin_head import RevINHead
+from foreblocks.core.heads.multiscale_conv_head import MultiScaleConvHead
+
+import pickle
+
+
+# ─────────────────────────────────────────────────────────────
+# Repro / device
+# ─────────────────────────────────────────────────────────────
+
+def set_seed(seed: int) -> None:
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+
+
+def get_device(device: Optional[str] = None) -> str:
+    if device is not None:
+        return device
+    return "cuda" if torch.cuda.is_available() else "cpu"
+
+
+# ─────────────────────────────────────────────────────────────
+# Data: sliding windows
+# ─────────────────────────────────────────────────────────────
+
+def create_sliding_windows(series: torch.Tensor, input_len: int, output_len: int) -> Tuple[torch.Tensor, torch.Tensor]:
+    """
+    series: [T, F]
+    returns:
+      X: [N, input_len, F]
+      Y: [N, output_len, F]
+    """
+    X, Y = [], []
+    T = series.shape[0]
+    for i in range(T - input_len - output_len + 1):
+        X.append(series[i : i + input_len])
+        Y.append(series[i + input_len : i + input_len + output_len])
+    return torch.stack(X), torch.stack(Y)
+
+
+def make_loaders_from_1d(
+    ts_1d: np.ndarray,
+    seq_len: int,
+    target_len: int,
+    batch_size: int,
+    train_frac: float = 0.8,
+) -> Tuple[DataLoader, torch.Tensor, torch.Tensor]:
+    x = np.asarray(ts_1d, dtype=np.float32).reshape(-1, 1)  # [T, 1]
+    series = torch.tensor(x, dtype=torch.float32)
+
+    X, Y = create_sliding_windows(series, seq_len, target_len)
+
+    n_train = int(train_frac * len(X))
+    X_train, Y_train = X[:n_train], Y[:n_train]
+    X_val, Y_val = X[n_train:], Y[n_train:]
+
+    train_loader = DataLoader(TensorDataset(X_train, Y_train), batch_size=batch_size, shuffle=True)
+    return train_loader, X_val, Y_val
+
+
+# ─────────────────────────────────────────────────────────────
+# Model factory
+# ─────────────────────────────────────────────────────────────
+
+@dataclass(frozen=True)
+class ModelCfg:
+    seq_len: int = 50
+    target_len: int = 5
+    input_size: int = 1
+    output_size: int = 1
+
+    nhead: int = 4
+    num_encoder_layers: int = 1
+    num_decoder_layers: int = 1
+    dropout: float = 0.1
+    dim_feedforward: int = 256
+
+    batch_size: int = 256
+
+
+def build_model(cfg: ModelCfg) -> ForecastingModel:
+    encoder = TransformerEncoder(
+        input_size=cfg.input_size,
+        nhead=cfg.nhead,
+        num_layers=cfg.num_encoder_layers,
+        dropout=cfg.dropout,
+        dim_feedforward=cfg.dim_feedforward,
+        att_type="standard",
+        use_moe=False,
+        custom_norm="rms",
+        use_gateskip=False,
+        use_mhc=False,
+        mhc_n_streams=4,
+        mhc_sinkhorn_iters=20,
+        mhc_temperature=1.0,
+        mhc_collapse="first",
+    )
+
+    decoder = TransformerDecoder(
+        input_size=cfg.input_size,
+        output_size=cfg.output_size,
+        nhead=cfg.nhead,
+        num_layers=cfg.num_decoder_layers,
+        dropout=cfg.dropout,
+        dim_feedforward=cfg.dim_feedforward,
+        informer_like=True,
+        att_type="standard",
+        custom_norm="rms",
+        use_moe=False,
+        label_len=max(1, cfg.target_len // 2),
+        use_gateskip=False,
+    )
+
+    specs = [
+        HeadSpec(head=RevINHead(feature_dim=cfg.input_size), name="revin", combine="invert"),
+        HeadSpec(head=MultiScaleConvHead(feature_dim=cfg.input_size), name="msconv", combine="none"),
+    ]
+    composer = HeadComposer(specs, output_dim=cfg.output_size)
+
+    model = ForecastingModel(
+        encoder=encoder,
+        decoder=decoder,
+        target_len=cfg.target_len,
+        forecasting_strategy="seq2seq",
+        model_type="informer-like",
+        output_size=cfg.output_size,
+        head_composer=composer,
+        input_preprocessor=None,
+        output_postprocessor=None,
+        output_block=None,
+    )
+    return model
+
+
+# ─────────────────────────────────────────────────────────────
+# Training / evaluation
+# ─────────────────────────────────────────────────────────────
+
+def extract_mse(metrics) -> float:
+    """
+    Robust MSE extractor for different Trainer.metrics() formats.
+    """
+    if isinstance(metrics, dict):
+        for k in ["mse", "MSE", "val_mse", "mse_loss", "loss"]:
+            if k in metrics:
+                return float(metrics[k])
+        raise KeyError(f"Could not find MSE in metrics keys: {list(metrics.keys())}")
+    if isinstance(metrics, (float, int, np.floating)):
+        return float(metrics)
+    raise TypeError(f"Unexpected metrics type: {type(metrics)}")
+
+
+def train_once(
+    ts_1d: np.ndarray,
+    cfg: ModelCfg,
+    n_epochs: int,
+    seed: int,
+    device: Optional[str] = None,
+    init_model: Optional[dict] = None,
+    freeze_backbone: bool = False,
+    save_path: Optional[str] = None,
+) -> Tuple[ForecastingModel, float]:
+    """
+    Train a model on one series and return (trained_model, val_mse).
+
+    If init_state_dict is provided:
+      - it will load weights before training (transfer learning).
+
+    If freeze_backbone=True:
+      - freeze encoder/decoder parameters; only heads are trainable.
+      - (useful to isolate 'mother->child' transfer effects)
+    """
+    set_seed(seed)
+    device = get_device(device)
+
+    train_loader, X_val, Y_val = make_loaders_from_1d(
+        ts_1d,
+        seq_len=cfg.seq_len,
+        target_len=cfg.target_len,
+        batch_size=cfg.batch_size,
+    )
+
+    if init_model is None:
+        model = build_model(cfg).to(device)
+    else:
+        model = init_model.to(device)
+
+    trainer = Trainer(model=model)
+    trainer.train(train_loader, epochs=n_epochs)
+
+    trainer.plot_prediction(X_val, Y_val, full_series=ts_1d, offset=int(0.795 * len(ts_1d)), save_path=save_path)
+
+    metrics = trainer.metrics(X_val, Y_val)
+    print(metrics)
+    mse = extract_mse(metrics)
+    return model, mse
+
+
+# ─────────────────────────────────────────────────────────────
+# Mother -> Child transfer experiment
+# ─────────────────────────────────────────────────────────────
+
+def run_mother_to_child_transfer(
+    time_series_dict: Dict[str, np.ndarray],
+    mother: str,
+    children: List[str],
+    cfg: ModelCfg,
+    n_epochs_mother: int = 20,
+    n_epochs_child: int = 20,
+    n_runs: int = 5,
+    device: Optional[str] = None,
+    freeze_backbone_on_child: bool = False,
+) -> pd.DataFrame:
+    """
+    Compare for each child:
+      (A) Train from scratch on child
+      (B) Transfer: pretrain on mother, then fine-tune on child
+
+    Returns tidy DataFrame:
+      run, mother, child, setting, mse
+    where setting ∈ {"scratch", "transfer"}.
+    """
+    rows: List[dict] = []
+
+    for r in range(n_runs):
+        # 1) Train mother model once per run
+        mother_model, mother_mse = train_once(
+            time_series_dict[mother],
+            cfg=cfg,
+            n_epochs=n_epochs_mother,
+            seed=1000 + r,
+            device=device,
+            save_path=f"msconv/{mother}_run{r}_mother.pdf",
+        )
+        print(pato)
+        mother_state = {k: v.detach().cpu().clone() for k, v in mother_model.state_dict().items()}
+
+        # 2) For each child: scratch vs transfer
+        for c in children:
+            # A) scratch
+            # _, mse_scratch = train_once(
+            #     time_series_dict[c],
+            #     cfg=cfg,
+            #     n_epochs=n_epochs_child,
+            #     seed=2000 + 100 * r + 1,
+            #     device=device,
+            #     init_model=None,
+            # )
+            # rows.append({
+            #     "run": r,
+            #     "mother": mother,
+            #     "child": c,
+            #     "setting": "scratch",
+            #     "mse": mse_scratch,
+            # })
+
+            # B) transfer (init with mother's weights)
+            _, mse_transfer = train_once(
+                time_series_dict[c],
+                cfg=cfg,
+                n_epochs=n_epochs_child,
+                seed=2000 + 100 * r + 2,
+                device=device,
+                init_model=mother_model,
+                freeze_backbone=freeze_backbone_on_child,
+                save_path=f"msconv/{mother}_to_{c}_run{r}_transfer.pdf",
+            )
+            rows.append({
+                "run": r,
+                "mother": mother,
+                "child": c,
+                "setting": "transfer",
+                "mse": mse_transfer,
+            })
+
+    return pd.DataFrame(rows)
+
+
+# ─────────────────────────────────────────────────────────────
+# Paper-quality plots
+# ─────────────────────────────────────────────────────────────
+
+def plot_transfer_boxplot(df: pd.DataFrame, title: str = "Mother→Child Transfer vs Scratch (MSE)", save_path: Optional[str] = None):
+    order = ["scratch", "transfer"]
+    data = [df.loc[df["setting"] == s, "mse"].values for s in order]
+
+    fig, ax = plt.subplots(figsize=(6.5, 4.2))
+    ax.boxplot(data, labels=order, showmeans=True)
+    ax.set_ylabel("Validation MSE")
+    ax.set_title(title)
+    ax.grid(True, axis="y", alpha=0.25)
+    plt.tight_layout()
+
+    if save_path:
+        plt.savefig(save_path, dpi=300, bbox_inches="tight")
+
+    plt.show()
+
+
+def plot_transfer_per_child(df: pd.DataFrame, title: str = "Transfer improvement per child (ΔMSE)", save_path: Optional[str] = None):
+    """
+    ΔMSE = MSE(scratch) - MSE(transfer). Positive means transfer is better.
+    """
+    pivot = df.pivot_table(index=["run", "child"], columns="setting", values="mse", aggfunc="mean").reset_index()
+    pivot["delta_mse"] = pivot["scratch"] - pivot["transfer"]
+
+    # Order children by median improvement
+    order = (
+        pivot.groupby("child")["delta_mse"]
+        .median()
+        .sort_values(ascending=False)
+        .index.tolist()
+    )
+
+    data = [pivot.loc[pivot["child"] == c, "delta_mse"].values for c in order]
+
+    fig, ax = plt.subplots(figsize=(10, 4.6))
+    ax.boxplot(data, labels=order, showmeans=True)
+    ax.axhline(0.0, linewidth=1.0)
+    ax.set_ylabel(r"$\Delta$MSE = MSE(scratch) - MSE(transfer)")
+    ax.set_title(title)
+    ax.grid(True, axis="y", alpha=0.25)
+    plt.xticks(rotation=25, ha="right")
+    plt.tight_layout()
+
+    if save_path:
+        plt.savefig(save_path, dpi=300, bbox_inches="tight")
+
+    plt.show()
+
+
+
+
+# # ─────────────────────────────────────────────────────────────
+# # Example usage
+# # ─────────────────────────────────────────────────────────────
+# # with open("time_series_dict.pkl", "rb") as f:
+# #     time_series_dict = pickle.load(f)
+# #
+# # mother = mothers_df["node"].iloc[0]
+# children = get_children(children_map, mother)[:3]  # choose top-k children for experiment
+# print(f"Mother: {mother}")
+# print(f"Children: {children}")
+cfg = ModelCfg(seq_len=50, target_len=5, batch_size=512)
+df = run_mother_to_child_transfer(
+    time_series_dict=time_series_dict,
+    mother=mother,
+    children=children,
+    cfg=cfg,
+    n_epochs_mother=5,
+    n_epochs_child=10,
+    n_runs=1,
+    device="cuda",
+    freeze_backbone_on_child=False,  # set True for "heads-only" fine-tuning
+)
+
+# plot_transfer_boxplot(df, save_path="transfer_vs_scratch_boxplot.pdf")
+# plot_transfer_per_child(df, save_path="transfer_delta_mse_per_child.pdf")
+
+# print(df.groupby(["setting"])["mse"].describe())

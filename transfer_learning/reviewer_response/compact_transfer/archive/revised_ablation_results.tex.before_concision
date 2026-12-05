@@ -1,0 +1,68 @@
+% Component ablations and structural sensitivity of the proposed model.
+\begin{revisionblock}
+\subsection{\revision{Ablation of the Proposed Model}}
+\label{sec:ablation}
+
+We evaluate component removals from the proposed last-level residual model on the same Salto do Fac\~ao windows as Section~\ref{subsec:revised-base-results}. Every neural configuration uses the 20-epoch budget in Table~\ref{tab:hyperparams}, paired initial backbone weights and minibatch seeds, and minimum-validation-MSE checkpoint selection on the same 1,388 origins after excluding the four boundary-overlapping origins. The ten seeds are 13100--13104 and 14100--14104. All four configurations use the ten confirmation/audit seeds defined in Section~\ref{subsec:revised-base-results}; screening seeds are excluded. Checkpoint reloads reproduce the saved predictions, and an independent training replay at seed 13100 reproduces the proposed-model MSE.
+
+The \emph{no-MSConv} arm retains RevIN and last-observation centering/restoration but passes the centered sequence directly to tokenization. The \emph{no-RevIN} arm removes normalization and its inverse while retaining last-observation centering/restoration on the preprocessed series scale, together with the spectral head. The \emph{no-centering} arm retains RevIN and MSConv but removes the last-observation subtraction and restoration. Thus, removing MSConv does not also remove the forecast reference.
+
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=\linewidth]{figures/revised_ablation_boxplot.pdf}
+\caption{\revision{Matched ablations of the proposed model: validation MSE over ten paired seeds per configuration, with 20 training epochs per run. Points show every seed; boxes show quartiles and the median; whiskers extend to the most extreme observations within $1.5$ interquartile ranges. Errors use the saved-array scale.}}
+\label{fig:ablation_boxplot}
+\end{figure}
+
+\begin{table}[!ht]
+\centering
+\color{blue}
+\caption{\revision{Proposed-model ablations: mean and sample standard deviation of validation MSE over ten separately scored runs per configuration.}}
+\label{tab:ablation_results}
+\begin{tabular}{lcc}
+\toprule
+Configuration & Mean MSE & Std. MSE \\
+\midrule
+Proposed model & 0.006748 & 0.000494 \\
+No MSConv & 0.006941 & 0.000415 \\
+No RevIN & 0.007527 & 0.000367 \\
+No centering & 0.008344 & 0.001078 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The proposed model has the lowest mean MSE among these arms (Table~\ref{tab:ablation_results}). Removing last-observation centering raises mean MSE to 0.008344; removing RevIN raises it to 0.007527. Removing MSConv gives 0.006941, with lower sample standard deviation than the proposed model. As reported in Section~\ref{subsec:revised-base-results}, the paired block-bootstrap interval for proposed minus no-MSConv MSE includes zero, and its mean advantage changes sign between the confirmation and audit batches. The results therefore support the forecast reference while bounding the evidence for an additional multiscale gain. They do not establish that MSConv improves seed stability or isolate all component interactions: no full factorial ablation is performed. These are development-validation comparisons on a repeatedly inspected interval, not untouched-test estimates.
+
+\subsection{\revision{Proposed MSConv: Structural Sensitivity}}
+\label{sec:msconv_sensitivity}
+
+We vary pyramid depth $S\in\{3,4,5\}$ and channel-mixer inclusion while retaining RevIN and last-observation centering/restoration in every arm. All six configurations use the same ten seeds, paired initial backbones and minibatch seeds, 20 epochs, optimizer, checkpoint rule and scoring origins as the ablation above. The $S=5$, mixer-enabled configuration is the proposed model. The grid describes structural sensitivity under a fixed model configuration and training protocol.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=.92\linewidth]{figures/revised_msconv_sensitivity.pdf}
+\caption{\revision{Structural sensitivity of the proposed last-level residual model to pyramid depth with the channel mixer (a) disabled and (b) enabled. Each box and its ten seed observations use the same 20-epoch protocol and 1,388 validation origins; conventions match Figure~\ref{fig:ablation_boxplot}. RevIN and centering/restoration remain enabled throughout.}}
+\label{fig:msconv_sensitivity}
+\end{figure*}
+
+\begin{table}[!ht]
+\centering
+\color{blue}
+\caption{\revision{Structural sensitivity of the proposed model: mean and sample standard deviation of validation MSE over ten paired seeds.}}
+\label{tab:msconv_sensitivity}
+\begin{tabular}{lccc}
+\toprule
+Scales & Mixer & Mean MSE & Std. MSE \\
+\midrule
+3 & Disabled & 0.006907 & 0.000542 \\
+3 & Enabled & 0.006803 & 0.000438 \\
+4 & Disabled & 0.006902 & 0.000552 \\
+4 & Enabled & 0.006766 & 0.000499 \\
+5 & Disabled & 0.006895 & 0.000565 \\
+5 & Enabled & 0.006748 & 0.000494 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Across this grid, mean MSE ranges from 0.006748 to 0.006907. Increasing depth from three to five scales lowers mean MSE slightly in both mixer conditions; the mixer-enabled means are lower at each depth. These descriptive differences do not establish a statistically resolved ranking of all six configurations. With $F=1$, the mixer is a feature-wise transformation, not evidence of interactions between hydraulic variables. The five-scale, mixer-enabled proposed configuration remains unchanged. At five scales, recursive pooling of the 50-observation lookback yields lengths 50, 25, 12, 6 and 3. All conclusions remain conditional on the stated training and validation protocol.
+\end{revisionblock}

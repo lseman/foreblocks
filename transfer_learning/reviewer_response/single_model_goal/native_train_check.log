@@ -1,0 +1,28 @@
+[TransformerEncoder]
+  shape:     d_model=256 n_heads=4 layers=1 max_seq_len=5000 dropout=0.1
+  attention: standard pattern=uniform (layers=standard)
+  norm:      rms/pre final_norm=True
+  residual:  standard
+  patching:  shared len=16 stride=8
+  runtime:   share_layers=False gradient_checkpointing=False
+[TransformerDecoder]
+  shape:     d_model=256 n_heads=4 layers=1 max_seq_len=5000 dropout=0.1
+  attention: standard pattern=uniform (layers=standard)
+  norm:      rms/pre final_norm=True
+  residual:  standard
+  runtime:   share_layers=False gradient_checkpointing=False
+Training:   0%|          | 0/20 [00:00<?, ?epoch/s]Training:   0%|          | 0/20 [00:03<?, ?epoch/s, train=0.535, val=None, lr=0.001]Training:   5%|▌         | 1/20 [00:03<01:09,  3.66s/epoch, train=0.535, val=None, lr=0.001]Training:   5%|▌         | 1/20 [00:03<01:09,  3.66s/epoch, train=0.0232, val=None, lr=0.001]Training:   5%|▌         | 1/20 [00:03<01:09,  3.66s/epoch, train=0.0145, val=None, lr=0.001]Training:  15%|█▌        | 3/20 [00:03<00:17,  1.02s/epoch, train=0.0145, val=None, lr=0.001]Training:  15%|█▌        | 3/20 [00:03<00:17,  1.02s/epoch, train=0.0126, val=None, lr=0.001]Training:  15%|█▌        | 3/20 [00:04<00:17,  1.02s/epoch, train=0.0114, val=None, lr=0.001]Training:  25%|██▌       | 5/20 [00:04<00:08,  1.85epoch/s, train=0.0114, val=None, lr=0.001]Training:  25%|██▌       | 5/20 [00:04<00:08,  1.85epoch/s, train=0.0113, val=None, lr=0.001]Training:  25%|██▌       | 5/20 [00:04<00:08,  1.85epoch/s, train=0.0102, val=None, lr=0.001]Training:  35%|███▌      | 7/20 [00:04<00:04,  2.87epoch/s, train=0.0102, val=None, lr=0.001]Training:  35%|███▌      | 7/20 [00:04<00:04,  2.87epoch/s, train=0.00974, val=None, lr=0.001]Training:  35%|███▌      | 7/20 [00:04<00:04,  2.87epoch/s, train=0.00939, val=None, lr=0.001]Training:  45%|████▌     | 9/20 [00:04<00:02,  3.99epoch/s, train=0.00939, val=None, lr=0.001]Training:  45%|████▌     | 9/20 [00:04<00:02,  3.99epoch/s, train=0.00828, val=None, lr=0.001]Training:  45%|████▌     | 9/20 [00:04<00:02,  3.99epoch/s, train=0.00714, val=None, lr=0.001]Training:  55%|█████▌    | 11/20 [00:04<00:01,  5.15epoch/s, train=0.00714, val=None, lr=0.001]Training:  55%|█████▌    | 11/20 [00:04<00:01,  5.15epoch/s, train=0.00703, val=None, lr=0.001]Training:  55%|█████▌    | 11/20 [00:04<00:01,  5.15epoch/s, train=0.00558, val=None, lr=0.001]Training:  65%|██████▌   | 13/20 [00:04<00:01,  6.25epoch/s, train=0.00558, val=None, lr=0.001]Training:  65%|██████▌   | 13/20 [00:04<00:01,  6.25epoch/s, train=0.00474, val=None, lr=0.001]Training:  65%|██████▌   | 13/20 [00:04<00:01,  6.25epoch/s, train=0.00394, val=None, lr=0.001]Training:  75%|███████▌  | 15/20 [00:04<00:00,  7.29epoch/s, train=0.00394, val=None, lr=0.001]Training:  75%|███████▌  | 15/20 [00:04<00:00,  7.29epoch/s, train=0.00339, val=None, lr=0.001]Training:  75%|███████▌  | 15/20 [00:05<00:00,  7.29epoch/s, train=0.00321, val=None, lr=0.001]Training:  85%|████████▌ | 17/20 [00:05<00:00,  8.26epoch/s, train=0.00321, val=None, lr=0.001]Training:  85%|████████▌ | 17/20 [00:05<00:00,  8.26epoch/s, train=0.00292, val=None, lr=0.001]Training:  85%|████████▌ | 17/20 [00:05<00:00,  8.26epoch/s, train=0.0029, val=None, lr=0.001] Training:  95%|█████████▌| 19/20 [00:05<00:00,  9.07epoch/s, train=0.0029, val=None, lr=0.001]Training:  95%|█████████▌| 19/20 [00:05<00:00,  9.07epoch/s, train=0.00284, val=None, lr=0.001]Training: 100%|██████████| 20/20 [00:05<00:00,  3.74epoch/s, train=0.00284, val=None, lr=0.001]
+{
+  "seed": 13100,
+  "epochs": 20,
+  "best_validation_mse": 0.006944607011973858,
+  "best_epoch": 12,
+  "anchor_last": true,
+  "head_combine": "invert",
+  "seq_len": 50,
+  "source": "S.DO FAC\u00c3O",
+  "library": "/data/dev/foreblocks/src/foreblocks/__init__.py",
+  "ensemble": false,
+  "evaluation": "Previously inspected, boundary-purged saved-array validation; no test or physical-unit claim",
+  "data_sha256": "2510894dec6a6d7cbcaa577d6073b2044061f65a9d3b76dba13056f0ac528a4f"
+}

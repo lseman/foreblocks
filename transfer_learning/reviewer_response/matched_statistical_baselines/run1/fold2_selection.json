@@ -1,0 +1,29 @@
+{
+  "arima_order": [
+    4,
+    0,
+    0,
+    "c"
+  ],
+  "arima_parameters": {
+    "parameters": [
+      -1.2784032396140502e-07,
+      1.715283467393225,
+      -0.45608769385729553,
+      -0.30047782984074445,
+      0.04037952073937954,
+      0.00010287232398859977
+    ],
+    "mean": -0.016560605619087305,
+    "scale": 0.5459124303527968,
+    "converged": true,
+    "warnings": [
+      "Maximum Likelihood optimization failed to converge. Check mle_retvals"
+    ],
+    "fit_method": "maximum likelihood; maxiter200 then fixed maxiter500 retry"
+  },
+  "arima_inner_mse": 0.007888133673433658,
+  "ar_lag": 50,
+  "ar_penalty": 0.0,
+  "ar_inner_mse": 0.006471391895158662
+}

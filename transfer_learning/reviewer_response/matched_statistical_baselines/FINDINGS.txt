@@ -1,0 +1,60 @@
+Persistence audit and matched statistical baselines — 5 December 2026
+
+The audit found no persistence indexing or saved-array-scale discrepancy.
+Persistence repeats window observation i+49 for targets i+50,...,i+54.
+Independent source-index calculations match the targets and predictions exactly.
+ARIMA(0,1,0) without drift reproduces persistence numerically. Lag-one correlation
+of the saved source series is 0.999296, so a competitive short-lead naive forecast
+is plausible. This does not certify the unverified upstream preprocessing.
+
+Mean MSE                     Original validation     Temporal scoring pooled
+Proposed MSConv                    0.006748                  0.007066
+Selected ARIMA                     0.006785                  0.007901
+Selected direct AR                 0.007198                  0.006784
+Persistence                        0.007249                  0.011863
+
+Persistence does not outperform the proposed model on either aggregate.
+It is better at lead 1, while the proposed model improves at leads 2–5.
+The 'other persistence errors' subset is defined using small persistence errors;
+its favorable persistence ranking is conditional on that definition. Historical
+neural scores in the reference block have unmatched protocols and should not be
+interpreted as a controlled ranking against the newly evaluated persistence.
+
+ARIMA is chosen from 17 candidates per evaluation; direct AR from 20 lag/ridge
+settings. Coefficients are fitted only on training data and forecasts use exactly
+50 observed samples, matching neural inference history. Original validation is
+used for both statistical selection and neural checkpoint selection. Temporal
+folds use the existing separate inner-selection and outer-scoring segments.
+All 68 ARIMA attempts and 80 direct-AR candidates are retained; five nonconverged
+ARIMA candidates are excluded after the fixed retry. Selected orders and parameters
+are saved in run1/*_selection.json. All selected model predictions reload exactly,
+and all selections match minimum inner MSE. Four alignment/random-walk/split tests pass.
+
+The proposed model's original ARIMA mean-MSE advantage is 0.55% (5/10 seed wins),
+with block72 95% difference interval [-0.001174, 0.001245]. Temporal pooled MSE is
+10.57% lower than ARIMA (10/10 seed wins) and 40.44% lower than persistence;
+the direct AR's pooled MSE is 4.16% lower than the proposed model's. These rankings
+also depend on the error metric: classical ARIMA/direct AR have lower temporal MAE.
+Paired uncertainty includes zero for all three temporal aggregate contrasts at
+block72; no resolved general superiority claim is made. Full per-lead and regime
+metrics and block24/72/168 intervals are in analysis/.
+
+Manuscript: ARIMA and direct AR added to matched aggregate and lead-specific
+Tables 3–5; full fitting/audit/temporal results are Supplementary Section A-B,
+Table S3 and Figure S2. Persistence is retained to answer the reviewers' explicit
+request. Reviewer responses are updated only in the existing Google Doc, with
+native readback verification; no response section is present in the manuscript PDF.
+The current PDFs are reviewer_response/manuscript_revision/manuscript_only.pdf
+(22 pages), supplementary_material.pdf (4 pages), and their combined version.
+The previous PDFs are archived under manuscript_revision/statistical_before/.
+IEEE pdfLaTeX/BibTeX build and scoped lint checks pass; no unresolved references
+or oversized floats remain. Existing class/font warnings remain. No remote
+manuscript push or email/message action was taken.
+
+Reproduction environment: /tmp/transfer-paper-repro-env/bin/python
+Run with OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1. run.py requires a fresh output
+directory; analyze_results.py reads the completed run; publication.py regenerates
+the table and figure. Tests: python -m pytest -q test_run.py from this directory.
+Method references:
+https://otexts.com/fpp3/toolbox.html
+https://www.statsmodels.org/stable/generated/statsmodels.tsa.arima.model.ARIMA.filter.html

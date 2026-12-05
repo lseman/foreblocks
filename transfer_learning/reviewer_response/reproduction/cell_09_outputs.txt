@@ -1,0 +1,5 @@
+
+MOTHER: S.DO FACÃO
+  children: ['CACONDE', 'B. BONITA', 'A. VERMELHA', 'PROMISSÃO', 'LIMOEIRO', 'SÃO SIMÃO', 'SAMUEL', 'N. AVANHANDAVA', 'ROSAL', 'CAMARGOS', 'E. DA CUNHA', 'RIO BONITO', 'SAO MANOEL']
+
+<Figure size 640x480 with 1 Axes>

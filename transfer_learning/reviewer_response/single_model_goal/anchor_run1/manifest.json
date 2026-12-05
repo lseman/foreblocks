@@ -1,0 +1,60 @@
+{
+  "status": "complete",
+  "configs": [
+    "baseline",
+    "anchor_msconv",
+    "anchor_no_msconv"
+  ],
+  "screen_seeds": [
+    12100,
+    12101,
+    12102
+  ],
+  "confirmation_seeds": [
+    13100,
+    13101,
+    13102,
+    13103,
+    13104
+  ],
+  "audit_seeds": [
+    14100,
+    14101,
+    14102,
+    14103,
+    14104
+  ],
+  "epochs": 20,
+  "metric": "Best boundary-purged validation MSE; same optimizer,budget,checkpoint policy and backbone per seed",
+  "hypothesis": "Forecast changes about the last observed level, with a no-MSConv centering ablation",
+  "criterion": "Anchored MSConv >=3% lower confirmation mean and>=4/5 wins; positive audit mean gain",
+  "limitation": "Validation is previously inspected; no new-data or physical-unit claims",
+  "library": "/data/dev/foreblocks/src/foreblocks/__init__.py",
+  "runner_sha256": "219c7b4b94c2284ba9d58ab4f9326485c01192eafa22ef3a20a4daf2bf319140",
+  "head_sha256": "9fd6fca577f7b52bcc75a6e5754b384b197575d622ccd9e107f5176e097ece85",
+  "screen_result": {
+    "baseline_mean": 0.008514852573474249,
+    "candidate_mean": 0.006992792089780171,
+    "no_msconv_mean": 0.007397989432017009,
+    "relative_improvement": 0.17875359209807706,
+    "wins": 3,
+    "seeds": 3
+  },
+  "confirmation_result": {
+    "baseline_mean": 0.008384054061025381,
+    "candidate_mean": 0.006543983798474073,
+    "no_msconv_mean": 0.007033383008092642,
+    "relative_improvement": 0.21947261422193942,
+    "wins": 5,
+    "seeds": 5
+  },
+  "audit_result": {
+    "baseline_mean": 0.00830443762242794,
+    "candidate_mean": 0.006951647065579891,
+    "no_msconv_mean": 0.006847900710999966,
+    "relative_improvement": 0.16289971920489155,
+    "wins": 5,
+    "seeds": 5
+  },
+  "criterion_met": true
+}

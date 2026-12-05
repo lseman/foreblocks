@@ -1,0 +1,72 @@
+Single-model MSConv improvement — goal result
+
+Chosen change: last-level residual forecasting through native anchor_last=True.
+The head centers the lookback on its last observation; the forecaster predicts
+changes and HeadComposer adds the known reference back before RevIN inversion.
+Only already observed input values are used. No parameters or ensemble members
+are added by the anchor operation. The original library behavior is the default.
+
+MATCHED RESULTS
+           model  mse_mean  mse_std  runs
+        baseline  0.008344 0.001078    10
+   anchor_msconv  0.006748 0.000494    10
+anchor_no_msconv  0.006941 0.000415    10
+     persistence  0.007249 0.000000     0
+
+Mean MSE reduction versus current matched baseline: 19.13%.
+Paired wins: 10/10 independent single-model runs.
+The mean is an average of separately scored model errors, NOT averaged forecasts.
+
+Confirmation: baseline0.00838405 -> anchored MSConv0.00654398,5/5 wins.
+Independent seed audit: baseline0.00830444 ->0.00695165,5/5 wins.
+Both satisfy the prespecified confirmation rule; combined mean is0.00674782.
+
+ATTRIBUTION AND LIMITS
+The main demonstrated gain comes from predicting residual changes around a known
+level. Learned fusion/residual-gain alternatives did not confirm and were not
+promoted to the production API. Their source and negative results are retained.
+The centered no-MSConv control averaged0.00694064 across the same10 seeds.
+MSConv helped this control in confirmation but was slightly worse in the audit;
+do not attribute the full19.1% gain to multiscale filtering itself.
+All five lead-time errors improve over the matched original MSConv baseline.
+Persistence remains stronger at the first lead, so avoid claiming dominance
+at every horizon. See anchor_run1/per_horizon.csv.
+
+These are repeatedly inspected saved-array validation results, with the first
+four boundary-overlapping forecast origins removed. They are not an untouched
+test, a replacement for the historical paper table, or verified errors in metres.
+Paired intervals in anchor_run1/paired_intervals.csv resample seeds and common
+time blocks (24/72/168 samples,2000 draws). They describe frozen-checkpoint
+validation loss uncertainty and do not account for all adaptive model selection.
+
+BUDGET AND CONTROLS
+Every arm uses the same saved Salto do Facão series, original training windows,
+L50/H5,batch512,width256,patch16/8,AdamW lr0.001,20 epochs and best-checkpoint
+selection at every epoch. Initial backbone hashes match for paired seeds.
+All spectral/fusion parameters are materialized before optimizer construction.
+Screening seeds12100–12102; confirmation13100–13104; audit14100–14104.
+
+REPRODUCE ONE MODEL
+From /data/dev/foreblocks/transfer_learning:
+/tmp/transfer-paper-repro-env/bin/python reviewer_response/single_model_goal/single_model.py --seed 13100 --output /tmp/msconv_anchor_new_run
+This creates one best checkpoint, its prediction array, curve and result.json.
+single_model.py exposes load_model(checkpoint) and predict(model,windows).
+Its --verify mode cold-loads every confirmation/audit checkpoint through the
+native API and compares each model's predictions with its saved experiment.
+
+API USAGE
+Use MultiScaleConvHead(feature_dim=1,seq_len=50,anchor_last=True) inside
+HeadSpec(...,combine='invert'), after RevINHead(...,combine='invert').
+seq_len=50 initializes all spectral/fusion weights before the optimizer.
+The anchor is per-call context; adding it restores the forecast reference,
+not an inverse of the nonlinear spectral feature extractor.
+
+Negative experiments: gated_run1,residual_run1,balanced_run1.
+Evidence: anchor_run1 manifests,paired tables,curves,weights,predictions and
+native_api_reload_verification.json. No manuscript/Google Doc edits or git commit.
+
+VERIFICATION
+52 parent-library regression tests and14 head-graph/experimental tests passed.
+Ruff checks passed for the native API, regression tests, training/loading recipe
+and report generator. All10 winning checkpoints reproduced saved predictions
+through the native API; native training seed13100 reproduced MSE0.0069446070.

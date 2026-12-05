@@ -1,0 +1,64 @@
+{
+  "status": "complete",
+  "seeds": [
+    13100,
+    13101,
+    13102,
+    13103,
+    13104,
+    14100,
+    14101,
+    14102,
+    14103,
+    14104
+  ],
+  "configs": {
+    "no_revin": {
+      "revin": false
+    },
+    "scales3_mixer0": {
+      "scales": 3,
+      "mixer": false
+    },
+    "scales3_mixer1": {
+      "scales": 3,
+      "mixer": true
+    },
+    "scales4_mixer0": {
+      "scales": 4,
+      "mixer": false
+    },
+    "scales4_mixer1": {
+      "scales": 4,
+      "mixer": true
+    },
+    "scales5_mixer0": {
+      "scales": 5,
+      "mixer": false
+    },
+    "scales5_mixer1": {
+      "scales": 5,
+      "mixer": true
+    }
+  },
+  "epochs": 20,
+  "optimizer": "AdamW",
+  "lr": 0.001,
+  "weight_decay": 0,
+  "batch_size": 512,
+  "scoring_origins": 1388,
+  "excluded_initial_origins": 4,
+  "checkpoint": "minimum boundary-purged validation MSE",
+  "frozen_proposed_configuration": "scales5_mixer1",
+  "no_revin": "Remove normalization and inverse; retain raw last-level centering/restoration",
+  "purpose": "Descriptive ablation and sensitivity; no reselection of proposed model",
+  "limitation": "Repeatedly inspected saved-array validation; not an untouched test",
+  "source_sha256": "f1d65309876490bb346e9c311d2d6f2a374b286716b7806a832619e525e41d6c",
+  "data_sha256": "2510894dec6a6d7cbcaa577d6073b2044061f65a9d3b76dba13056f0ac528a4f",
+  "library": "/data/dev/foreblocks/src/foreblocks/__init__.py",
+  "torch_version": "2.14.0+cu130",
+  "device": "NVIDIA GeForce RTX 5090",
+  "reference_replay_mse": 0.006944607011973858,
+  "new_trials": 60,
+  "reused_reference_trials": 10
+}

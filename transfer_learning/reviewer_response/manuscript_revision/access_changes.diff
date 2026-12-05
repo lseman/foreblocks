@@ -1,0 +1,370 @@
+diff --git a/access.tex b/access.tex
+index 2be6452..d40c948 100644
+--- a/access.tex
++++ b/access.tex
+@@ -1,7 +1,7 @@
+ \documentclass{ieeeaccess}
+ \usepackage{cite}
+ \usepackage{amsmath,amssymb,amsfonts}
+-\usepackage{algorithmic}
++% algorithmic is unused by this manuscript.
+ \usepackage{graphicx}
+ \usepackage{textcomp}
+ \usepackage{booktabs}
+@@ -32,6 +32,12 @@
+     urlcolor=blue,
+ }
+ 
++% Revision markup: all model-revision additions and replacements are blue.
++\usepackage{color}
++\newcommand{\revision}[1]{{\color{blue}#1}}
++\newenvironment{revisionblock}{\begingroup\color{blue}}{\endgroup}
++\newif\ifreviewresponses
++\reviewresponsestrue % Set false for the manuscript-only submission.
+ \usepackage{bm}
+ \makeatletter
+ \AtBeginDocument{\DeclareMathVersion{bold}
+@@ -81,7 +87,7 @@ National Council for Scientific and Technological Development (CNPq), Brazil.}
+ \corresp{Corresponding author: Laio Oriel Seman (e-mail: laio.seman@ufsc.br)}
+ 
+ \begin{abstract}
+-Hourly forecasts of reservoir level support short-term hydropower dispatch, but operational series are noisy, non-stationary, and statistically dependent across plants. Training a separate deep model at every reservoir is costly. We propose a compact encoder–decoder transformer for 5-hour-ahead forecasting that combines reversible instance normalization, patch tokenization, and a multi-scale pyramid head with learnable spectral filters and coarse-to-fine fusion. Inter-reservoir structure is not an input to the forecaster. It is used only to choose the transfer source: lag-optimized cross-correlation proposes candidate links, Granger tests with Benjamini–Hochberg control ($\alpha$ = 0.01) set direction, and the node with the largest weighted out-strength is the source. A base model is trained on that series and fine-tuned on each target. On hourly ONS hydraulic records (2022-2026), ablating reversible instance normalization raises validation MSE from 0.0130 to 0.0230, and removing the pyramid head raises it to 0.0150. Against twenty baselines on the Salto do Fac\~ao upstream-level task, the model reaches MSE of 0.0083, RMSE of 0.0910, and MAE of 0.0316, against 0.0087, 0.0931, and 0.0376 for PatchTST. Fine-tuning from the source initialization lowers validation MSE on every evaluated target relative to training from scratch, with adaptation concentrated in late projection and normalization layers. The results support transfer from the selected source; comparisons with alternative source-selection rules remain for future work.
++\revision{Hourly forecasts of reservoir level support short-term hydropower dispatch. We study a univariate encoder--decoder Transformer with reversible instance normalization, patch tokenization, and a spectral multiscale pyramid head. The revised base model predicts changes relative to the last observed level and restores that reference before denormalization. Under a matched 20-epoch protocol on the saved Salto do Fac\~ao series, mean validation MSE decreases from 0.008344 to 0.006748 across ten paired random seeds (19.1\%), with lower error in all ten runs. These values average separately scored single models; no ensemble is used. A centered model without the pyramid head obtains 0.006941, so the full reduction cannot be attributed to multiscale filtering. These development results use a previously inspected validation interval, remove four boundary-overlapping forecast origins, and do not constitute an untouched-test evaluation. We also report the original model's benchmark and topology-guided transfer experiments separately; those experiments have not been repeated with the revised base model. The graph selects a transfer source through lag-optimized cross-correlation and Granger testing, but superiority over alternative source-selection rules remains to be established.}
+ \end{abstract}
+ 
+ \begin{keywords}
+@@ -102,7 +108,7 @@ Within this context, accurate short-term forecasting of reservoir states and inf
+ 
+ This paper introduces a multiscale Transformer architecture for univariate hourly upstream-level forecasting using open data from the Brazilian National Electric System Operator (ONS). Although the Hydraulic Data by Reservoir dataset includes water levels, inflows, outflows, and storage volumes, the forecasting task studied here uses only the upstream water level (\texttt{val\_nivelmontante}) of each reservoir as both input and target \cite{hepex_brazil}.
+ 
+-Our approach integrates reversible instance normalization to handle non-stationarity, a multi-scale pyramid head with spectral filtering to capture patterns at varying resolutions, patch tokenization for efficient representation, and a transformer encoder-decoder backbone. Furthermore, we propose a transfer learning strategy leveraging causal topology derived from Granger causality \cite{shojaie2022granger} and cross-correlation analysis to exploit inter-reservoir relationships, %selecting a "mother" node for base training and fine-tuning on "child" reservoirs.
++\revision{Our revised base forecaster combines reversible instance normalization, last-observation centering, a spectral multiscale pyramid head, overlapping patch tokenization, and a Transformer encoder--decoder. The output is a residual forecast: the known last-observed reference is restored before the inverse instance normalization. Section~\ref{subsec:revised-base-results} evaluates this revision against matched current-implementation controls.} Furthermore, we propose a transfer learning strategy leveraging causal topology derived from Granger causality \cite{shojaie2022granger} and cross-correlation analysis to exploit inter-reservoir relationships, %selecting a "mother" node for base training and fine-tuning on "child" reservoirs.
+ selecting a source node for base training and fine-tuning on target reservoirs.
+ Based on this proposed approach, the contributions of this paper are: % threefold: (i) a comprehensive preprocessing pipeline for noisy hydrological time series, (ii) an enhanced Transformer model that outperforms baselines in short-horizon predictions, and (iii) a causal graph-based transfer learning framework that reduces training complexity in interconnected systems. The remainder of the paper is organized as follows: Section 2 describes the dataset, Section 3 details the methodology, and future sections will present experiments and conclusions.
+ \begin{itemize}
+@@ -341,7 +347,7 @@ The same training-fitted coefficients are used at subsequent validation and test
+ \section{Methodology}
+ \label{sec:methodology}
+ 
+-The methodology combines the preprocessing in Section~\ref{subsec:data-treatment}, a multiscale Transformer forecaster, and topology-guided transfer initialization.
++\revision{The methodology combines the preprocessing described in Section~\ref{subsec:data-treatment}, a multiscale Transformer forecaster, and topology-guided transfer initialization. The revised base forecaster uses last-level residual prediction. The original benchmark, ablation, sensitivity, and transfer experiments are retained as results of the original model; the new matched validation experiment is reported separately in Section~\ref{subsec:revised-base-results}. The saved arrays used for that experiment do not independently establish the provenance of the upstream preprocessing.}
+ 
+ \subsection{Problem Formulation}
+ \label{sec:problem}
+@@ -351,13 +357,12 @@ Let $\mathbf{X} \in \mathbb{R}^{B \times L \times F}$ denote a batch of single-r
+   \mathcal{L}_{\text{mse}} = \frac{1}{BHF} \sum_{b,h,i} \left( \hat{y}_{b,h,i} - y_{b,h,i} \right)^2.
+ \end{equation}
+ 
+-The proposed model processes each input through five sequential stages: (i) instance normalization, (ii) multi-scale feature extraction, (iii) patch tokenization, (iv) a Transformer encoder-decoder backbone, and (v) denormalization. We describe each stage below; the full architecture is outlined in Figure \ref{fig:arq}. 
+-The proposed model considers Gaussian Error Linear Unit (GELU), Real Fast Fourier Transform (RFFT), inverse Real Fast Fourier Transform (iRFFT), Rotary Position Embedding (RoPE), Mixture-of-Experts (MoE), Feed-Forward Network (FFN), and manifold-Constrained Hyper-Connections (mHC).
++\revision{The revised model applies instance normalization, centers the normalized lookback on its last observation, extracts multiscale features, tokenizes overlapping patches, and predicts residuals with a Transformer encoder--decoder. It then adds back the stored reference and inverts instance normalization. The evaluated implementation uses standard attention, RMSNorm, rotary attention positions with sinusoidal input encoding, and a SwiGLU feed-forward block; mixture-of-experts and manifold-constrained hyper-connections are not enabled.}
+ 
+ \begin{figure*}[htbp!]
+ \centering
+ \includegraphics[width=0.95\linewidth]{figures/transformer_arch_v4.pdf}
+-\caption{Proposed forecasting architecture.}
++\caption{\revision{Original forecasting backbone. The revised base model additionally centers the normalized input on its last observation and restores that stored reference after output projection, before inverse normalization; this bypass is defined in Eq.~\eqref{eq:anchor_restore}.}}
+ \label{fig:arq}
+ \end{figure*}
+ 
+@@ -372,27 +377,44 @@ Non-stationary statistics across variates cause distribution shift between train
+ \end{equation}
+ and normalize the input as
+ \begin{equation}
+-  \tilde{x}_{b,t,i} = \frac{x_{b,t,i} - \mu_{b,i}}{\sigma_{b,i}}.
++  \revision{\tilde{x}_{b,t,i} = \gamma_i\frac{x_{b,t,i} - \mu_{b,i}}{\sigma_{b,i}}+\beta_i.}
+ \end{equation}
+ 
+ The statistics $\{\mu_{b,i}, \sigma_{b,i}\}$ are stored and used to invert the normalization after the final output layer, restoring predictions to the preprocessed input scale:
+ \begin{equation}
+-  \hat{y}_{b,h,i} = \hat{z}_{b,h,i} \cdot \sigma_{b,i} + \mu_{b,i},
++  \revision{\hat{y}_{b,h,i} = \frac{\hat{z}_{b,h,i}-\beta_i}{\gamma_i+10^{-12}}\sigma_{b,i} + \mu_{b,i},}
+ \end{equation}
+-where $\hat{\mathbf{Z}} \in \mathbb{R}^{B \times H \times F}$ denotes the normalized model output. This \emph{reversible} normalization is applied per-variate independently, with learned affine parameters as in~\cite{kim2022revin}.
++where $\hat{\mathbf{Z}} \in \mathbb{R}^{B \times H \times F}$ denotes the normalized model output. This \emph{reversible} normalization is applied per-variate independently, \revision{with learned affine scale $\gamma_i$ and offset $\beta_i$, as in~\cite{kim2022revin}. The revised implementation uses $\epsilon=10^{-5}$.}
+ 
+ % ──────────────────────────────────────────────────────────────────────────────
++\begin{revisionblock}
++\subsection{\revision{Last-Level Residual Forecasting}}
++\label{sec:last-level}
++Let $\mathbf{V}=\mathrm{RevIN}(\mathbf{X})$ denote the normalized lookback, including its learned affine transform. We retain its last observation as a per-sample reference:
++\begin{equation}
++ a_{b,i}=v_{b,L,i},\qquad u_{b,t,i}=v_{b,t,i}-a_{b,i}.
++ \label{eq:anchor_center}
++\end{equation}
++The multiscale head and Transformer receive $\mathbf{U}$ and predict a change $\hat{d}_{b,h,i}$. The normalized level forecast and final prediction are
++\begin{equation}
++ \hat{v}_{b,h,i}=a_{b,i}+\hat{d}_{b,h,i},\qquad
++ \hat{\mathbf{Y}}=\mathrm{RevIN}^{-1}(\hat{\mathbf{V}}).
++ \label{eq:anchor_restore}
++\end{equation}
++The inverse includes the inverse learned affine transform. The MSE objective remains defined on the restored level forecasts and their targets. The anchor uses only the observed lookback and adds no trainable parameters. It provides an explicit persistence reference: zero predicted change recovers the last observed level. Restoring the reference does not invert the nonlinear spectral feature extractor. In the implementation, the head returns the reference as per-call context, which is restored before the inverse normalization.
++\end{revisionblock}
++
+ \subsection{Multi-Scale Pyramid Head}
+ \label{sec:multiscale}
+ 
+-After normalization, the input $\tilde{\mathbf{X}} \in \mathbb{R}^{B \times L \times F}$ passes through a multi-scale preprocessing module designed to decompose temporal patterns at multiple resolutions and enrich the representation via spectral filtering. The module contains a spectral pyramid branch and an optional channel-mixer branch. Their outputs are added to the normalized input; the mixer can be disabled in the sensitivity analysis.
++\revision{For the revised forecaster, the centered normalized input $\mathbf{U}$ in Eq.~\eqref{eq:anchor_center} passes through the multiscale head. In the equations below, $\tilde{\mathbf{X}}$ denotes this centered input; for the original model, it denotes the uncentered normalized input.} The module contains a spectral pyramid branch and an optional channel-mixer branch. Their outputs are added to the normalized input; the mixer can be disabled in the sensitivity analysis.
+ 
+ \paragraph{Pyramid construction}
+ A set of $S$ downsampled views is constructed by recursive average pooling along the time dimension with reduction factor $r$:
+ \begin{equation}
+   \mathbf{X}^{(s)} = \mathrm{AvgPool}_{r^s}\!\left(\tilde{\mathbf{X}}\right) \in \mathbb{R}^{B \times \lfloor L/r^s \rfloor \times F}, \quad s = 0, 1, \ldots, S-1,
+ \end{equation}
+-with $\mathbf{X}^{(0)} = \tilde{\mathbf{X}}$. The default is $S=4$ and $r=2$; the sensitivity analysis varies $S$.
++with $\mathbf{X}^{(0)} = \tilde{\mathbf{X}}$. \revision{The revised base model uses $S=5$ and $r=2$. The original sensitivity analysis varies $S$ separately.}
+ 
+ \paragraph{Per-scale spectral filtering}
+ Each scale is filtered by a learnable complex-valued spectral mask. For scale $s$ with temporal length $L_s = \lfloor L / r^s \rfloor$, let $k = \lfloor L_s/2 \rfloor + 1$ be the number of one-sided frequency bins. The filter is parameterized by $\mathbf{H}^{(s)} \in \mathbb{R}^{F \times k \times 2}$, where the last dimension stores the real and imaginary parts of a complex weight. The filtered representation is
+@@ -406,7 +428,7 @@ The filtered representations $\{\mathbf{Y}^{(s)}\}$ are fused from coarsest to f
+ \begin{equation}
+   \mathbf{Y}^{(s)} \leftarrow \mathbf{Y}^{(s)} + \mathrm{DW1\times1}\!\left(\mathrm{Upsample}\!\left(\mathbf{Y}^{(s+1)},\, L_s\right)\right),
+ \end{equation}
+-where $\mathrm{Upsample}(\cdot, L_s)$ performs linear interpolation along the time axis to length $L_s$, and $\mathrm{DW1\times1}$ is a depthwise $1\times1$ convolution over the feature dimension that operates independently per variate (channel-wise). The fused finest-scale output is denoted $\mathbf{M} = \mathbf{Y}^{(0)} \in \mathbb{R}^{B \times L \times F}$.
++\revision{Here $\mathrm{Upsample}(\cdot,L_s)$ performs linear interpolation to length $L_s$. The operator $\mathrm{DW1\times1}$ denotes the implemented per-channel $1\times1$ convolution followed by GELU; fusion dropout is zero in the revised configuration.} The fused finest-scale output is denoted $\mathbf{M} = \mathbf{Y}^{(0)} \in \mathbb{R}^{B \times L \times F}$.
+ 
+ \paragraph{Parallel channel mixer}
+ When enabled, a lightweight multilayer perceptron operates along the feature dimension at each time step. Since $F=1$ in the reported experiments, this branch does not mix distinct hydraulic variables:
+@@ -414,7 +436,7 @@ When enabled, a lightweight multilayer perceptron operates along the feature dim
+   \mathbf{C} = \mathrm{LayerNorm}(\tilde{\mathbf{X}})\,\mathbf{W}_1 \xrightarrow{\mathrm{GELU}} \mathbf{W}_2 + \tilde{\mathbf{X}},
+   \label{eq:channel_mixer}
+ \end{equation}
+-where $\mathbf{W}_1 \in \mathbb{R}^{F \times 2F}$ and $\mathbf{W}_2 \in \mathbb{R}^{2F \times F}$ are shared across time steps. The final output of the multi-scale head is
++\revision{The affine layers include biases and have shapes $\mathbf{W}_1\in\mathbb{R}^{F\times d_c}$ and $\mathbf{W}_2\in\mathbb{R}^{d_c\times F}$, where $d_c=\max(4,2F)$; parameters are shared across time steps. With $F=1$, feature-wise LayerNorm removes input variation from the learned correction, so this branch must not be interpreted as learned temporal filtering.} The final output of the multi-scale head is
+ \begin{equation}
+   \mathbf{P} = \tilde{\mathbf{X}} + \mathbf{M} + \mathbf{C} \in \mathbb{R}^{B \times L \times F},
+ \end{equation}
+@@ -424,15 +446,17 @@ preserving the temporal length for the subsequent tokenization step. When the mi
+ \subsection{Patch Tokenization}
+ \label{sec:tokenization}
+ 
+-The enriched representation $\mathbf{P}$ is segmented into non-overlapping patches of length $p$ via a grouped $1\times1$ convolution that maps each patch to a $d_{\text{model}}$-dimensional token:
++\revision{The enriched representation $\mathbf{P}$ is segmented into overlapping temporal patches of length $p=16$ and stride $q=8$. Each patch is projected to $d_{\mathrm{model}}=256$ dimensions. With right-end padding to retain the final partial patch, the token count is
+ \begin{equation}
+-  \mathbf{E} = \mathrm{PatchEmbed}(\mathbf{P}) \in \mathbb{R}^{B \times N_{\mathrm{patch}} \times d_{\text{model}}}, \quad N_{\mathrm{patch}} = \lfloor L/p \rfloor,
++ \mathbf{E}=\mathrm{PatchEmbed}_{p,q}(\mathbf{P}),\qquad
++ N_{\mathrm{patch}}=\left\lceil\frac{L-p}{q}\right\rceil+1.
+ \end{equation}
+-where $p=5$ is the patch size. Positional information is injected by adding a learned positional encoding $\mathbf{PE} \in \mathbb{R}^{N_{\mathrm{patch}} \times d_{\text{model}}}$:
++For $L=50$, this gives six tokens.}
++\revision{The revised configuration adds sinusoidal input position encoding and uses rotary positions in attention.} \revision{The sinusoidal encoding is denoted $\mathbf{PE}\in\mathbb{R}^{N_{\mathrm{patch}}\times d_{\text{model}}}$:}
+ \begin{equation}
+   \mathbf{E} \leftarrow \mathbf{E} + \mathbf{PE}.
+ \end{equation}
+-In the channel-independent setting, each variate is processed independently; $F$ copies of $\mathbf{E}$ are stacked along the batch dimension, resulting in an effective batch size of $BF$.
++\revision{The evaluated task has $F=1$ and shared patching. No multivariate channel-independent result is claimed.}
+ 
+ % ──────────────────────────────────────────────────────────────────────────────
+ \subsection{Transformer Encoder}
+@@ -443,16 +467,10 @@ The encoder maps the token sequence $\mathbf{E}^{(0)} = \mathbf{E}$ to a memory
+   \mathbf{A}^{(n)} &= \mathbf{E}^{(n-1)} + \mathrm{MHA}\!\left(\mathrm{RMSNorm}\!\left(\mathbf{E}^{(n-1)}\right)\right), \label{eq:enc_attn} \\
+   \mathbf{E}^{(n)} &= \mathbf{A}^{(n)} + \mathrm{FFN}\!\left(\mathrm{RMSNorm}\!\left(\mathbf{A}^{(n)}\right)\right), \label{eq:enc_ffn}
+ \end{align}
+-where $\mathrm{MHA}$ denotes scaled dot-product multi-head self-attention with $n_h$ heads and $\mathrm{FFN}$ is a two-layer feed-forward network with GELU activation and hidden dimension $d_{\text{ff}}$. The encoder output $\mathbf{E}^{(N)} \in \mathbb{R}^{B \times N_{\mathrm{patch}} \times d_{\text{model}}}$ constitutes the \emph{encoder memory} $\mathbf{K} = \mathbf{V} = \mathbf{E}^{(N)}$, passed to the decoder cross-attention.
++where $\mathrm{MHA}$ denotes scaled dot-product multi-head self-attention with $n_h$ heads and $\mathrm{FFN}$ \revision{is the feed-forward block; the revised configuration uses SwiGLU with configured width $d_{\text{ff}}=256$}. The encoder output $\mathbf{E}^{(N)} \in \mathbb{R}^{B \times N_{\mathrm{patch}} \times d_{\text{model}}}$ constitutes the \emph{encoder memory} $\mathbf{K} = \mathbf{V} = \mathbf{E}^{(N)}$, passed to the decoder cross-attention.
+ 
+-\paragraph{MoE FFN (optional)}
+-The FFN in Eq.~\eqref{eq:enc_ffn} can be replaced by a sparse MoE~\cite{seman2026sparse} module with $E$ expert networks. A router computes input-conditional gates via
+-\begin{equation}
+-  \mathbf{g} = \mathrm{top\text{-}k}\!\left(\mathrm{softmax}\!\left(\mathrm{MeanPool}(\mathbf{A}^{(n)})\,\mathbf{W}_r\right)\right),
+-\end{equation}
+-dispatching each sample to $k$ experts. Expert outputs are combined as $\hat{\mathbf{A}} = \sum_{e=1}^{k} g_e\,\mathrm{Expert}_e(\mathbf{A}^{(n)})$. A load-balancing auxiliary loss $\mathcal{L}_{\text{lb}}$ is added to the training objective to prevent expert collapse.
++\revision{The evaluated revised model uses a SwiGLU feed-forward block. Mixture-of-experts routing is disabled, so no routing or load-balancing loss is used.}
+ 
+-% ──────────────────────────────────────────────────────────────────────────────
+ \subsection{Transformer Decoder}
+ \label{sec:decoder}
+ 
+@@ -469,14 +487,8 @@ Each decoder layer $m \in \{1,\ldots,M\}$ applies:
+ \end{align}
+ where $\mathrm{MMHA}$ is masked multi-head self-attention applying a causal mask to prevent positions from attending to future positions, and $\mathrm{CA}$ is the cross-attention module with queries $\mathbf{Q} = \mathrm{RMSNorm}(\mathbf{B}^{(m)})$ and keys and values from encoder memory.
+ 
+-\paragraph{Scheduled sampling}
+-During training, teacher forcing is applied with a linearly decaying mixing ratio. At epoch $e$ the probability of using the ground-truth token as the decoder input is
+-\begin{equation}
+-  \tau(e) = \max\!\left(0,\; 0.95 - \frac{e}{E_{\text{total}}}\right),
+-\end{equation}
+-where $E_{\text{total}}$ is the total number of training epochs. This schedules a smooth transition from full teacher forcing to free-running inference.
++\revision{The revised base-model experiment uses the generative decoder without scheduled sampling. Its decoder label length is two for the five-step forecast horizon. No scheduled-sampling result is claimed for this experiment.}
+ 
+-% ──────────────────────────────────────────────────────────────────────────────
+ \subsection{Output Projection and Denormalization}
+ \label{sec:output}
+ 
+@@ -484,47 +496,41 @@ The last $H$ positions of the final decoder output $\mathbf{D}^{(M)}$ are projec
+ \begin{equation}
+   \hat{\mathbf{Z}} = \mathbf{D}^{(M)}_{-H:}\,\mathbf{W}_o + \mathbf{b}_o \in \mathbb{R}^{B \times H \times F},
+ \end{equation}
+-where $\mathbf{W}_o \in \mathbb{R}^{d_{\text{model}} \times F}$. The \texttt{RevIN} denormalization from Section~\ref{sec:revin} is then applied to recover $\hat{\mathbf{Y}}$.
++\revision{where $\mathbf{W}_o \in \mathbb{R}^{d_{\text{model}} \times F}$. In the revised model, the projected output $\hat{\mathbf{Z}}$ represents the residual $\hat{\mathbf{D}}$. The reference is restored according to Eq.~\eqref{eq:anchor_restore}, followed by inverse \texttt{RevIN}; denormalizing the residual alone would omit the forecast reference.}
+ 
+ % ──────────────────────────────────────────────────────────────────────────────
+ \subsection{Model Configuration}
+ \label{sec:config}
+ 
+-%Table~\ref{tab:hyperparams} summarizes the default hyperparameters used in experiments.
+-Table~\ref{tab:hyperparams} summarizes the default hyperparameter configuration adopted in the experiments. The model uses a compact representation dimension of $d_{\text{model}}=32$, four attention heads, and a feed-forward hidden dimension of $d_{\text{ff}}=256$. Both the encoder and decoder contain a single layer, providing a computationally efficient architecture while preserving the capacity to model temporal dependencies. 
+-
+-
+-\begin{table}[h]
++\begin{revisionblock}
++Table~\ref{tab:hyperparams} specifies the revised base-model experiment using the current Foreblocks implementation and the recovered notebook architecture. These settings replace the earlier descriptive defaults; they do not retroactively establish the configuration or evaluation protocol of every original result.
++\begin{table}[ht]
+ \centering
+-\caption{Default model hyperparameters.}
++\color{blue}
++\caption{Revised base-model configuration and matched training budget.}
+ \label{tab:hyperparams}
+-\begin{tabular}{lcc}
++\begin{tabular}{lc}
+ \toprule
+-\textbf{Hyperparameter} & \textbf{Symbol} & \textbf{Value} \\
++Hyperparameter & Value \\
+ \midrule
+-Model dimension        & $d_{\text{model}}$ & 32 \\
+-Number of heads        & $n_h$              & 4  \\
+-FFN hidden dimension   & $d_{\text{ff}}$    & 256 \\
+-Encoder layers         & $N$                & 1  \\
+-Decoder layers         & $M$                & 1  \\
+-Patch size             & $p$                & 5  \\
+-Pyramid scales         & $S$                & 4  \\
+-Pool factor            & $r$                & 2  \\
+-Dropout                & $\rho$             & 0.1 \\
+-Label length           & $\ell_{\text{label}}$ & $\lfloor H/2 \rfloor$ \\
+-Lookback length        & $L$                & 50 \\
+-Forecast horizon       & $H$                & 5  \\
++Model width / attention heads & 256 / 4 \\
++FFN width / activation & 256 / SwiGLU \\
++Encoder / decoder layers & 1 / 1 \\
++Patch length / stride & 16 / 8 \\
++Pyramid scales / pool factor & 5 / 2 \\
++Channel mixer & Enabled \\
++Dropout & 0.1 \\
++Lookback / horizon / label length & 50 / 5 / 2 \\
++Batch size / epochs & 512 / 20 \\
++Optimizer / learning rate & AdamW / $10^{-3}$ \\
++Weight decay & 0 \\
++Checkpoint & Lowest validation MSE \\
++Last-level residual reference & Enabled \\
+ \bottomrule
+ \end{tabular}
+ \end{table}
+-
+-The input sequences are divided into patches of size $p=5$, while the multiscale representation employs $S=4$ pyramid scales with a pooling factor of $r=2$. A dropout rate of $\rho=0.1$ is applied to mitigate overfitting. For forecasting, the model processes a lookback window of $L=50$ observations and predicts the subsequent $H=5$ time steps, with the decoder label length adaptively defined as $\ell_{\text{label}}=\lfloor H/2 \rfloor$. This default configuration is maintained across the experiments to ensure consistent and comparable evaluations.
+-
+-
+-% ─────────────────────────────────────────────────────────────────────────────
+-% Paste into your NeurIPS .tex file.
+-% Requires: amsmath, amssymb (standard in NeurIPS template)
+-% ─────────────────────────────────────────────────────────────────────────────
++All spectral and fusion parameters are materialized before optimizer construction. The matched uncentered control uses the same initialization of the backbone, minibatch seed, optimizer, epoch budget, and checkpoint policy. Last-level centering adds no trainable parameters; the revised model and its uncentered control each store 3,494,935 parameter elements. With one feature, the channel mixer is not evidence of cross-variable learning.
++\end{revisionblock}
+ 
+ \subsection{Transfer Learning via Causal Topology}
+ \label{sec:transfer}
+@@ -756,6 +762,9 @@ The ablation, sensitivity, benchmark, and transfer experiments operate in a stri
+ 
+ % ─────────────────────────────────────────────────────────────────────────────
+ \subsection{Ablation Study}
++
++\revision{This subsection reports the original model. Its numerical results and figures have not been regenerated with the last-level residual revision; they should not be interpreted as evaluations of the revised base forecaster.}
++
+ \label{sec:ablation}
+ 
+ We assess the contribution of two model components, the \texttt{MSConv} and \texttt{RevIN}, by training three model variants on the ONS dataset described in Section~\ref{sec:dataset}:
+@@ -766,7 +775,7 @@ We assess the contribution of two model components, the \texttt{MSConv} and \tex
+   \item \textbf{No\_revin}: the full model with both the normalization and denormalization steps of \texttt{RevIN} disabled, leaving the preprocessed series as input and output.
+ \end{itemize}
+ 
+-The ablation study uses a limited training budget to compare model components: each variant was trained for $E_{\text{total}} = 50$ epochs under identical hyperparameters (Table~\ref{tab:hyperparams}) and repeated across five random seeds. These validation errors characterize performance within that budget and are not estimates of fully converged performance. Validation MSE distributions are reported in Figure~\ref{fig:ablation_boxplot}. % and summarized in Table~\ref{tab:ablation_results}.
++The ablation study uses a limited training budget to compare model components: each variant was trained for $E_{\text{total}} = 50$ epochs under identical hyperparameters \revision{as described for the original study; Table~\ref{tab:hyperparams} now specifies the separate revised-model experiment} and repeated across five random seeds. These validation errors characterize performance within that budget and are not estimates of fully converged performance. Validation MSE distributions are reported in Figure~\ref{fig:ablation_boxplot}. % and summarized in Table~\ref{tab:ablation_results}.
+ 
+ \begin{figure}[!ht]
+   \centering
+@@ -806,9 +815,12 @@ The two components address distinct sources of error: \texttt{RevIN} corrects fo
+ 
+ % ─────────────────────────────────────────────────────────────────────────────
+ \subsection{MultiScale Pyramid Head: Sensitivity Analysis}
++
++\revision{This subsection reports the original model. Its numerical results and figures have not been regenerated with the last-level residual revision; they should not be interpreted as evaluations of the revised base forecaster.}
++
+ \label{sec:msconv_sensitivity}
+ 
+-Having established that \texttt{MSConv} improves both mean accuracy and training stability, we performed a grid search over its two principal structural hyperparameters: the number of pyramid scales $S \in \{3, 4, 5\}$ and the inclusion of the parallel channel mixer (mixer $\in \{\text{False}, \text{True}\}$). All other hyperparameters were held at the defaults of Table~\ref{tab:hyperparams}, and \texttt{RevIN} was enabled in all conditions. The sensitivity study also uses a limited number of training epochs to compare configurations. Each of the $3 \times 2 = 6$ configurations was evaluated over five random seeds; the resulting validation errors describe performance under this limited training budget. Results are reported in Figure~\ref{fig:msconv_sensitivity} and Table~\ref{tab:msconv_sensitivity}.
++Having established that \texttt{MSConv} improves both mean accuracy and training stability, we performed a grid search over its two principal structural hyperparameters: the number of pyramid scales $S \in \{3, 4, 5\}$ and the inclusion of the parallel channel mixer (mixer $\in \{\text{False}, \text{True}\}$). \revision{The original sensitivity study held its other hyperparameters fixed; these should not be equated with the revised-model settings in Table~\ref{tab:hyperparams}}, and \texttt{RevIN} was enabled in all conditions. The sensitivity study also uses a limited number of training epochs to compare configurations. Each of the $3 \times 2 = 6$ configurations was evaluated over five random seeds; the resulting validation errors describe performance under this limited training budget. Results are reported in Figure~\ref{fig:msconv_sensitivity} and Table~\ref{tab:msconv_sensitivity}.
+ 
+ \begin{figure*}[t]
+   \centering
+@@ -842,12 +854,15 @@ Increasing the number of scales from $S = 3$ to $S = 4$ reduces mean MSE with th
+ At $S=4$, enabling the mixer raises mean MSE from $0.0121$ to $0.0137$ and the standard deviation from $0.0008$ to $0.0055$. At $S=3$ and $S=5$, enabling the mixer lowers the mean MSE from $0.0132$ to $0.0128$ and from $0.0128$ to $0.0127$, respectively. These comparisons concern a single input variate; they do not demonstrate interactions between hydraulic variables.
+ 
+ \paragraph{Selected configuration}
+-The configuration $S = 4$, mixer=False achieves the lowest mean MSE ($0.0121$) and the smallest standard deviation ($0.0008$) across the grid, and is therefore adopted as the default in all subsequent experiments. The sensitivity result ($0.0121\pm0.0008$) and the full-model ablation result ($0.0130\pm0.0014$) are reported separately.
++The configuration $S = 4$, mixer=False achieves the lowest mean MSE ($0.0121$) and the smallest standard deviation ($0.0008$) across the grid, \revision{and was selected within that original sensitivity study. The revised base experiment uses the recovered notebook configuration in Table~\ref{tab:hyperparams}; it is not a continuation of this sensitivity table.} The sensitivity result ($0.0121\pm0.0008$) and the full-model ablation result ($0.0130\pm0.0014$) are reported separately.
+ The ablation and sensitivity studies use limited epoch budgets for component and configuration comparisons. Their errors should therefore be interpreted within their respective training budgets, separately from the benchmark results.
+ % RESUBMISSION: Report the exact sensitivity and benchmark epoch budgets.
+ 
+ \subsection{Benchmark comparison}
+ 
++\revision{This subsection reports the original model. Its numerical results and figures have not been regenerated with the last-level residual revision; they should not be interpreted as evaluations of the revised base forecaster.}
++
++
+ Table~\ref{tab:benchmark} presents the forecasting performance of the proposed model against 
+ the baseline models evaluated on the Salto do Fac{\~a}o univariate upstream-level task (\texttt{val\_nivelmontante}), with lookback $L=50$ hours and forecast horizon $H=5$ hours. Models are
+ ranked by MSE in ascending order. The benchmark comparison is a separate training experiment from the limited-epoch ablation and sensitivity studies. Differences in training budgets mean that its MSE should not be read as a repeat measurement of the full-model ablation or selected sensitivity configuration.
+@@ -861,7 +876,7 @@ ranked by MSE in ascending order. The benchmark comparison is a separate trainin
+ \toprule
+ \textbf{Model} & \textbf{MSE} & \textbf{RMSE} & \textbf{MAE} \\
+ \midrule
+-\textbf{Proposed}          & \textbf{0.0083} & \textbf{0.0910} & \textbf{0.0316} \\
++\revision{Original model}          & \textbf{0.0083} & \textbf{0.0910} & \textbf{0.0316} \\
+ PatchTST                   & 0.0087          & 0.0931          & 0.0376          \\
+ NBEATSx                    & 0.0104          & 0.1019          & 0.0721          \\
+ NBEATS                     & 0.0104          & 0.1019          & 0.0721          \\
+@@ -886,15 +901,15 @@ Informer                   & 0.2453          & 0.4953          & 0.3960
+ \end{tabular}
+ \end{table}
+ 
+-The proposed model achieves the lowest error across all three metrics, attaining an MSE of 
+-$0.0083$, RMSE of $0.0910$, and MAE of $0.0316$. Compared to the strongest baseline, 
+-PatchTST, the proposed model yields a relative MSE reduction of approximately $4.7\%$ and 
+-an MAE reduction of $16.0\%$. The performance gap widens considerably against recurrent 
+-architectures (LSTM, GRU) and classical Transformer variants (Informer, Autoformer, 
+-FEDformer), with MSE reductions exceeding one order of magnitude for the weakest baselines. 
++\revision{The original table reports point estimates of MSE 0.0083, RMSE 0.0910, and MAE 0.0316 for the original model, compared with 0.0087, 0.0931, and 0.0376 for PatchTST. The nominal relative MSE difference is approximately 4.7\%. This historical comparison does not establish paired statistical uncertainty or equal tuning budgets. The revised model is evaluated in Section~\ref{subsec:revised-base-results} under a separate matched validation protocol; its scores are not substituted into this table or compared directly with the historical PatchTST score.}
+ 
+ % ─────────────────────────────────────────────────────────────────────────────
++\input{revised_base_results.tex}
++
+ \subsection{Transfer Learning Analysis}
++
++\revision{This subsection reports the original model. Its numerical results and figures have not been regenerated with the last-level residual revision; they should not be interpreted as evaluations of the revised base forecaster.}
++
+ \label{subsec:transfer-learning-analysis}
+ 
+ To evaluate the effectiveness of transfer learning across geographically and dynamically related reservoirs, we compared models trained from scratch against models initialized with weights transferred from the \emph{mother} reservoir $r^*$ defined by Equation~\ref{eq:mother} and subsequently fine-tuned on each \emph{target} reservoir. The transfer source and the single-reservoir benchmark refer to the same reservoir, Salto do Fac{\~a}o. Source selection follows the maximum weighted out-strength rule in Section~\ref{sec:transfer}; the undirected Pearson correlation neighborhood in Section~\ref{sec:target_reservoir} is descriptive and is not a separate selection criterion.
+@@ -1030,7 +1045,10 @@ The transfer learning experiments demonstrate consistent improvements in validat
+ 
+ \section{Conclusion} \label{sec6}
+ 
+-This work introduced a multiscale Transformer-based framework for short-horizon hydrological reservoir forecasting, designed to address the challenges posed by non-stationarity, multi-scale temporal structure, and inter-reservoir dependencies inherent in real-world hydroelectric systems. The proposed architecture integrates reversible instance normalization, a spectral multi-scale pyramid head, and an efficient encoder-decoder Transformer backbone to produce accurate and stable forecasts from noisy hourly operational data.
++\revision{The revised base forecaster adds a last-observation residual reference to the multiscale Transformer. In the matched current-implementation experiment, mean validation MSE decreases from 0.008344 to 0.006748 across ten paired seeds, with no forecast ensemble. The centered no-pyramid control reaches 0.006941, and its difference from the revised multiscale model is not consistent across the confirmation and audit batches. These results support the residual formulation on this saved series; they do not establish a new advantage over PatchTST, physical-unit accuracy, source-selection superiority, or improved transfer performance. The original benchmark and transfer results below refer to the original model. Matched baseline benchmarking and transfer experiments with the revised model, using a separate final evaluation interval and verified preprocessing, remain necessary.}
++
++
++\revision{The original experiments studied a multiscale Transformer-based framework} for short-horizon hydrological reservoir forecasting, designed to address the challenges posed by non-stationarity, multi-scale temporal structure, and inter-reservoir dependencies inherent in real-world hydroelectric systems. The proposed architecture integrates reversible instance normalization, a spectral multi-scale pyramid head, and an efficient encoder-decoder Transformer backbone to produce accurate and stable forecasts from noisy hourly operational data.
+ 
+ The ablations evaluate \texttt{RevIN} and the pyramid head; they do not isolate the effect of the fixed preprocessing pipeline. In particular, reversible instance normalization proved essential for mitigating distribution shift, yielding the largest reduction in validation error, while the multi-scale pyramid head improved both accuracy and training stability by capturing temporal patterns across multiple resolutions. Sensitivity analysis confirmed that an appropriately configured multi-scale representation significantly enhances forecasting robustness without introducing unnecessary model complexity.
+ 
+@@ -1068,6 +1086,11 @@ received a Ph.D. degree in Electrical Engineering from the Universidade do Estad
+ 
+ 
+ 
++\ifreviewresponses
++\onecolumn
++\input{reviewer_model_response.tex}
++\fi
++
+ \EOD
+ 
+ \end{document}

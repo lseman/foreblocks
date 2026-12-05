@@ -1,0 +1,273 @@
+{
+  "status": "complete",
+  "lookback": 50,
+  "horizon": 5,
+  "arima_grid": [
+    [
+      0,
+      0,
+      0,
+      "c"
+    ],
+    [
+      0,
+      0,
+      1,
+      "c"
+    ],
+    [
+      0,
+      1,
+      0,
+      "n"
+    ],
+    [
+      0,
+      1,
+      1,
+      "n"
+    ],
+    [
+      1,
+      0,
+      0,
+      "c"
+    ],
+    [
+      1,
+      0,
+      1,
+      "c"
+    ],
+    [
+      1,
+      1,
+      0,
+      "n"
+    ],
+    [
+      1,
+      1,
+      1,
+      "n"
+    ],
+    [
+      2,
+      0,
+      0,
+      "c"
+    ],
+    [
+      2,
+      0,
+      1,
+      "c"
+    ],
+    [
+      2,
+      1,
+      0,
+      "n"
+    ],
+    [
+      2,
+      1,
+      1,
+      "n"
+    ],
+    [
+      4,
+      0,
+      0,
+      "c"
+    ],
+    [
+      4,
+      0,
+      1,
+      "c"
+    ],
+    [
+      4,
+      1,
+      0,
+      "n"
+    ],
+    [
+      4,
+      1,
+      1,
+      "n"
+    ],
+    [
+      0,
+      1,
+      0,
+      "t"
+    ]
+  ],
+  "ar_lags": [
+    1,
+    6,
+    12,
+    24,
+    50
+  ],
+  "ridge_penalties": [
+    0.0,
+    0.001,
+    0.1,
+    10.0
+  ],
+  "statsmodels": "0.15.0",
+  "numpy": "2.5.5",
+  "data_sha256": "2510894dec6a6d7cbcaa577d6073b2044061f65a9d3b76dba13056f0ac528a4f",
+  "source_sha256": "c4f5b14e3e4be342a42a23123352dbd94c4e7f6da6f243e4d10dc6998d609e03",
+  "protocol_sha256": "d46c6ec5cbd41aced280f02fa82f46138bf1667182494ffeb9fdf4baa8374170",
+  "selection": "minimum inner MSE; original interval is shared tuning/scoring validation",
+  "inference_history": "only the last 50 observations; frozen training-fitted coefficients",
+  "scale": "saved-array scale; float32 source promoted to float64 for classical fitting",
+  "failures_retained": true,
+  "partitions": [
+    {
+      "name": "original",
+      "train_windows": 5568,
+      "inner_origins": 1388,
+      "scoring_origins": 1388,
+      "raw_training_end_exclusive": 5622,
+      "score_origin_range": [
+        5572,
+        6959
+      ],
+      "arima_order": [
+        1,
+        0,
+        1,
+        "c"
+      ],
+      "arima_parameters": {
+        "parameters": [
+          -0.0005191205188654414,
+          0.9991913354080669,
+          0.7705150275298823,
+          0.00046118331644761333
+        ],
+        "mean": 0.0027186798090779473,
+        "scale": 1.0216944738036486,
+        "converged": true,
+        "warnings": [],
+        "fit_method": "maximum likelihood; maxiter200 then fixed maxiter500 retry"
+      },
+      "arima_inner_mse": 0.006785253382952882,
+      "ar_lag": 1,
+      "ar_penalty": 0.001,
+      "ar_inner_mse": 0.00719808724031111
+    },
+    {
+      "name": "fold1",
+      "train_windows": 2784,
+      "inner_origins": 692,
+      "scoring_origins": 692,
+      "raw_training_end_exclusive": 2838,
+      "score_origin_range": [
+        3484,
+        4175
+      ],
+      "arima_order": [
+        2,
+        0,
+        0,
+        "c"
+      ],
+      "arima_parameters": {
+        "parameters": [
+          -0.14818265425754262,
+          1.9882066043269784,
+          -0.989394054619127,
+          0.00022564432178199436
+        ],
+        "mean": -0.0017691298602152171,
+        "scale": 0.3895863129901242,
+        "converged": true,
+        "warnings": [],
+        "fit_method": "maximum likelihood; maxiter200 then fixed maxiter500 retry"
+      },
+      "arima_inner_mse": 0.000689249541805185,
+      "ar_lag": 50,
+      "ar_penalty": 0.0,
+      "ar_inner_mse": 0.0005333117772831845
+    },
+    {
+      "name": "fold2",
+      "train_windows": 4176,
+      "inner_origins": 692,
+      "scoring_origins": 692,
+      "raw_training_end_exclusive": 4230,
+      "score_origin_range": [
+        4876,
+        5567
+      ],
+      "arima_order": [
+        4,
+        0,
+        0,
+        "c"
+      ],
+      "arima_parameters": {
+        "parameters": [
+          -1.2784032396140502e-07,
+          1.715283467393225,
+          -0.45608769385729553,
+          -0.30047782984074445,
+          0.04037952073937954,
+          0.00010287232398859977
+        ],
+        "mean": -0.016560605619087305,
+        "scale": 0.5459124303527968,
+        "converged": true,
+        "warnings": [
+          "Maximum Likelihood optimization failed to converge. Check mle_retvals"
+        ],
+        "fit_method": "maximum likelihood; maxiter200 then fixed maxiter500 retry"
+      },
+      "arima_inner_mse": 0.007888133673433658,
+      "ar_lag": 50,
+      "ar_penalty": 0.0,
+      "ar_inner_mse": 0.006471391895158662
+    },
+    {
+      "name": "fold3",
+      "train_windows": 5568,
+      "inner_origins": 692,
+      "scoring_origins": 692,
+      "raw_training_end_exclusive": 5622,
+      "score_origin_range": [
+        6268,
+        6959
+      ],
+      "arima_order": [
+        2,
+        0,
+        0,
+        "c"
+      ],
+      "arima_parameters": {
+        "parameters": [
+          -3.4096028756137146e-08,
+          1.9390659047891061,
+          -0.9400777039469341,
+          0.00011776299252440727
+        ],
+        "mean": 0.0027186798090779473,
+        "scale": 1.0216944738036486,
+        "converged": true,
+        "warnings": [],
+        "fit_method": "maximum likelihood; maxiter200 then fixed maxiter500 retry"
+      },
+      "arima_inner_mse": 9.084172210789736e-05,
+      "ar_lag": 50,
+      "ar_penalty": 0.0,
+      "ar_inner_mse": 6.753340814461967e-05
+    }
+  ]
+}

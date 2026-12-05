@@ -1,0 +1,3 @@
+
+plot_transfer_boxplot(df, save_path="msconv/transfer_vs_scratch_boxplot.pdf")
+plot_transfer_per_child(df, save_path="msconv/transfer_delta_mse_per_child.pdf")

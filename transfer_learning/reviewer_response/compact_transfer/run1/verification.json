@@ -1,0 +1,236 @@
+[
+  {
+    "prefix": "source0_30100",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "source1_30100",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "source2_30100",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "source3_30100",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "target0_scratch_30100",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "target0_graph_30100",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "target0_correlation_30100",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "target1_scratch_30100",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "target1_graph_30100",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "target1_correlation_30100",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "target2_scratch_30100",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "target2_graph_30100",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "target2_correlation_30100",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "source0_30101",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "source1_30101",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "source2_30101",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "source3_30101",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "target0_scratch_30101",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "target0_graph_30101",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "target0_correlation_30101",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "target1_scratch_30101",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "target1_graph_30101",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "target1_correlation_30101",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "target2_scratch_30101",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "target2_graph_30101",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "target2_correlation_30101",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "source0_30102",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "source1_30102",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "source2_30102",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "source3_30102",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "target0_scratch_30102",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "target0_graph_30102",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "target0_correlation_30102",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "target1_scratch_30102",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "target1_graph_30102",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "target1_correlation_30102",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "target2_scratch_30102",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "target2_graph_30102",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  },
+  {
+    "prefix": "target2_correlation_30102",
+    "strict_reload": true,
+    "scoring_predictions_match": true,
+    "selection_mse_match": true
+  }
+]

@@ -1,0 +1,20 @@
+[TransformerEncoder]
+  shape:     d_model=256 n_heads=4 layers=1 max_seq_len=5000 dropout=0.1
+  attention: standard pattern=uniform (layers=standard)
+  norm:      rms/pre final_norm=True
+  residual:  standard
+  patching:  shared len=16 stride=8
+  runtime:   share_layers=False gradient_checkpointing=False
+[TransformerDecoder]
+  shape:     d_model=256 n_heads=4 layers=1 max_seq_len=5000 dropout=0.1
+  attention: standard pattern=uniform (layers=standard)
+  norm:      rms/pre final_norm=True
+  residual:  standard
+  runtime:   share_layers=False gradient_checkpointing=False
+Training:   0%|          | 0/5 [00:00<?, ?epoch/s]Training:   0%|          | 0/5 [00:04<?, ?epoch/s, train=0.732, val=None, lr=0.001]Training:  20%|██        | 1/5 [00:04<00:17,  4.39s/epoch, train=0.732, val=None, lr=0.001]Training:  20%|██        | 1/5 [00:04<00:17,  4.39s/epoch, train=0.0348, val=None, lr=0.001]Training:  20%|██        | 1/5 [00:04<00:17,  4.39s/epoch, train=0.0298, val=None, lr=0.001]Training:  60%|██████    | 3/5 [00:04<00:02,  1.21s/epoch, train=0.0298, val=None, lr=0.001]Training:  60%|██████    | 3/5 [00:04<00:02,  1.21s/epoch, train=0.0237, val=None, lr=0.001]Training:  60%|██████    | 3/5 [00:04<00:02,  1.21s/epoch, train=0.0176, val=None, lr=0.001]Training: 100%|██████████| 5/5 [00:04<00:00,  1.59epoch/s, train=0.0176, val=None, lr=0.001]Training: 100%|██████████| 5/5 [00:04<00:00,  1.05epoch/s, train=0.0176, val=None, lr=0.001]
+{
+  "mse": 0.008453277871012688,
+  "rmse": 0.0919417090933853,
+  "mae": 0.031316034495830536,
+  "mape": 185.49115657806396
+}

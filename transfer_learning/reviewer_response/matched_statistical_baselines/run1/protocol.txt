@@ -1,0 +1,40 @@
+Matched persistence audit and statistical baselines — 5 December 2026
+
+Question: Is the persistence result incorrectly aligned/scaled, and how do
+classical baselines compare with the revised model on the exact same origins?
+Keep persistence visible: reviewers explicitly requested that reference.
+
+Freeze before evaluating the new candidates on scoring origins:
+1. Audit raw array offsets, target identity, float32 saved-array scale, all five
+   leads and aggregation. Persistence repeats each lookback's last observation.
+   Verify ARIMA(0,1,0) without drift reproduces it. Report original and three-fold
+   totals, not only the low-persistence-error subset (which is defined to favor
+   small persistence errors). Inspect lag-one correlation and lead-specific MSE.
+2. Reuse three existing temporal train/selection/scoring splits and exact saved
+   neural predictions, all 50-step lookbacks, five-step forecasts. Train model
+   coefficients only on training data; choose settings using the inner selection
+   segment only; do not refit on selection. Score only the selected models.
+3. ARIMA grid: p in {0,1,2,4}, d in {0,1}, q in {0,1}; d=0 includes a constant,
+   d=1 has no drift. Add ARIMA(0,1,0) with drift: 17 candidates in total per split.
+   Train-only normalization; all forecasts are restored to the saved-array scale.
+   Reinitialize/filter each 50-observation lookback using frozen training-fitted
+   parameters, then issue all five forecasts without future observations. This
+   matches neural inference history rather than giving ARIMA an expanding past.
+   Random-walk parameters have closed-form conditional estimates; other models
+   use statsmodels maximum likelihood, maxiter200, one fixed maxiter500 retry.
+   Record warnings/failures and exclude nonconverged or nonfinite candidates
+   from selection. The analytically fitted random walk is always available.
+4. Direct ridge AR grid: lags {1,6,12,24,50}, penalty {0,.001,.1,10}; fit train-only
+   multi-output regressions with training feature centering/scaling and intercept.
+   Choose minimum inner-selection MSE. No outer or high-regime selection.
+5. Original 80/20 comparison: train on the original training windows and choose
+   order/penalty on the same previously inspected, boundary-purged validation
+   used for neural checkpoint selection. This is explicitly a validation/tuning
+   comparison; the three-fold scoring comparison provides the separate-role check.
+6. Preserve all searches, fit coefficients, warnings, predictions and per-lead,
+   all/high/other-regime scores. Compare against every neural seed separately;
+   never ensemble predictions. Use the already-tested paired seed + within-fold
+   origin-block bootstrap (24/72/168, 2,000 replicates) where meaningful.
+7. Report all selected baselines even if they outperform the proposed model.
+   Do not remove persistence based on its ranking. Saved-data provenance limits
+   remain unchanged. No new architecture tuning or neural retraining in this run.

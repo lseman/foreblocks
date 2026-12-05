@@ -1,0 +1,12 @@
+# # save to pickle: xcorr_df, granger_df
+# import pickle
+# with open("xcorr_df.pkl", "wb") as f:
+#     pickle.dump(an.xcorr_df, f)
+# with open("granger_df.pkl", "wb") as f:
+#     pickle.dump(an.granger_df, f)
+import pickle
+# read from pickle
+with open("xcorr_df.pkl", "rb") as f:
+    xcorr_df = pickle.load(f)
+with open("granger_df.pkl", "rb") as f:
+    granger_df = pickle.load(f)

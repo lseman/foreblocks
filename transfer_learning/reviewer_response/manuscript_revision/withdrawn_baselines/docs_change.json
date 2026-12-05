@@ -1,0 +1,50 @@
+{
+  "document_url": "https://docs.google.com/document/d/1SaY4dlJXhi6z4o6HPpMn5iSYjCjpuEAZMooxNFgn5nQ",
+  "revision": "AHj4eMR1zfgVEoUTqE5ymeSz09NhHEkXdd9IHBR6gwz3V4ZpbWukZNHmHteF6Qwyv5DqwdV7jP445rN5YO1DbMTF24CNHnOswy2CS9rca2dH",
+  "changes": [
+    {
+      "start": 15869,
+      "end": 19695,
+      "text": "Response pending.\n\n",
+      "reason": "Reviewer 2 point 4: withdrawn comparison answer"
+    },
+    {
+      "start": 12177,
+      "end": 12881,
+      "text": "The added revised-base experiment retains the original training windows and removes those four validation origins from checkpoint selection and scoring, leaving 1,388 validation origins. Please see our response to Reviewer 1, point 5 for the complete model revision, matched experiment and its limitations. These are development-validation results; they do not establish the calendar boundaries or scoring provenance of the original Table 5 and Figures 11–14. Those historical dates, forecast counts and roles in graph construction, preprocessing and final evaluation still require verification. We do not claim that a new partition table or a separate historical test interval has already been verified.",
+      "reason": "Fix cross-reference to retained model response"
+    },
+    {
+      "start": 9614,
+      "end": 10439,
+      "text": "The architecture figure depicts the evaluated centering/restoration path, five spectral scales, overlapping 16/8 patches, the separate decoder input and the configured Transformer blocks. The original uncentered ablation and structural-sensitivity results have been replaced with matched studies of the revised model. The reviewer responses are maintained in this document and are not included in the manuscript PDF.",
+      "reason": "Retain architecture/ablation update; withdraw regime-study references"
+    },
+    {
+      "start": 6568,
+      "end": 7560,
+      "text": "",
+      "reason": "Remove withdrawn baseline/regime analysis"
+    },
+    {
+      "start": 5973,
+      "end": 6567,
+      "text": "",
+      "reason": "Remove withdrawn baseline/regime analysis"
+    },
+    {
+      "start": 5164,
+      "end": 5972,
+      "text": "",
+      "reason": "Remove withdrawn baseline/regime analysis"
+    },
+    {
+      "start": 1259,
+      "end": 2795,
+      "text": "Response pending.\n\n",
+      "reason": "Reviewer 1 point 4: withdrawn comparison answer"
+    }
+  ],
+  "verified_no_withdrawn_mentions_in_answers": true,
+  "original_reviewer_comments_preserved": 14
+}

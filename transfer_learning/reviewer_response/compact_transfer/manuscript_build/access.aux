@@ -1,0 +1,268 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyField@AuxAddToFields[1]{}
+\providecommand\HyField@AuxAddToCoFields[2]{}
+\citation{lowcarbonpower2025brazil}
+\citation{muniz2025time}
+\citation{mattos2025uneven}
+\citation{raulino2021assessment}
+\citation{buratto2025hybrid}
+\citation{SEMAN2026113939}
+\citation{hepex_brazil}
+\@writefile{toc}{\contentsline {section}{\numberline {I}Introduction}{1}{section.1}\protected@file@percent }
+\citation{shojaie2022granger}
+\citation{StefenonJ90}
+\citation{zhou2021informer}
+\citation{nie2023patchtst}
+\citation{kim2022revin}
+\citation{zhang2023mtpnet}
+\citation{zhou2024sdformer}
+\citation{xue2024card}
+\citation{xiang2020edl}
+\citation{jahangir2023hdl}
+\citation{peteleaza2023tide}
+\citation{modab2023attention}
+\citation{ambika2025novel}
+\citation{demiray2024enhancing}
+\citation{liu2025rnntotransformers}
+\citation{gu2025coupling}
+\citation{hussan2026}
+\citation{mansouri2025}
+\@writefile{toc}{\contentsline {section}{\numberline {II}Related Works}{2}{section.2}\protected@file@percent }
+\newlabel{sec2}{{II}{2}{Related Works}{section.2}{}}
+\citation{ddt2026}
+\citation{cheng2025}
+\citation{shan2025investigation}
+\citation{balakrishnan2025stacked}
+\citation{yemets2025}
+\citation{benchmark2025}
+\citation{zhao2026}
+\citation{salman2024}
+\citation{xu2023deep}
+\citation{ouyang2023dive}
+\citation{echternacht2025convolutional}
+\citation{duan2023hybrid}
+\citation{tang2025enhancing}
+\citation{gao2025dual}
+\citation{yao2023can}
+\citation{amornbunchornvej2021vlgc}
+\citation{delforge2022detecting}
+\citation{ombadi2020evaluation}
+\citation{runge2019detecting}
+\citation{runge2019inferring}
+\citation{assaad2022survey}
+\citation{miersch2025pcmci}
+\citation{sharma2022incorporating}
+\citation{fan2016hydrological}
+\citation{kolling2023advancing}
+\citation{ONS_Hydrological_Data}
+\@writefile{toc}{\contentsline {section}{\numberline {III}Dataset}{3}{section.3}\protected@file@percent }
+\newlabel{sec:dataset}{{III}{3}{Dataset}{section.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-A}}Source and Institutional Context}{3}{subsection.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-B}}Variables and Schema}{3}{subsection.3.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Summary of dataset schema ({\it  ONS Dados Hidr{\'a}ulicos Hor{\'a}rios}).}}{4}{table.caption.1}\protected@file@percent }
+\providecommand*\caption@xref[2]{\@setref\relax\@undefined{#1}}
+\newlabel{tab:dataset_schema}{{1}{4}{Summary of dataset schema (\textit {ONS Dados Hidr{\'a}ulicos Hor{\'a}rios})}{table.caption.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-C}}Data Split and Preprocessing}{4}{subsection.3.3}\protected@file@percent }
+\newlabel{sec:preprocessing}{{\mbox  {III-C}}{4}{Data Split and Preprocessing}{subsection.3.3}{}}
+\@writefile{toc}{\contentsline {paragraph}{\numberline {\mbox  {III-C}0a}Missing value treatment}{4}{paragraph.3.3.0.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{\numberline {\mbox  {III-C}0b}Preprocessing}{4}{paragraph.3.3.0.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{\numberline {\mbox  {III-C}0c}Temporal split}{4}{paragraph.3.3.0.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{\numberline {\mbox  {III-C}0d}Normalization}{4}{paragraph.3.3.0.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-D}}Data Treatment and Causal Filtering}{4}{subsection.3.4}\protected@file@percent }
+\newlabel{subsec:data-treatment}{{\mbox  {III-D}}{4}{Data Treatment and Causal Filtering}{subsection.3.4}{}}
+\@writefile{toc}{\contentsline {paragraph}{\numberline {\mbox  {III-D}0a}Causal Savitzky--Golay filtering}{4}{paragraph.3.4.0.1}\protected@file@percent }
+\citation{kim2022revin}
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Preprocessing of hourly upstream-level series: causal Savitzky--Golay smoothing followed by polynomial detrending fitted on the training partition and applied forward. OLS stands for Ordinary Least Squares, and CV stands for Cross-Validation.}}{5}{figure.caption.2}\protected@file@percent }
+\newlabel{fig:data_handling}{{1}{5}{Preprocessing of hourly upstream-level series: causal Savitzky--Golay smoothing followed by polynomial detrending fitted on the training partition and applied forward. OLS stands for Ordinary Least Squares, and CV stands for Cross-Validation}{figure.caption.2}{}}
+\@writefile{toc}{\contentsline {paragraph}{\numberline {\mbox  {III-D}0b}Training-fitted polynomial detrending}{5}{paragraph.3.4.0.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {IV}Methodology}{5}{section.4}\protected@file@percent }
+\newlabel{sec:methodology}{{IV}{5}{Methodology}{section.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-A}}Problem Formulation}{5}{subsection.4.1}\protected@file@percent }
+\newlabel{sec:problem}{{\mbox  {IV-A}}{5}{Problem Formulation}{subsection.4.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-B}}Reversible Instance Normalization}{5}{subsection.4.2}\protected@file@percent }
+\newlabel{sec:revin}{{\mbox  {IV-B}}{5}{Reversible Instance Normalization}{subsection.4.2}{}}
+\citation{kim2022revin}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces {\color  {blue}Evaluated architecture of the proposed model ($L=50$, $H=5$, $F=1$). Dashed paths carry the stored last-observation reference and RevIN context. The centered spectral head feeds both overlapping encoder patches and the decoder input; the projected residual forecast is restored to a normalized level before inverse RevIN (Eq.~\eqref  {eq:anchor_restore}).}}}{6}{figure.caption.3}\protected@file@percent }
+\newlabel{fig:arq}{{2}{6}{\revision {Evaluated architecture of the proposed model ($L=50$, $H=5$, $F=1$). Dashed paths carry the stored last-observation reference and RevIN context. The centered spectral head feeds both overlapping encoder patches and the decoder input; the projected residual forecast is restored to a normalized level before inverse RevIN (Eq.~\eqref {eq:anchor_restore}).}}{figure.caption.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-C}}{\color  {blue}Last-Level Residual Forecasting}}{6}{subsection.4.3}\protected@file@percent }
+\newlabel{sec:last-level}{{\mbox  {IV-C}}{6}{\revision {Last-Level Residual Forecasting}}{subsection.4.3}{}}
+\newlabel{eq:anchor_center}{{9}{6}{\revision {Last-Level Residual Forecasting}}{equation.9}{}}
+\newlabel{eq:anchor_restore}{{10}{6}{\revision {Last-Level Residual Forecasting}}{equation.10}{}}
+\citation{zhang2019root}
+\citation{zhou2021informer}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-D}}Multi-Scale Pyramid Head}{7}{subsection.4.4}\protected@file@percent }
+\newlabel{sec:multiscale}{{\mbox  {IV-D}}{7}{Multi-Scale Pyramid Head}{subsection.4.4}{}}
+\@writefile{toc}{\contentsline {paragraph}{\numberline {\mbox  {IV-D}0a}Pyramid construction}{7}{paragraph.4.4.0.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{\numberline {\mbox  {IV-D}0b}Per-scale spectral filtering}{7}{paragraph.4.4.0.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{\numberline {\mbox  {IV-D}0c}Coarse-to-fine hierarchical fusion}{7}{paragraph.4.4.0.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{\numberline {\mbox  {IV-D}0d}Parallel channel mixer}{7}{paragraph.4.4.0.4}\protected@file@percent }
+\newlabel{eq:channel_mixer}{{14}{7}{Parallel channel mixer}{equation.14}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-E}}Patch Tokenization}{7}{subsection.4.5}\protected@file@percent }
+\newlabel{sec:tokenization}{{\mbox  {IV-E}}{7}{Patch Tokenization}{subsection.4.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-F}}Transformer Encoder}{7}{subsection.4.6}\protected@file@percent }
+\newlabel{sec:encoder}{{\mbox  {IV-F}}{7}{Transformer Encoder}{subsection.4.6}{}}
+\newlabel{eq:enc_attn}{{18}{7}{Transformer Encoder}{equation.18}{}}
+\newlabel{eq:enc_ffn}{{19}{7}{Transformer Encoder}{equation.19}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-G}}Transformer Decoder}{8}{subsection.4.7}\protected@file@percent }
+\newlabel{sec:decoder}{{\mbox  {IV-G}}{8}{Transformer Decoder}{subsection.4.7}{}}
+\newlabel{eq:dec_self}{{21}{8}{Transformer Decoder}{equation.21}{}}
+\newlabel{eq:dec_cross}{{22}{8}{Transformer Decoder}{equation.22}{}}
+\newlabel{eq:dec_ffn}{{23}{8}{Transformer Decoder}{equation.23}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-H}}Output Projection and Denormalization}{8}{subsection.4.8}\protected@file@percent }
+\newlabel{sec:output}{{\mbox  {IV-H}}{8}{Output Projection and Denormalization}{subsection.4.8}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-I}}Model Configuration}{8}{subsection.4.9}\protected@file@percent }
+\newlabel{sec:config}{{\mbox  {IV-I}}{8}{Model Configuration}{subsection.4.9}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Proposed model configuration and matched training budget.}}{8}{table.caption.4}\protected@file@percent }
+\newlabel{tab:hyperparams}{{2}{8}{Proposed model configuration and matched training budget}{table.caption.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-J}}Transfer Learning via Causal Topology}{8}{subsection.4.10}\protected@file@percent }
+\newlabel{sec:transfer}{{\mbox  {IV-J}}{8}{Transfer Learning via Causal Topology}{subsection.4.10}{}}
+\@writefile{toc}{\contentsline {paragraph}{\numberline {\mbox  {IV-J}0a}Causal graph.}{8}{paragraph.4.10.0.1}\protected@file@percent }
+\newlabel{eq:best_lag}{{25}{8}{Causal graph}{equation.25}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Causal topology discovery methodology.}}{9}{figure.caption.5}\protected@file@percent }
+\newlabel{fig:causal}{{3}{9}{Causal topology discovery methodology}{figure.caption.5}{}}
+\newlabel{eq:granger_pmin}{{26}{9}{Causal graph}{equation.26}{}}
+\@writefile{toc}{\contentsline {paragraph}{\numberline {\mbox  {IV-J}0b}Mother node selection}{9}{paragraph.4.10.0.2}\protected@file@percent }
+\newlabel{eq:out_strength}{{27}{9}{Mother node selection}{equation.27}{}}
+\newlabel{eq:mother}{{28}{9}{Mother node selection}{equation.28}{}}
+\@writefile{toc}{\contentsline {paragraph}{\numberline {\mbox  {IV-J}0c}Base model training}{9}{paragraph.4.10.0.3}\protected@file@percent }
+\newlabel{eq:mother_train}{{29}{9}{Base model training}{equation.29}{}}
+\citation{tie2025research}
+\citation{fan2025optimising}
+\citation{hou2025short}
+\citation{wang2022prediction}
+\citation{wang2026temporal}
+\citation{stefenon2025adaptive}
+\citation{calvalho2025NBEATS}
+\citation{10938105}
+\citation{lin2025multi}
+\citation{11095688}
+\citation{StefenonJ91}
+\citation{STEFENON2024109876}
+\citation{nazir2025enhancing}
+\citation{gong2026adaptive}
+\citation{gong2025parallel}
+\citation{li2026he}
+\citation{StefenonJ88}
+\citation{shojaie2022granger}
+\@writefile{toc}{\contentsline {paragraph}{\numberline {\mbox  {IV-J}0d}Child fine-tuning}{10}{paragraph.4.10.0.4}\protected@file@percent }
+\newlabel{eq:child_finetune}{{31}{10}{Child fine-tuning}{equation.31}{}}
+\@writefile{toc}{\contentsline {paragraph}{\numberline {\mbox  {IV-J}0e}Complexity}{10}{paragraph.4.10.0.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-K}}Models Used for Comparative Analysis}{10}{subsection.4.11}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-L}}Metrics for Comparison}{10}{subsection.4.12}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {V}Results}{10}{section.5}\protected@file@percent }
+\newlabel{sec5}{{V}{10}{Results}{section.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-A}}Causality Analysis}{10}{subsection.5.1}\protected@file@percent }
+\newlabel{subsec:causality-analysis}{{\mbox  {V-A}}{10}{Causality Analysis}{subsection.5.1}{}}
+\@writefile{toc}{\contentsline {paragraph}{\numberline {\mbox  {V-A}0a}Methodology}{10}{paragraph.5.1.0.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{\numberline {\mbox  {V-A}0b}Directed causality adjacency matrix}{11}{paragraph.5.1.0.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Directed causality adjacency matrix for the top 40 nodes ranked by outgoing causal strength. Rows represent source nodes and columns represent target nodes; color intensity encodes causal strength, defined as the absolute cross-correlation at the optimal lag.}}{11}{figure.caption.6}\protected@file@percent }
+\newlabel{fig:causality-heatmap}{{4}{11}{Directed causality adjacency matrix for the top 40 nodes ranked by outgoing causal strength. Rows represent source nodes and columns represent target nodes; color intensity encodes causal strength, defined as the absolute cross-correlation at the optimal lag}{figure.caption.6}{}}
+\@writefile{toc}{\contentsline {paragraph}{\numberline {\mbox  {V-A}0c}Clustered causal structure}{11}{paragraph.5.1.0.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Clustered causality adjacency matrix reordered by hierarchical clustering based on cosine similarity of outgoing causal profiles. Block structures reflect groups of nodes with similar dependency patterns.}}{11}{figure.caption.7}\protected@file@percent }
+\newlabel{fig:causality-heatmap-clustered}{{5}{11}{Clustered causality adjacency matrix reordered by hierarchical clustering based on cosine similarity of outgoing causal profiles. Block structures reflect groups of nodes with similar dependency patterns}{figure.caption.7}{}}
+\@writefile{toc}{\contentsline {paragraph}{\numberline {\mbox  {V-A}0d}Distribution of causal influence}{11}{paragraph.5.1.0.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{\numberline {\mbox  {V-A}0e}Implications for modeling}{11}{paragraph.5.1.0.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-B}}Experimental Target: Salto do Fac{\~a}o Reservoir}{11}{subsection.5.2}\protected@file@percent }
+\newlabel{sec:target_reservoir}{{\mbox  {V-B}}{11}{Experimental Target: Salto do Fac{\~a}o Reservoir}{subsection.5.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces Correlation network centered on S.~do Fac{\~a}o (orange node). Each green node is a reservoir whose upstream level series exhibits non-trivial Pearson correlation with S.~do Fac{\~a}o; edge thickness is proportional to $|\rho _{ij}|$. Values in parentheses are Pearson $\rho $ coefficients.}}{12}{figure.caption.8}\protected@file@percent }
+\newlabel{fig:correlation_network}{{6}{12}{Correlation network centered on S.~do Fac{\~a}o (orange node). Each green node is a reservoir whose upstream level series exhibits non-trivial Pearson correlation with S.~do Fac{\~a}o; edge thickness is proportional to $|\rho _{ij}|$. Values in parentheses are Pearson $\rho $ coefficients}{figure.caption.8}{}}
+\@writefile{toc}{\contentsline {paragraph}{\numberline {\mbox  {V-B}0a}Correlation network}{12}{paragraph.5.2.0.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{\numberline {\mbox  {V-B}0b}Network structure}{12}{paragraph.5.2.0.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{\numberline {\mbox  {V-B}0c}Univariate forecasting setting}{12}{paragraph.5.2.0.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-C}}{\color  {blue}Forecasting Performance of the Proposed Model}}{12}{subsection.5.3}\protected@file@percent }
+\newlabel{subsec:benchmark}{{\mbox  {V-C}}{12}{\revision {Forecasting Performance of the Proposed Model}}{subsection.5.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces {\color  {blue}Forecasting errors on the Salto do Fac\~ao upstream-level task ($L=50$ h, $H=5$ h). The proposed model's entries are ten-run mean metrics on 1,388 validation origins. Comparison models use different evaluation protocols. Bold identifies the proposed model. Errors are on the preprocessed series scale.}}}{12}{table.caption.9}\protected@file@percent }
+\newlabel{tab:benchmark}{{3}{12}{\revision {Forecasting errors on the Salto do Fac\~ao upstream-level task ($L=50$ h, $H=5$ h). The proposed model's entries are ten-run mean metrics on 1,388 validation origins. Comparison models use different evaluation protocols. Bold identifies the proposed model. Errors are on the preprocessed series scale.}}{table.caption.9}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-D}}{\color  {blue}Ablation Study}}{12}{subsection.5.4}\protected@file@percent }
+\newlabel{sec:ablation}{{\mbox  {V-D}}{12}{\revision {Ablation Study}}{subsection.5.4}{}}
+\newlabel{subsec:revised-base-results}{{\mbox  {V-D}}{12}{\revision {Ablation Study}}{subsection.5.4}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces {\color  {blue}Proposed-model ablations: mean and sample standard deviation of validation MSE over ten separately scored runs per configuration.}}}{12}{table.caption.11}\protected@file@percent }
+\newlabel{tab:ablation_results}{{4}{12}{\revision {Proposed-model ablations: mean and sample standard deviation of validation MSE over ten separately scored runs per configuration.}}{table.caption.11}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces {\color  {blue}Matched ablations of the proposed model: validation MSE over ten paired seeds per configuration, with 20 training epochs per run. Points show every seed; boxes show quartiles and the median; whiskers extend to the most extreme observations within $1.5$ interquartile ranges. Errors use the saved-array scale.}}}{13}{figure.caption.10}\protected@file@percent }
+\newlabel{fig:ablation_boxplot}{{7}{13}{\revision {Matched ablations of the proposed model: validation MSE over ten paired seeds per configuration, with 20 training epochs per run. Points show every seed; boxes show quartiles and the median; whiskers extend to the most extreme observations within $1.5$ interquartile ranges. Errors use the saved-array scale.}}{figure.caption.10}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-E}}Transfer Learning Analysis}{13}{subsection.5.5}\protected@file@percent }
+\newlabel{subsec:transfer-learning-analysis}{{\mbox  {V-E}}{13}{Transfer Learning Analysis}{subsection.5.5}{}}
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {\mbox  {V-E}1}Source Selection and Training Protocol}{13}{subsubsection.5.5.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {\mbox  {V-E}2}Accuracy and Training Cost}{13}{subsubsection.5.5.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {5}{\ignorespaces Transfer comparison with the proposed model: scoring MSE, mean $\pm $ sample standard deviation over three paired seeds. Each run scores 1,399 origins and five leads on the saved-array scale. Bold indicates the lowest unrounded mean in each row. Graph transfer uses Salto do Fac{\~a}o for all targets.}}{14}{table.caption.12}\protected@file@percent }
+\newlabel{tab:compact-transfer}{{5}{14}{Transfer comparison with the proposed model: scoring MSE, mean $\pm $ sample standard deviation over three paired seeds. Each run scores 1,399 origins and five leads on the saved-array scale. Bold indicates the lowest unrounded mean in each row. Graph transfer uses Salto do Fac{\~a}o for all targets}{table.caption.12}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {8}{\ignorespaces Rolling fifth-lead forecasts on the three transfer targets for scratch, graph-source initialization, and correlation-source initialization. The first declared paired seed (30100) is shown for all methods. Left: the full scoring interval; right: the first 168 scoring origins. Each prediction is aligned to observation index $o+4$ for forecast origin $o$; predictions are not averaged across leads or seeds. Curves use the saved-array scale.}}{14}{figure.caption.13}\protected@file@percent }
+\newlabel{fig:compact-transfer-forecasts}{{8}{14}{Rolling fifth-lead forecasts on the three transfer targets for scratch, graph-source initialization, and correlation-source initialization. The first declared paired seed (30100) is shown for all methods. Left: the full scoring interval; right: the first 168 scoring origins. Each prediction is aligned to observation index $o+4$ for forecast origin $o$; predictions are not averaged across leads or seeds. Curves use the saved-array scale}{figure.caption.13}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {VI}Conclusion}{14}{section.6}\protected@file@percent }
+\newlabel{sec6}{{VI}{14}{Conclusion}{section.6}{}}
+\bibstyle{ieeetr}
+\bibdata{references}
+\bibcite{lowcarbonpower2025brazil}{1}
+\bibcite{muniz2025time}{2}
+\bibcite{mattos2025uneven}{3}
+\bibcite{raulino2021assessment}{4}
+\bibcite{buratto2025hybrid}{5}
+\bibcite{SEMAN2026113939}{6}
+\bibcite{hepex_brazil}{7}
+\bibcite{shojaie2022granger}{8}
+\bibcite{StefenonJ90}{9}
+\bibcite{zhou2021informer}{10}
+\bibcite{nie2023patchtst}{11}
+\bibcite{kim2022revin}{12}
+\bibcite{zhang2023mtpnet}{13}
+\bibcite{zhou2024sdformer}{14}
+\bibcite{xue2024card}{15}
+\bibcite{xiang2020edl}{16}
+\bibcite{jahangir2023hdl}{17}
+\bibcite{peteleaza2023tide}{18}
+\bibcite{modab2023attention}{19}
+\bibcite{ambika2025novel}{20}
+\bibcite{demiray2024enhancing}{21}
+\bibcite{liu2025rnntotransformers}{22}
+\bibcite{gu2025coupling}{23}
+\bibcite{hussan2026}{24}
+\bibcite{mansouri2025}{25}
+\bibcite{ddt2026}{26}
+\bibcite{cheng2025}{27}
+\bibcite{shan2025investigation}{28}
+\bibcite{balakrishnan2025stacked}{29}
+\bibcite{yemets2025}{30}
+\bibcite{benchmark2025}{31}
+\bibcite{zhao2026}{32}
+\bibcite{salman2024}{33}
+\bibcite{xu2023deep}{34}
+\bibcite{ouyang2023dive}{35}
+\bibcite{echternacht2025convolutional}{36}
+\bibcite{duan2023hybrid}{37}
+\bibcite{tang2025enhancing}{38}
+\@writefile{toc}{\contentsline {section}{REFERENCES}{15}{section*.14}\protected@file@percent }
+\bibcite{gao2025dual}{39}
+\bibcite{yao2023can}{40}
+\bibcite{amornbunchornvej2021vlgc}{41}
+\bibcite{delforge2022detecting}{42}
+\bibcite{ombadi2020evaluation}{43}
+\bibcite{runge2019detecting}{44}
+\bibcite{runge2019inferring}{45}
+\bibcite{assaad2022survey}{46}
+\bibcite{miersch2025pcmci}{47}
+\bibcite{sharma2022incorporating}{48}
+\bibcite{fan2016hydrological}{49}
+\bibcite{kolling2023advancing}{50}
+\bibcite{ONS_Hydrological_Data}{51}
+\bibcite{zhang2019root}{52}
+\bibcite{tie2025research}{53}
+\bibcite{fan2025optimising}{54}
+\bibcite{hou2025short}{55}
+\bibcite{wang2022prediction}{56}
+\bibcite{wang2026temporal}{57}
+\bibcite{stefenon2025adaptive}{58}
+\bibcite{calvalho2025NBEATS}{59}
+\bibcite{10938105}{60}
+\bibcite{lin2025multi}{61}
+\bibcite{11095688}{62}
+\bibcite{StefenonJ91}{63}
+\bibcite{STEFENON2024109876}{64}
+\bibcite{nazir2025enhancing}{65}
+\bibcite{gong2026adaptive}{66}
+\bibcite{gong2025parallel}{67}
+\bibcite{li2026he}{68}
+\bibcite{StefenonJ88}{69}
+\@writefile{toc}{\contentsline {subsection}{Laio Oriel Seman}{16}{section*.15}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{Stefano Frizzo Stefenon}{17}{section*.15}\protected@file@percent }
+\gdef \@abspage@last{17}

@@ -1,0 +1,46 @@
+▶ DeepAR ... ┏━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━┓
+┃   ┃ Name                ┃ Type             ┃ Params ┃ Mode  ┃ FLOPs ┃
+┡━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━┩
+│ 0 │ loss                │ DistributionLoss │      5 │ train │     0 │
+│ 1 │ valid_loss          │ MAE              │      0 │ train │     0 │
+│ 2 │ hist_cat_embeddings │ ModuleList       │      0 │ train │     0 │
+│ 3 │ futr_cat_embeddings │ ModuleList       │      0 │ train │     0 │
+│ 4 │ stat_cat_embeddings │ ModuleList       │      0 │ train │     0 │
+│ 5 │ padder_train        │ ConstantPad1d    │      0 │ train │     0 │
+│ 6 │ scaler              │ TemporalNorm     │      0 │ train │     0 │
+│ 7 │ hist_encoder        │ LSTM             │  199 K │ train │     0 │
+│ 8 │ decoder             │ MLP              │    387 │ train │     0 │
+└───┴─────────────────────┴──────────────────┴────────┴───────┴───────┘
+Trainable params: 199 K                                                         
+Non-trainable params: 5                                                         
+Total params: 199 K                                                             
+Total estimated model params size (MB): 0.798                                   
+Modules in train mode: 11                                                       
+Modules in eval mode: 0                                                         
+Total FLOPs: 0                                                                  
+Epoch 4/-2 ━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s v_num: 40.000      
+                                                             train_loss_step:   
+                                                             1.353              
+                                                             train_loss_epoch:  
+                                                             1.353 valid_loss:  
+                                                             0.394              
+Predicting ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1/1 0:00:00 • 0:00:00 0.00it/s 
+ok (1.2s, 1400 pts)
+
+================================================================================
+RESULTS (Normalized Space)
+================================================================================
+         RMSE    MSE    MAE     MAPE   Time  Training_Time  Inference_Time   N_Points
+DeepAR 0.2505 0.0627 0.1786 952.5858 1.2476         1.1240          0.0249 1,400.0000
+
+================================================================================
+RESULTS (Original Scale)
+================================================================================
+         RMSE    MSE    MAE     MAPE   Time  Training_Time  Inference_Time   N_Points
+DeepAR 0.2505 0.0627 0.1786 952.5858 1.2476         1.1240          0.0249 1,400.0000
+
+================================================================================
+BEST MODELS
+================================================================================
+Normalized: DeepAR  (RMSE=0.2505)
+Original:   DeepAR  (RMSE=0.2505)

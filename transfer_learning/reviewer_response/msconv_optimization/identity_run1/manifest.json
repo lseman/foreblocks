@@ -1,0 +1,59 @@
+{
+  "status": "complete",
+  "configs": {
+    "optimizer_ready": {
+      "variant": "optimizer_ready",
+      "lr": 0.001
+    },
+    "identity4": {
+      "variant": "single_residual4",
+      "lr": 0.001,
+      "identity": true
+    },
+    "identity5": {
+      "variant": "identity5",
+      "lr": 0.001,
+      "identity": true
+    },
+    "identity4_headlr10": {
+      "variant": "single_residual4",
+      "lr": 0.001,
+      "identity": true,
+      "head_lr": 0.01
+    },
+    "identity4_lr3e4": {
+      "variant": "single_residual4",
+      "lr": 0.0003,
+      "identity": true
+    },
+    "scales4_conv": {
+      "variant": "scales4_conv",
+      "lr": 0.001
+    },
+    "no_msconv": {
+      "variant": "optimizer_ready",
+      "lr": 0.001,
+      "remove": true
+    }
+  },
+  "screen_seeds": [
+    1000,
+    1001,
+    1002
+  ],
+  "confirmation_seeds": [
+    3000,
+    3001,
+    3002,
+    3003,
+    3004
+  ],
+  "epochs": 20,
+  "metric": "Minimum boundary-purged validation MSE across all 20 equal-budget checkpoints",
+  "limitations": "Validation-driven model and epoch selection, no untouched test-set claim",
+  "source": "S.DO FAC\u00c3O",
+  "library": "/data/dev/foreblocks/src/foreblocks/__init__.py",
+  "rationale": "Initial optimizer coverage fix gives negligible accuracy improvement; test identity-start fusion and checkpoint selection",
+  "runner_sha256": "ddf432d1e445680ee0f270cb36ecb83514d014d17addbecc18a2d3a076c68f0e",
+  "selected": "scales4_conv"
+}

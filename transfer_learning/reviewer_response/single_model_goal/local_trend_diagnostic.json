@@ -1,0 +1,22 @@
+[
+  {
+    "slope_lookback": 0,
+    "validation_mse": 0.007248591948082708
+  },
+  {
+    "slope_lookback": 1,
+    "validation_mse": 0.01325867716694604
+  },
+  {
+    "slope_lookback": 3,
+    "validation_mse": 0.009550207806177562
+  },
+  {
+    "slope_lookback": 5,
+    "validation_mse": 0.008367714572696208
+  },
+  {
+    "slope_lookback": 10,
+    "validation_mse": 0.007965151089556857
+  }
+]

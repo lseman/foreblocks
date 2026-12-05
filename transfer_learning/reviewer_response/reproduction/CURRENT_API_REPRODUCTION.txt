@@ -1,0 +1,115 @@
+Original notebook reproduction using the current Foreblocks API
+5 December 2026
+
+Authoritative experiment source: transfer.ipynb. Runtime API: /data/dev/foreblocks/src.
+The original notebook has not been edited. Historical library snapshots were
+diagnostic only and are not the chosen runtime. The earlier 64/16/20 d_model64
+source-selection pilot is not evidence about reproducing the paper.
+
+IMPLEMENTATION
+new_api.py imports /data/dev/foreblocks/src explicitly and asserts that path.
+It reuses the notebook's windowing, seed formulas, epoch budgets and original
+cascade functions, and ports the model factory to current public modules.
+Model source hashes and data hashes are stored in manifests.
+
+Recovered source-run settings: L50/H5; batch512; seed1000; five epochs;
+80/20 split AFTER constructing windows; encoder/decoder one layer each;
+d_model256, four attention heads, ff256, dropout0.1, RMSNorm, standard attention;
+encoder patches16/stride8; decoder unpatched, informer mode, label length2;
+RevIN plus five-scale spectral head with channel mixer. These head settings
+are the notebook constructor defaults, not the manuscript's selected4/mixerFalse.
+The old stack used sinusoidal input encoding plus attention RoPE and Xavier
+linear initialization. The port sets both explicitly instead of inheriting
+new RoPE-only/Gaussian/depth-scaled defaults. Different module implementations
+and RNG consumption remain, so identical seeds do not imply identical weights.
+
+SOURCE RESULT
+Saved notebook: MSE 0.008279931732 (paper rounds to0.0083).
+New-API seed1000: MSE 0.009103741497.
+Difference: 9.95% higher. Exact numerical reproduction is NOT established.
+
+Prespecified seed1000..1004 checks (all retained; no winner selected):
+ seed      mse     rmse      mae       mape
+ 1000 0.009104 0.095414 0.032663 127.275014
+ 1001 0.012493 0.111772 0.042788 355.169940
+ 1002 0.008894 0.094308 0.034466 128.067231
+ 1003 0.011553 0.107483 0.040540 239.163470
+ 1004 0.008453 0.091942 0.031316 185.491157
+
+Mean MSE 0.01009928; sample std 0.00180239.
+These additional seeds measure new-API variability; they are not five historical
+paper runs. They do not prove that the original and current implementations
+have identical performance distributions.
+
+TRANSFER RESULT
+Original cell12 sequential cascade, source20 epochs, each target20 epochs,
+one run; same source model is updated from target to target. Target order is
+inferred from the first three ranked children: Caconde, Barra Bonita, Água Vermelha.
+That variable's historical kernel state is not persisted in the notebook.
+setting       scratch  transfer  scratch_minus_transfer
+child                                                  
+A. VERMELHA  0.053177  0.047639                0.005538
+B. BONITA    0.071608  0.047570                0.024038
+CACONDE      0.049260  0.036019                0.013240
+
+The current API replay lowers validation MSE for all three targets. This is
+a qualitative reproduction of the notebook's transfer finding, not identical
+historical point estimates or evidence for independent source-to-target transfer.
+
+BASELINE TABLE
+The original cell11 invocation has been rerun with NeuralForecast3.4.0.
+All20 models have finite outputs;14 ran on CUDA and6 on CPU after GPU OOM.
+A local llama-server leaves about1.1GB GPU memory free; it was not stopped.
+All retain original max_steps5 and scoring settings; isolated process execution
+was used for memory control. The original dependency version is not recovered.
+See baseline_reproduction_comparison.csv for each paper/replay delta.
+PatchTST replay MSE0.008652 rounds to the reported0.0087. Twelve of20 baseline
+MSE values match the manuscript at four decimals; others differ, including
+Autoformer0.107604 versus0.1447. Do not call the entire table exactly reproduced.
+
+ORIGINAL NOTEBOOK PROTOCOL DETAILS RETAINED
+The source loader has5568 training and1392 validation windows for7014 samples.
+Its target sets share four boundary timestamps. This is preserved here to
+reproduce the old experiment; any corrected partition is a separate rerun.
+The source's five epochs correspond to55 optimizer updates at batch512, while
+NeuralForecast receives max_steps5. These are distinct training budgets.
+Baseline scoring retains1400 predictions, rather than the source loader's
+1392 overlapping five-step forecast origins. Final paired comparisons must
+align targets/origins explicitly instead of comparing aggregate table cells.
+The baseline's synthetic start date2018-01-01/frequencyD metadata is preserved.
+Saved-array preprocessing and physical units remain unverified.
+Some spectral/pyramid parameters are created during the first forward after
+optimizer construction. The replay retains this original initialization timing.
+Any repair to optimizer coverage should be evaluated separately and documented.
+
+ABLATION AND SENSITIVITY
+ablation: complete; literal notebook source=SANTA CLARA-PR, cfg={'seq_len': 50, 'target_len': 5, 'input_size': 1, 'output_size': 1, 'nhead': 4, 'num_encoder_layers': 2, 'num_decoder_layers': 2, 'dropout': 0.1, 'dim_feedforward': 256, 'batch_size': 256, 'lr': 0.001}
+variant,mean,std,count
+full,0.01441310215741396,0.0017139493431314152,5
+no_msconv,0.014382472634315491,0.005824401988873056,5
+no_revin,0.022033510729670525,0.002011003093546526,5
+
+sensitivity: complete; literal notebook source=SANTA CLARA-PR, cfg={'seq_len': 50, 'target_len': 5, 'input_size': 1, 'output_size': 1, 'nhead': 4, 'num_encoder_layers': 1, 'num_decoder_layers': 1, 'dropout': 0.1, 'dim_feedforward': 256, 'batch_size': 256}
+variant,mean,std,count
+"msconv(scales=3, mixer=False)",0.013383057713508607,0.002638883420138594,10
+"msconv(scales=3, mixer=True)",0.01322806840762496,0.00156361420704648,10
+"msconv(scales=4, mixer=False)",0.015545633248984813,0.003796756957529688,10
+"msconv(scales=4, mixer=True)",0.01254372950643301,0.002577825138313378,10
+"msconv(scales=5, mixer=False)",0.013646158762276173,0.001857912064614051,10
+"msconv(scales=5, mixer=True)",0.015558607038110494,0.004195775266040164,10
+
+
+Notebook dependency replay: cell8 resets mothers_df with default graph settings;
+cell17 chooses its top node, Santa Clara-PR. Cell17 specifies two layers per
+stack,10 epochs,5 runs; cell19 specifies one layer per stack,10 epochs,10 runs
+per setting. This differs from manuscript prose describing Salto do Facão,
+50 ablation epochs and five sensitivity seeds. Saved outputs for cells17/19
+end in KeyboardInterrupt. Following literal code cannot certify that the
+manuscript's aggregate ablation/sensitivity numbers came from that exact state.
+
+NEXT
+Keep this notebook-derived configuration as the baseline for reviewer additions.
+First resolve manuscript-versus-notebook setting differences, then explicitly
+label corrected splits, matched budgets and independent-transfer experiments.
+Do not silently substitute new protocols or claim exact recovery of missing
+historical state. No manuscript or Google Doc edits have been made.

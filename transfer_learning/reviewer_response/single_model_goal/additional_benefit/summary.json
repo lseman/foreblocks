@@ -1,0 +1,30 @@
+{
+  "msconv_mse": 0.0067478154367481506,
+  "no_msconv_mse": 0.006940642167309933,
+  "delta_mse": -0.00019282673056178107,
+  "relative_mse_reduction_pct": 2.7782260763994704,
+  "msconv_mae": 0.025623686169552976,
+  "no_msconv_mae": 0.026032585464895903,
+  "paired_wins": 5,
+  "runs": 10,
+  "phases": {
+    "audit": {
+      "msconv_mse": 0.00695164706557984,
+      "no_msconv_mse": 0.00684790071099992,
+      "relative_mse_reduction_pct": -1.5150096205873709,
+      "paired_wins": 2,
+      "runs": 5
+    },
+    "confirmation": {
+      "msconv_mse": 0.006543983798474019,
+      "no_msconv_mse": 0.0070333830080926,
+      "relative_mse_reduction_pct": 6.958233456865337,
+      "paired_wins": 3,
+      "runs": 5
+    }
+  },
+  "seed_sign_flip_two_sided_p": 0.427734375,
+  "all_block_lengths_include_zero": true,
+  "limitation": "Conditional development diagnostics on repeatedly inspected validation-selected checkpoints; no untouched test or adaptive-search correction",
+  "conclusion": "Small observed mean MSE reduction; incremental MSConv benefit is not established as reliable"
+}

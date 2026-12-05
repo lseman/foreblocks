@@ -1,0 +1,169 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Dict, List, Tuple, Optional
+import numpy as np
+import pandas as pd
+
+
+@dataclass
+class MotherNodeConfig:
+    # Granger filtering
+    q_max: float = 0.01
+    require_significant: bool = True
+
+    # Optional: keep only top edges globally to reduce noise
+    top_edges_global: Optional[int] = None  # e.g. 500 or 1000
+
+    # Use xcorr strength as weight (recommended)
+    use_xcorr_weight: bool = True
+    min_abs_corr: Optional[float] = None  # e.g. 0.12
+
+    # Mother scoring knobs
+    score_mode: str = "out_strength"  # {"out_degree", "out_strength", "hybrid"}
+    alpha_degree: float = 1.0         # hybrid weight on out-degree
+    beta_strength: float = 1.0        # hybrid weight on strength sum
+
+    # Children list size per mother (presentation)
+    top_children_per_mother: Optional[int] = 25
+
+
+def _build_xcorr_lookup(xcorr_df: pd.DataFrame) -> Dict[Tuple[str, str], Tuple[float, int]]:
+    """
+    Returns lookup for BOTH directions:
+      (u,v) -> (abs_corr, best_lag_dir)
+    where best_lag_dir is lag for u->v direction.
+    We interpret xcorr_df.best_lag as for a<->b; for direction:
+      if (u,v) == (a,b): lag_dir = best_lag
+      if (u,v) == (b,a): lag_dir = -best_lag
+    """
+    lut: Dict[Tuple[str, str], Tuple[float, int]] = {}
+    for r in xcorr_df.itertuples(index=False):
+        a = str(r.a); b = str(r.b)
+        abs_corr = float(r.abs_corr) if np.isfinite(r.abs_corr) else np.nan
+        lag = int(r.best_lag) if np.isfinite(r.best_lag) else 0
+        lut[(a, b)] = (abs_corr, lag)
+        lut[(b, a)] = (abs_corr, -lag)
+    return lut
+
+
+def build_causal_edges(
+    granger_df: pd.DataFrame,
+    xcorr_df: Optional[pd.DataFrame] = None,
+    cfg: MotherNodeConfig = MotherNodeConfig(),
+) -> pd.DataFrame:
+    """
+    Output columns:
+      x, y, q_min, best_lag_granger, abs_corr (optional), lag_xcorr_dir (optional), weight
+    """
+    g = granger_df.copy()
+
+    # Filter by significance / q
+    if cfg.require_significant and "significant" in g.columns:
+        g = g[g["significant"].astype(bool)]
+    if "q_min" in g.columns and np.isfinite(cfg.q_max):
+        g = g[g["q_min"].astype(float) <= float(cfg.q_max)]
+
+    # Drop invalid
+    g = g.dropna(subset=["x", "y"])
+    g = g[g["x"] != g["y"]]
+    g = g.copy()
+
+    # Optionally keep top edges globally (most significant first)
+    if cfg.top_edges_global is not None and cfg.top_edges_global > 0:
+        # sort by q, then p as fallback
+        sort_cols = [c for c in ["q_min", "p_min"] if c in g.columns]
+        if sort_cols:
+            g = g.sort_values(sort_cols, ascending=True).head(int(cfg.top_edges_global))
+
+    g = g.rename(columns={"best_lag": "best_lag_granger"})
+
+    if xcorr_df is not None and cfg.use_xcorr_weight:
+        lut = _build_xcorr_lookup(xcorr_df)
+
+        abs_corr = []
+        lag_x = []
+        for r in g.itertuples(index=False):
+            ac, lx = lut.get((str(r.x), str(r.y)), (np.nan, 0))
+            abs_corr.append(ac)
+            lag_x.append(lx)
+
+        g["abs_corr"] = abs_corr
+        g["lag_xcorr_dir"] = lag_x
+
+        if cfg.min_abs_corr is not None:
+            g = g[np.isfinite(g["abs_corr"]) & (g["abs_corr"] >= float(cfg.min_abs_corr))]
+
+        # Weight: xcorr strength; fallback if missing
+        # (You can also blend with q, but keep it simple.)
+        g["weight"] = g["abs_corr"].astype(float)
+    else:
+        g["weight"] = 1.0
+
+    # Keep only the columns we care about (plus existing metadata)
+    keep = [c for c in [
+        "x", "y", "q_min", "p_min", "best_lag_granger", "abs_corr", "lag_xcorr_dir", "weight"
+    ] if c in g.columns]
+    return g[keep].reset_index(drop=True)
+
+
+def mother_nodes_from_edges(
+    edges: pd.DataFrame,
+    cfg: MotherNodeConfig = MotherNodeConfig(),
+) -> Tuple[pd.DataFrame, Dict[str, List[str]]]:
+    """
+    Returns:
+      mothers_df: node-level stats sorted by score
+      children_map: mother -> ordered list of children
+    """
+    if edges.empty:
+        mothers_df = pd.DataFrame(columns=["node", "out_degree", "out_strength", "score"])
+        return mothers_df, {}
+
+    e = edges.copy()
+    e["x"] = e["x"].astype(str)
+    e["y"] = e["y"].astype(str)
+    e["weight"] = e["weight"].astype(float)
+
+    # Out-degree and out-strength
+    out_deg = e.groupby("x")["y"].nunique().rename("out_degree")
+    out_str = e.groupby("x")["weight"].sum().rename("out_strength")
+
+    mothers = pd.concat([out_deg, out_str], axis=1).fillna(0.0).reset_index().rename(columns={"x": "node"})
+
+    if cfg.score_mode == "out_degree":
+        mothers["score"] = mothers["out_degree"].astype(float)
+    elif cfg.score_mode == "out_strength":
+        mothers["score"] = mothers["out_strength"].astype(float)
+    elif cfg.score_mode == "hybrid":
+        mothers["score"] = cfg.alpha_degree * mothers["out_degree"].astype(float) + cfg.beta_strength * mothers["out_strength"].astype(float)
+    else:
+        raise ValueError(f"Unknown score_mode={cfg.score_mode!r}")
+
+    mothers = mothers.sort_values(["score", "out_degree", "out_strength"], ascending=False).reset_index(drop=True)
+
+    # Build mother -> children list (sorted by edge weight then q)
+    sort_cols = [c for c in ["weight", "q_min", "p_min"] if c in e.columns]
+    asc = [False] + [True] * (len(sort_cols) - 1) if sort_cols else [False]
+    e_sorted = e.sort_values(sort_cols, ascending=asc) if sort_cols else e
+
+    children_map: Dict[str, List[str]] = {}
+    for mother, g in e_sorted.groupby("x", sort=False):
+        kids = g["y"].astype(str).tolist()
+        # De-duplicate in order
+        seen = set()
+        ordered = []
+        for k in kids:
+            if k not in seen:
+                seen.add(k)
+                ordered.append(k)
+
+        if cfg.top_children_per_mother is not None:
+            ordered = ordered[: int(cfg.top_children_per_mother)]
+        children_map[str(mother)] = ordered
+
+    return mothers, children_map
+
+
+def get_children(children_map: Dict[str, List[str]], mother: str) -> List[str]:
+    return children_map.get(str(mother), [])

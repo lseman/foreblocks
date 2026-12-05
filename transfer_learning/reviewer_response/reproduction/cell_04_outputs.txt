@@ -1,0 +1,94 @@
+               x            y  q_min  p_min  best_lag_granger  abs_corr  \
+0    A. VERMELHA     CAMARGOS    0.0    0.0                10  0.345940   
+1    A. VERMELHA  E. DA CUNHA    0.0    0.0                42  0.439980   
+2    A. VERMELHA   S.DO FACÃO    0.0    0.0                 9  0.660464   
+3    A. VERMELHA       SAMUEL    0.0    0.0                10  0.373701   
+4    A. VERMELHA   SAO MANOEL    0.0    0.0                10  0.282150   
+5    A. VERMELHA    SÃO SIMÃO    0.0    0.0                 9  0.331329   
+6           ANTA    M. MORAES    0.0    0.0                 7  0.286423   
+7      B. BONITA  B.COQUEIROS    0.0    0.0                 3  0.300974   
+8      B. BONITA     CAMARGOS    0.0    0.0                10  0.403278   
+9      B. BONITA    CORUMBA-4    0.0    0.0                10  0.364255   
+10     B. BONITA  E. DA CUNHA    0.0    0.0                42  0.339832   
+11     B. BONITA   S.DO FACÃO    0.0    0.0                 8  0.698903   
+12     B. BONITA   SAO MANOEL    0.0    0.0                10  0.232781   
+13     B. BONITA    SÃO SIMÃO    0.0    0.0                 9  0.424179   
+14   B.COQUEIROS    B. BONITA    0.0    0.0                 4  0.300974   
+15   B.COQUEIROS      LAJEADO    0.0    0.0                 6  0.331293   
+16        BARIRI   RIO BONITO    0.0    0.0                11  0.256597   
+17  BARRA GRANDE  PASSO FUNDO    0.0    0.0                 3  0.615484   
+18       BATALHA    ITUMBIARA    0.0    0.0                 5  0.450337   
+19       BATALHA    M. MORAES    0.0    0.0                 5  0.390904   
+
+    lag_xcorr_dir    weight  
+0               4  0.345940  
+1               0  0.439980  
+2               4  0.660464  
+3               4  0.373701  
+4               4  0.282150  
+5               4  0.331329  
+6             220  0.286423  
+7               4  0.300974  
+8               4  0.403278  
+9               4  0.364255  
+10              0  0.339832  
+11              5  0.698903  
+12              4  0.232781  
+13              4  0.424179  
+14             -4  0.300974  
+15            230  0.331293  
+16            180  0.256597  
+17              6  0.615484  
+18              1  0.450337  
+19              1  0.390904  
+             node  out_degree  out_strength      score
+0      S.DO FACÃO          12      5.421305  39.106527
+1           MANSO          11      4.602731  34.013656
+2       B. BONITA          11      4.369749  32.848745
+3    G. B. MUNHOZ          10      4.396601  31.983007
+4       SAO ROQUE          10      4.396354  31.981770
+5       PROMISSÃO          11      4.094074  31.470371
+6         BALBINA           6      4.833042  30.165210
+7     A. VERMELHA          10      4.008599  30.042994
+8       SÃO SIMÃO          11      3.800795  30.003975
+9         TUCURUI           6      4.739162  29.695809
+10  COARACY NUNES           6      4.626623  29.133117
+11        CACONDE           9      3.911285  28.556427
+12      CURUA-UNA           6      4.451673  28.258363
+13   CASTRO ALVES           9      3.818280  28.091400
+14   BARRA GRANDE           8      3.634051  26.170256
+15  SERRA DA MESA           6      3.496235  23.481175
+16        JAGUARI           6      3.285911  22.429553
+17          FUNIL           7      3.060531  22.302656
+18      ERNESTINA           7      3.048032  22.240161
+19    SALTO PILAO           7      2.755221  20.776103
+
+MOTHER: S.DO FACÃO
+  children: ['CACONDE', 'B. BONITA', 'A. VERMELHA', 'PROMISSÃO', 'LIMOEIRO', 'SÃO SIMÃO', 'SAMUEL', 'N. AVANHANDAVA', 'CAMARGOS', 'E. DA CUNHA', 'RIO BONITO', 'SAO MANOEL']
+
+MOTHER: MANSO
+  children: ['JURUMIRIM', 'FUNIL', 'CAPIVARA', 'CORUMBA', 'SERRA DA MESA', 'ITUMBIARA', 'BATALHA', 'M. MORAES', 'SIMPLICIO', 'MARIMBONDO', 'JAGUARI']
+
+MOTHER: B. BONITA
+  children: ['S.DO FACÃO', 'LIMOEIRO', 'N. AVANHANDAVA', 'SÃO SIMÃO', 'CAMARGOS', 'CORUMBA-4', 'STA.CLARA-MG', 'E. DA CUNHA', 'GUAPORE', 'B.COQUEIROS', 'SAO MANOEL']
+
+MOTHER: G. B. MUNHOZ
+  children: ['COLIDER', 'SANTO ANTONIO', 'SAO ROQUE', 'SANTA CLARA-PR', 'BARRA GRANDE', 'ITAIPU', 'CAMPOS NOVOS', 'D. FRANCISCA', 'QUEBRA QUEIXO', 'XINGO']
+
+MOTHER: SAO ROQUE
+  children: ['BARRA GRANDE', 'SANTA CLARA-PR', 'G. B. MUNHOZ', 'SEGREDO', 'SALTO PILAO', 'PASSO REAL', 'CHAVANTES', 'SALTO SANTIAGO', 'CAMPOS NOVOS', 'EMBORCAÇÃO']
+
+MOTHER: PROMISSÃO
+  children: ['S.DO FACÃO', 'LIMOEIRO', 'N. AVANHANDAVA', 'E. DA CUNHA', 'SAMUEL', 'STA.CLARA-MG', 'SÃO SIMÃO', 'GUAPORE', 'CAMARGOS', 'SAO MANOEL', 'OURINHOS']
+
+MOTHER: BALBINA
+  children: ['TUCURUI', 'COARACY NUNES', 'TELES PIRES', 'CURUA-UNA', 'EMBORCAÇÃO', 'SAO ROQUE']
+
+MOTHER: A. VERMELHA
+  children: ['S.DO FACÃO', 'LIMOEIRO', 'E. DA CUNHA', 'N. AVANHANDAVA', 'SAMUEL', 'STA.CLARA-MG', 'CAMARGOS', 'SÃO SIMÃO', 'GUAPORE', 'SAO MANOEL']
+
+MOTHER: SÃO SIMÃO
+  children: ['B. BONITA', 'S.DO FACÃO', 'JURUMIRIM', 'CACONDE', 'PROMISSÃO', 'LIMOEIRO', 'A. VERMELHA', 'SA CARVALHO', 'CAMARGOS', 'SALTO', 'RIO BONITO']
+
+MOTHER: TUCURUI
+  children: ['BALBINA', 'COARACY NUNES', 'TELES PIRES', 'CURUA-UNA', 'COLIDER', 'SAO ROQUE']

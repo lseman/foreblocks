@@ -1,0 +1,22 @@
+{
+  "document_url": "https://docs.google.com/document/d/1SaY4dlJXhi6z4o6HPpMn5iSYjCjpuEAZMooxNFgn5nQ",
+  "document_id": "1SaY4dlJXhi6z4o6HPpMn5iSYjCjpuEAZMooxNFgn5nQ",
+  "revision_id": "AIABs5_6m_1c5j9L4qdCet51buAbSO-CsrKY5XmGndzWxKRH004ntH8bsCoEdTZx4m-blyiD0NqhypLV3k5xwRdVP_f70AHKlZ1G7XVYrYM3",
+  "updates_verified": 3,
+  "date": "2026-12-05",
+  "scope": "Difficult-period findings, revised architecture/ablation evidence, and reviewer responses only in Docs",
+  "changes": [
+    {
+      "index": 14479,
+      "text": "\nThe added difficult-period study in Section V-G extends this assessment to three chronological scoring segments with a separate preceding checkpoint-selection segment. Relative to centered no-MSConv, mean MSE decreases by 13.1% in the training-calibrated high-persistence-error regime, with improvements in all three folds and nine of ten pooled paired seeds. The main text now leads with this application-focused finding; complete component controls and block-length sensitivity are provided in Supplementary Material. Please see Reviewer 1, point 5 for the full follow-up protocol and interpretation. This retrospective development analysis does not replace the requested matched PatchTST comparison.\n"
+    },
+    {
+      "index": 6358,
+      "text": "\nThe architecture figure now depicts the evaluated centering/restoration path, five spectral scales, overlapping 16/8 patches, the separate decoder input and the configured Transformer blocks. The old uncentered ablation and structural-sensitivity results have been replaced with matched studies of the revised model. A further 90 fixed temporal/regime runs use three chronological splits and ten fresh paired seeds; every selected checkpoint reloads and reproduces both selection and scoring predictions. Five checks verify target separation, training-only threshold calibration and paired bootstrap behavior. Detailed split indices and complete regime/control results accompany the manuscript in Supplementary Material. The reviewer responses are maintained in this document and are no longer included in the manuscript PDF.\n"
+    },
+    {
+      "index": 4305,
+      "text": "\nWe added a separate difficult-period evaluation in Section V-G. Across three chronological scoring segments and ten fresh paired seeds, the proposed head reduces mean MSE from 0.016016 to 0.013918 (13.1%) and MAE from 0.064072 to 0.053478 (16.5%) relative to centered no-MSConv in the training-calibrated high-persistence-error regime. Mean MSE reductions occur in all three folds (15.5%, 34.9% and 2.5%), and nine of ten pooled paired seed comparisons favor the proposed model. These findings identify difficult forecasting periods as a promising application for the complete multiscale head.\n\nThe 90 new runs compare the frozen proposed model, centered no-MSConv and an FFT-disabled pyramid, with the same 20-epoch budget, paired initial backbones and minibatch seeds. Each fold has a separate checkpoint-selection segment followed by 692 scoring origins; four origins are omitted at each boundary to prevent target overlap. The three disjoint scoring segments contain 2,076 origins, including 948 above their fold-specific training persistence-error threshold. The regime is retrospective, rather than a forecast-selection rule. The observed benefit remains conditional: some uncertainty checks include zero, complementary-period MSE is higher, and the FFT-disabled arm performs similarly. Full comparisons, all fixed block-length checks and the reporting criterion are retained in Supplementary Tables S1–S2 and Figure S1. The main text foregrounds the supported difficult-period findings while retaining this scope; independent data and preprocessing verification remain necessary.\n"
+    }
+  ]
+}

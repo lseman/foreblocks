@@ -1,0 +1,22 @@
+{
+  "status": "partial",
+  "cell": 11,
+  "source": "S.DO FAC\u00c3O",
+  "invocation": "from benchmark import NPTimeseriesNFBenchmark\n\ntime_series_original = time_series_dict[mother]  # use mother's series for benchmark config (length, freq, etc.)\ntime_series_original = time_series_original.reshape(-1, 1)\nbench = NPTimeseriesNFBenchmark(\n    time_series_original=time_series_original,\n    series_names=[\"name\"],\n    start_date=\"2018-01-01\",\n    freq=\"D\",\n    data_split=0.2,\n    input_size=50,\n    horizon=5,\n    max_steps=5,\n    normalize=False,\n    detrend=False,\n    early_stop_patience_steps=3,\n)\n\nbench.run()\nbench.summarize()",
+  "benchmark_sha256": "e9eabdbfec5d605b315115d48ac20c0af98408fa0ed6927d86749faad8dc28d1",
+  "dependencies": {
+    "neuralforecast": "3.4.0",
+    "pytorch-lightning": "2.6.6",
+    "torch": "2.14.0",
+    "numpy": "2.5.5",
+    "pandas": "3.1.2",
+    "scikit-learn": "1.9.1"
+  },
+  "original_environment_verified": false,
+  "note": "Preserves original max_steps=5, 80/20 split, D frequency metadata and no added detrend/normalization. These are historical choices, not corrections.",
+  "evaluation_subset": "VanillaTransformer",
+  "subset_note": "Original model defaults, training and scoring settings preserved; isolated model process for memory",
+  "failed_models": [
+    "VanillaTransformer"
+  ]
+}

@@ -1,0 +1,62 @@
+[
+  {
+    "phase": "confirmation",
+    "seed": 13100,
+    "mse": 0.006944607011973858,
+    "checkpoint": "/data/dev/foreblocks/transfer_learning/reviewer_response/single_model_goal/anchor_run1/confirmation_anchor_msconv_13100.pt"
+  },
+  {
+    "phase": "confirmation",
+    "seed": 13101,
+    "mse": 0.007155062630772591,
+    "checkpoint": "/data/dev/foreblocks/transfer_learning/reviewer_response/single_model_goal/anchor_run1/confirmation_anchor_msconv_13101.pt"
+  },
+  {
+    "phase": "confirmation",
+    "seed": 13102,
+    "mse": 0.005576541647315025,
+    "checkpoint": "/data/dev/foreblocks/transfer_learning/reviewer_response/single_model_goal/anchor_run1/confirmation_anchor_msconv_13102.pt"
+  },
+  {
+    "phase": "confirmation",
+    "seed": 13103,
+    "mse": 0.006327808368951082,
+    "checkpoint": "/data/dev/foreblocks/transfer_learning/reviewer_response/single_model_goal/anchor_run1/confirmation_anchor_msconv_13103.pt"
+  },
+  {
+    "phase": "confirmation",
+    "seed": 13104,
+    "mse": 0.006715899333357811,
+    "checkpoint": "/data/dev/foreblocks/transfer_learning/reviewer_response/single_model_goal/anchor_run1/confirmation_anchor_msconv_13104.pt"
+  },
+  {
+    "phase": "audit",
+    "seed": 14100,
+    "mse": 0.006875650957226753,
+    "checkpoint": "/data/dev/foreblocks/transfer_learning/reviewer_response/single_model_goal/anchor_run1/audit_anchor_msconv_14100.pt"
+  },
+  {
+    "phase": "audit",
+    "seed": 14101,
+    "mse": 0.006716140080243349,
+    "checkpoint": "/data/dev/foreblocks/transfer_learning/reviewer_response/single_model_goal/anchor_run1/audit_anchor_msconv_14101.pt"
+  },
+  {
+    "phase": "audit",
+    "seed": 14102,
+    "mse": 0.007129266392439604,
+    "checkpoint": "/data/dev/foreblocks/transfer_learning/reviewer_response/single_model_goal/anchor_run1/audit_anchor_msconv_14102.pt"
+  },
+  {
+    "phase": "audit",
+    "seed": 14103,
+    "mse": 0.006756647489964962,
+    "checkpoint": "/data/dev/foreblocks/transfer_learning/reviewer_response/single_model_goal/anchor_run1/audit_anchor_msconv_14103.pt"
+  },
+  {
+    "phase": "audit",
+    "seed": 14104,
+    "mse": 0.007280530408024788,
+    "checkpoint": "/data/dev/foreblocks/transfer_learning/reviewer_response/single_model_goal/anchor_run1/audit_anchor_msconv_14104.pt"
+  }
+]

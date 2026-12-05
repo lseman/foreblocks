@@ -1,0 +1,284 @@
+# -*- coding: utf-8 -*-
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Dict, List, Optional, Sequence, Tuple
+
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+
+import torch
+import torch.nn as nn
+from torch.utils.data import DataLoader, TensorDataset
+
+from foreblocks import ForecastingModel, TransformerEncoder, TransformerDecoder, Trainer
+from foreblocks.core.heads.head_helper import HeadSpec, HeadComposer
+from foreblocks.core.heads.revin_head import RevINHead
+from foreblocks.core.heads.multiscale_conv_head import MultiScaleConvHead
+
+
+# ─────────────────────────────────────────────────────────────
+# Data utils
+# ─────────────────────────────────────────────────────────────
+
+def create_sliding_windows(series: torch.Tensor, input_len: int, output_len: int) -> Tuple[torch.Tensor, torch.Tensor]:
+    """
+    series: [T, F] torch tensor
+    returns:
+      X: [N, input_len, F]
+      Y: [N, output_len, F]
+    """
+    X, Y = [], []
+    T = series.shape[0]
+    for i in range(T - input_len - output_len + 1):
+        X.append(series[i:i + input_len])
+        Y.append(series[i + input_len:i + input_len + output_len])
+    return torch.stack(X), torch.stack(Y)
+
+
+def make_loaders_from_1d(
+    ts_1d: np.ndarray,
+    seq_len: int = 50,
+    target_len: int = 5,
+    batch_size: int = 256,
+    train_frac: float = 0.8,
+) -> Tuple[DataLoader, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+    """
+    Converts a 1D numpy series into sliding window datasets.
+    Returns:
+      train_loader, X_val, Y_val, X_train, Y_train  (val tensors are used by Trainer.metrics)
+    """
+    x = np.asarray(ts_1d, dtype=np.float32).reshape(-1, 1)  # [T, 1]
+    series = torch.tensor(x, dtype=torch.float32)
+
+    X, Y = create_sliding_windows(series, seq_len, target_len)
+
+    n_train = int(train_frac * len(X))
+    X_train, Y_train = X[:n_train], Y[:n_train]
+    X_val, Y_val = X[n_train:], Y[n_train:]
+
+    train_ds = TensorDataset(X_train, Y_train)
+    train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True)
+
+    return train_loader, X_val, Y_val, X_train, Y_train
+
+
+# ─────────────────────────────────────────────────────────────
+# Model factory
+# ─────────────────────────────────────────────────────────────
+
+@dataclass(frozen=True)
+class ModelCfg:
+    seq_len: int = 50
+    target_len: int = 5
+    input_size: int = 1
+    output_size: int = 1
+
+    nhead: int = 4
+    num_encoder_layers: int = 2
+    num_decoder_layers: int = 2
+    dropout: float = 0.1
+    dim_feedforward: int = 256
+
+    # trainer
+    batch_size: int = 256
+    lr: float = 1e-3  # only used if your Trainer exposes optimizer config elsewhere
+
+
+def build_model(
+    cfg: ModelCfg,
+    head_specs: Sequence[HeadSpec],
+) -> ForecastingModel:
+    encoder = TransformerEncoder(
+        input_size=cfg.input_size,
+        nhead=cfg.nhead,
+        num_layers=cfg.num_encoder_layers,
+        dropout=cfg.dropout,
+        dim_feedforward=cfg.dim_feedforward,
+        att_type="standard",
+        use_moe=False,
+        custom_norm="rms",
+        use_gateskip=False,
+        # mHC off (keep explicit, but you can remove if not needed)
+        use_mhc=False,
+        mhc_n_streams=4,
+        mhc_sinkhorn_iters=20,
+        mhc_temperature=1.0,
+        mhc_collapse="first",
+    )
+
+    decoder = TransformerDecoder(
+        input_size=cfg.input_size,
+        output_size=cfg.output_size,
+        nhead=cfg.nhead,
+        num_layers=cfg.num_decoder_layers,
+        dropout=cfg.dropout,
+        dim_feedforward=cfg.dim_feedforward,
+        informer_like=True,
+        att_type="standard",
+        custom_norm="rms",
+        use_moe=False,
+        label_len=max(1, cfg.target_len // 2),
+        use_gateskip=False,
+    )
+
+    def scheduled_sampling_fn(epoch: int) -> float:
+        # linear decay from 0.95 -> 0.0 over epochs (you can tune)
+        return max(0.0, 0.95 - epoch / max(1, cfg.num_decoder_layers * 50))
+
+    composer = HeadComposer(list(head_specs), output_dim=cfg.output_size)
+
+    model = ForecastingModel(
+        encoder=encoder,
+        decoder=decoder,
+        target_len=cfg.target_len,
+        forecasting_strategy="seq2seq",
+        model_type="informer-like",
+        scheduled_sampling_fn=scheduled_sampling_fn,
+        output_size=cfg.output_size,
+        head_composer=composer,
+        input_preprocessor=None,
+        output_postprocessor=None,
+        output_block=None,
+    )
+    return model
+
+
+def default_heads(cfg: ModelCfg) -> List[HeadSpec]:
+    return [
+        HeadSpec(head=RevINHead(feature_dim=cfg.input_size), name="revin", combine="invert"),
+        HeadSpec(head=MultiScaleConvHead(feature_dim=cfg.input_size), name="msconv", combine="none"),
+    ]
+
+
+# ─────────────────────────────────────────────────────────────
+# Training + evaluation
+# ─────────────────────────────────────────────────────────────
+
+def train_and_eval_mse(
+    ts_1d: np.ndarray,
+    cfg: ModelCfg,
+    head_specs: Sequence[HeadSpec],
+    n_epochs: int,
+    seed: int,
+    device: Optional[str] = None,
+) -> float:
+    """
+    Trains once and returns scalar validation MSE.
+    Assumes Trainer.metrics(X_val, Y_val) returns dict containing an MSE-like key.
+    """
+    # Reproducibility
+    torch.manual_seed(seed)
+    np.random.seed(seed)
+
+    train_loader, X_val, Y_val, _, _ = make_loaders_from_1d(
+        ts_1d,
+        seq_len=cfg.seq_len,
+        target_len=cfg.target_len,
+        batch_size=cfg.batch_size,
+    )
+
+    model = build_model(cfg, head_specs=head_specs)
+
+    if device is not None:
+        model = model.to(device)
+
+    trainer = Trainer(
+        model=model,
+        criterion=nn.MSELoss(),
+    )
+
+    trainer.train(train_loader, epochs=n_epochs)
+
+    metrics = trainer.metrics(X_val, Y_val)
+
+    # Be robust to different metric key naming conventions
+    for k in ["mse", "MSE", "val_mse", "loss", "mse_loss"]:
+        if k in metrics:
+            return float(metrics[k])
+
+    # Fallback: if metrics itself is a float-like
+    if isinstance(metrics, (float, int, np.floating)):
+        return float(metrics)
+
+    raise KeyError(f"Could not find an MSE key in metrics: {list(metrics.keys())}")
+
+
+# ─────────────────────────────────────────────────────────────
+# Ablation runner
+# ─────────────────────────────────────────────────────────────
+
+def run_head_ablation(
+    ts_1d: np.ndarray,
+    cfg: ModelCfg,
+    n_epochs: int = 20,
+    n_runs: int = 5,
+    device: Optional[str] = None,
+) -> pd.DataFrame:
+    """
+    Runs:
+      - full model (all heads)
+      - ablations removing one head at a time
+    Returns a tidy DataFrame with columns:
+      run, variant, removed_head, mse
+    """
+    full = default_heads(cfg)
+    head_names = [s.name for s in full]
+
+    rows: List[Dict[str, object]] = []
+
+    # Full model runs
+    for r in range(n_runs):
+        mse = train_and_eval_mse(ts_1d, cfg, head_specs=full, n_epochs=n_epochs, seed=10_000 + r, device=device)
+        rows.append({"run": r, "variant": "full", "removed_head": None, "mse": mse})
+
+    # Remove each head
+    for remove_name in head_names:
+        ablated = [s for s in full if s.name != remove_name]
+        for r in range(n_runs):
+            mse = train_and_eval_mse(ts_1d, cfg, head_specs=ablated, n_epochs=n_epochs, seed=20_000 + 100 * head_names.index(remove_name) + r, device=device)
+            rows.append({"run": r, "variant": f"no_{remove_name}", "removed_head": remove_name, "mse": mse})
+
+    df = pd.DataFrame(rows)
+    return df
+
+
+# ─────────────────────────────────────────────────────────────
+# Paper-style boxplot
+# ─────────────────────────────────────────────────────────────
+
+def plot_ablation_boxplot(df: pd.DataFrame, title: str = "Head Ablation (Validation MSE)", save_path: Optional[str] = None):
+    """
+    Simple, clean matplotlib boxplot without seaborn.
+    """
+    order = ["full"] + sorted([v for v in df["variant"].unique() if v != "full"])
+    data = [df.loc[df["variant"] == v, "mse"].values for v in order]
+
+    fig, ax = plt.subplots(figsize=(9, 4.5))
+    ax.boxplot(data, labels=order, showmeans=True)
+    ax.set_ylabel("MSE")
+    ax.set_title(title)
+    ax.grid(True, axis="y", alpha=0.25)
+    plt.xticks(rotation=25, ha="right")
+    plt.tight_layout()
+
+    if save_path:
+        plt.savefig(save_path, dpi=300, bbox_inches="tight")
+
+    plt.show()
+
+
+# ─────────────────────────────────────────────────────────────
+# Example usage
+# ─────────────────────────────────────────────────────────────
+# read time_series_dict.pkl"
+import pickle
+with open("time_series_dict.pkl", "rb") as f:
+    time_series_dict = pickle.load(f)
+from matplotlib import pyplot as plt
+import numpy as np
+top_mother = mothers_df["node"].head(1).tolist()[0]
+time_series = time_series_dict[top_mother]
+df = run_head_ablation(time_series, ModelCfg(seq_len=50, target_len=5), n_epochs=10, n_runs=5, device="cuda")
+plot_ablation_boxplot(df, save_path="ablation_mse_boxplot.pdf")

@@ -1,0 +1,8 @@
+Current manuscript: manuscript_only.pdf (17 pages).
+Named statistical baselines and dependent regime studies are withdrawn from the current paper and reviewer answers.
+No supplementary PDF is currently active. Earlier drafts and withdrawn source/figure/PDF material are preserved under withdrawn_baselines/.
+Experiment records remain unchanged. Reviewer comments are intact; Reviewer 1 point 4 and Reviewer 2 point 4 are marked Response pending in the Google Doc.
+Reviewer responses are not included in the manuscript PDF.
+
+Transfer forecasting comparison: Figure 8, page 14; seed 30100, rolling fifth lead.
+All paired seeds and source-pretraining plots: ../compact_transfer/forecast_figures/.

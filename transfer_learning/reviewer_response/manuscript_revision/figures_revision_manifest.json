@@ -1,0 +1,41 @@
+{
+  "date": "2026-12-05",
+  "scope": "Architecture redraw and replacement of old ablation and structural sensitivity results",
+  "pdf": "manuscript_figures_updated.pdf",
+  "compiled": true,
+  "unresolved_references": false,
+  "new_training_runs": 60,
+  "reference_replays": 1,
+  "checkpoints_verified": 61,
+  "seeds_per_configuration": 10,
+  "training_epochs": 20,
+  "validation_origins": 1388,
+  "untouched_test": false,
+  "old_ablation_and_sensitivity_removed_from_active_manuscript": true,
+  "source_sha256": {
+    "6ac570d408c34c2766f0409c/access.tex": "40b45f98f357eee7284ccfb4c8a494cb63188173cda1de03d4af7d508ee147d5",
+    "6ac570d408c34c2766f0409c/revised_ablation_results.tex": "bf20c397ec423c699970e7e2dd846fb817ac59d65b835767a65183157f6b3268",
+    "6ac570d408c34c2766f0409c/reviewer_model_response.tex": "21f205a5b593a3dbc9feb145cb957220349c5b447c19122994844a756c8594ff",
+    "reviewer_response/manuscript_revision/rebuild_figures.py": "e35f8a20ac7c62ed1848801bd6cf975bbf5645ae5c1033085b271e2ebfc794c9",
+    "reviewer_response/single_model_goal/revised_ablation_study.py": "2cd9271e855b2d9d993b40af78faf78bac5a6fefcda1951dbec37407cf219988"
+  },
+  "figure_sha256": {
+    "transformer_arch_v4.pdf": "df563d6de54ad08462f5a62595ebf182e5fc2ef4eda94dc92e7805f08c072c42",
+    "revised_ablation_boxplot.pdf": "bd765b2101301a7fdc733962f10149d678f551db926f2b4e6226bb9f47b8fdee",
+    "revised_msconv_sensitivity.pdf": "94ed4862e23035a391f9b5ed4f4df681f4a89c86bd50a3eb97217f906d177a59"
+  },
+  "validation": [
+    "All 90 plotted MSE values recomputed from predictions",
+    "All targets identical across arms",
+    "All new backbone hashes match paired original runs",
+    "61 strict checkpoint reloads reproduce predictions and MSE",
+    "IEEE pdfLaTeX and BibTeX build; updated figure pages visually inspected",
+    "No missing citations, references or oversized floats"
+  ],
+  "limitations": [
+    "Previously inspected development-validation interval",
+    "MSConv versus centered no-MSConv uncertainty includes zero",
+    "Existing IEEE header, font-substitution and bookmark warnings remain"
+  ],
+  "publication_state": "Local files only; no remote push in this revision"
+}

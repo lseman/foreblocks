@@ -1,0 +1,44 @@
+{
+  "observations": 7014,
+  "windows": 6960,
+  "lag1_correlation": 0.999295813526678,
+  "level_std": 0.9215853898875764,
+  "increment_std": 0.034580529703900756,
+  "lookback_last_raw_index_offset": 49,
+  "first_target_raw_index_offset": 50,
+  "same_scale_verified": true,
+  "partitions": [
+    {
+      "name": "original",
+      "origins": 1388,
+      "persistence_matches_independent_raw_index_formula": true,
+      "targets_match_raw_index_formula": true,
+      "arima_random_walk_matches_persistence": true,
+      "mse": 0.007248591781710101
+    },
+    {
+      "name": "fold1",
+      "origins": 692,
+      "persistence_matches_independent_raw_index_formula": true,
+      "targets_match_raw_index_formula": true,
+      "arima_random_walk_matches_persistence": true,
+      "mse": 0.0016368484341109453
+    },
+    {
+      "name": "fold2",
+      "origins": 692,
+      "persistence_matches_independent_raw_index_formula": true,
+      "targets_match_raw_index_formula": true,
+      "arima_random_walk_matches_persistence": true,
+      "mse": 0.020321364505876974
+    },
+    {
+      "name": "fold3",
+      "origins": 692,
+      "persistence_matches_independent_raw_index_formula": true,
+      "targets_match_raw_index_formula": true,
+      "arima_random_walk_matches_persistence": true,
+      "mse": 0.013630135120487948
+    }
+  ]
+}

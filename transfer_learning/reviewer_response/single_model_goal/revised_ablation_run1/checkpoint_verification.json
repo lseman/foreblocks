@@ -1,0 +1,429 @@
+[
+  {
+    "configuration": "reference_replay",
+    "seed": 13100,
+    "mse": 0.006944607011973858,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "no_revin",
+    "seed": 13100,
+    "mse": 0.007452560123056173,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales3_mixer0",
+    "seed": 13100,
+    "mse": 0.007199709769338369,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales3_mixer1",
+    "seed": 13100,
+    "mse": 0.007065765094012022,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales4_mixer0",
+    "seed": 13100,
+    "mse": 0.007200275547802448,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales4_mixer1",
+    "seed": 13100,
+    "mse": 0.0070490650832653046,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales5_mixer0",
+    "seed": 13100,
+    "mse": 0.007202710956335068,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "no_revin",
+    "seed": 13101,
+    "mse": 0.007341363001614809,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales3_mixer0",
+    "seed": 13101,
+    "mse": 0.006787567865103483,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales3_mixer1",
+    "seed": 13101,
+    "mse": 0.0071504744701087475,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales4_mixer0",
+    "seed": 13101,
+    "mse": 0.0067863320000469685,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales4_mixer1",
+    "seed": 13101,
+    "mse": 0.007152935955673456,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales5_mixer0",
+    "seed": 13101,
+    "mse": 0.006787790916860104,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "no_revin",
+    "seed": 13102,
+    "mse": 0.0077368831261992455,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales3_mixer0",
+    "seed": 13102,
+    "mse": 0.00573438685387373,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales3_mixer1",
+    "seed": 13102,
+    "mse": 0.00581062538549304,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales4_mixer0",
+    "seed": 13102,
+    "mse": 0.005685644224286079,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales4_mixer1",
+    "seed": 13102,
+    "mse": 0.0055757989175617695,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales5_mixer0",
+    "seed": 13102,
+    "mse": 0.005634661763906479,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "no_revin",
+    "seed": 13103,
+    "mse": 0.00788651779294014,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales3_mixer0",
+    "seed": 13103,
+    "mse": 0.007135575171560049,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales3_mixer1",
+    "seed": 13103,
+    "mse": 0.006365294102579355,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales4_mixer0",
+    "seed": 13103,
+    "mse": 0.007140032015740871,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales4_mixer1",
+    "seed": 13103,
+    "mse": 0.006358648184686899,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales5_mixer0",
+    "seed": 13103,
+    "mse": 0.007145171985030174,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "no_revin",
+    "seed": 13104,
+    "mse": 0.007428599987179041,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales3_mixer0",
+    "seed": 13104,
+    "mse": 0.006677637342363596,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales3_mixer1",
+    "seed": 13104,
+    "mse": 0.00673849880695343,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales4_mixer0",
+    "seed": 13104,
+    "mse": 0.006698084995150566,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales4_mixer1",
+    "seed": 13104,
+    "mse": 0.006723686587065458,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales5_mixer0",
+    "seed": 13104,
+    "mse": 0.0066771917045116425,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "no_revin",
+    "seed": 14100,
+    "mse": 0.007578801363706589,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales3_mixer0",
+    "seed": 14100,
+    "mse": 0.00632043182849884,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales3_mixer1",
+    "seed": 14100,
+    "mse": 0.0069434125907719135,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales4_mixer0",
+    "seed": 14100,
+    "mse": 0.006313105579465628,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales4_mixer1",
+    "seed": 14100,
+    "mse": 0.006956844124943018,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales5_mixer0",
+    "seed": 14100,
+    "mse": 0.0063151889480650425,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "no_revin",
+    "seed": 14101,
+    "mse": 0.007923910394310951,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales3_mixer0",
+    "seed": 14101,
+    "mse": 0.007201432250440121,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales3_mixer1",
+    "seed": 14101,
+    "mse": 0.006718613673001528,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales4_mixer0",
+    "seed": 14101,
+    "mse": 0.007199771702289581,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales4_mixer1",
+    "seed": 14101,
+    "mse": 0.0067109959200024605,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales5_mixer0",
+    "seed": 14101,
+    "mse": 0.00719975121319294,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "no_revin",
+    "seed": 14102,
+    "mse": 0.007075288332998753,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales3_mixer0",
+    "seed": 14102,
+    "mse": 0.0073937904089689255,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales3_mixer1",
+    "seed": 14102,
+    "mse": 0.00712527334690094,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales4_mixer0",
+    "seed": 14102,
+    "mse": 0.007375373505055904,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales4_mixer1",
+    "seed": 14102,
+    "mse": 0.0071155172772705555,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales5_mixer0",
+    "seed": 14102,
+    "mse": 0.007378812879323959,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "no_revin",
+    "seed": 14103,
+    "mse": 0.007969539612531662,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales3_mixer0",
+    "seed": 14103,
+    "mse": 0.007116876542568207,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales3_mixer1",
+    "seed": 14103,
+    "mse": 0.006830000318586826,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales4_mixer0",
+    "seed": 14103,
+    "mse": 0.007121880538761616,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales4_mixer1",
+    "seed": 14103,
+    "mse": 0.006742095574736595,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales5_mixer0",
+    "seed": 14103,
+    "mse": 0.0071149226278066635,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "no_revin",
+    "seed": 14104,
+    "mse": 0.006872628349810839,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales3_mixer0",
+    "seed": 14104,
+    "mse": 0.007501179818063974,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales3_mixer1",
+    "seed": 14104,
+    "mse": 0.007278616540133953,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales4_mixer0",
+    "seed": 14104,
+    "mse": 0.007500499486923218,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales4_mixer1",
+    "seed": 14104,
+    "mse": 0.007278380915522575,
+    "strict_reload": true,
+    "predictions_match": true
+  },
+  {
+    "configuration": "scales5_mixer0",
+    "seed": 14104,
+    "mse": 0.00749599002301693,
+    "strict_reload": true,
+    "predictions_match": true
+  }
+]

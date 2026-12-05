@@ -1,0 +1,135 @@
+ForecastingModel(
+  (input_preprocessor): BaseHead(
+    (module): Identity()
+  )
+  (output_postprocessor): BaseHead(
+    (module): Identity()
+  )
+  (input_normalization): BaseHead(
+    (module): Identity()
+  )
+  (output_normalization): BaseHead(
+    (module): Identity()
+  )
+  (output_block): BaseHead(
+    (module): Identity()
+  )
+  (encoder): TransformerEncoder(
+    (input_adapter): Linear(in_features=1, out_features=256, bias=True)
+    (pos_encoder): PositionalEncoding(
+      (dropout): Dropout(p=0.1, inplace=False)
+    )
+    (layers): ModuleList(
+      (0): TransformerEncoderLayer(
+        (feed_forward): FeedForwardBlock(
+          (block): _StandardFeedForwardBlock(
+            (w1): Linear(in_features=256, out_features=341, bias=False)
+            (w2): Linear(in_features=256, out_features=341, bias=False)
+            (w3): Linear(in_features=341, out_features=256, bias=False)
+          )
+        )
+        (attn_norm): NormWrapper(
+          (norm): RMSNorm(d_model=256, eps=1e-05, elementwise_affine=True, use_simple_rmsnorm=False)
+          (dropout): Dropout(p=0.1, inplace=False)
+        )
+        (ff_norm): NormWrapper(
+          (norm): RMSNorm(d_model=256, eps=1e-05, elementwise_affine=True, use_simple_rmsnorm=False)
+          (dropout): Dropout(p=0.1, inplace=False)
+        )
+        (_attn_backend_standard): MultiAttention(
+          (q_proj): Linear(in_features=256, out_features=256, bias=False)
+          (k_proj): None
+          (v_proj): None
+          (out_proj): Sequential(
+            (0): Linear(in_features=256, out_features=1024, bias=False)
+            (1): SiLU()
+            (2): Linear(in_features=1024, out_features=256, bias=False)
+          )
+          (dropout): Dropout(p=0.1, inplace=False)
+          (kv_down_proj): Linear(in_features=256, out_features=64, bias=False)
+          (k_up_proj): Linear(in_features=64, out_features=256, bias=False)
+          (v_up_proj): Linear(in_features=64, out_features=256, bias=False)
+          (rotary_emb): RotaryEmbedding()
+        )
+      )
+    )
+    (final_norm): RMSNorm(d_model=256, eps=1e-05, elementwise_affine=True, use_simple_rmsnorm=False)
+    (patcher): PatchTokenizer(
+      (proj): Linear(in_features=4096, out_features=256, bias=True)
+    )
+  )
+  (decoder): TransformerDecoder(
+    (input_adapter): Linear(in_features=1, out_features=256, bias=True)
+    (pos_encoder): PositionalEncoding(
+      (dropout): Dropout(p=0.1, inplace=False)
+    )
+    (layers): ModuleList(
+      (0): TransformerDecoderLayer(
+        (feed_forward): FeedForwardBlock(
+          (block): _StandardFeedForwardBlock(
+            (w1): Linear(in_features=256, out_features=341, bias=False)
+            (w2): Linear(in_features=256, out_features=341, bias=False)
+            (w3): Linear(in_features=341, out_features=256, bias=False)
+          )
+        )
+        (cross_attn): MultiAttention(
+          (q_proj): Linear(in_features=256, out_features=256, bias=False)
+          (k_proj): None
+          (v_proj): None
+          (out_proj): Sequential(
+            (0): Linear(in_features=256, out_features=1024, bias=False)
+            (1): SiLU()
+            (2): Linear(in_features=1024, out_features=256, bias=False)
+          )
+          (dropout): Dropout(p=0.1, inplace=False)
+          (kv_down_proj): Linear(in_features=256, out_features=64, bias=False)
+          (k_up_proj): Linear(in_features=64, out_features=256, bias=False)
+          (v_up_proj): Linear(in_features=64, out_features=256, bias=False)
+        )
+        (self_attn_norm): NormWrapper(
+          (norm): RMSNorm(d_model=256, eps=1e-05, elementwise_affine=True, use_simple_rmsnorm=False)
+          (dropout): Dropout(p=0.1, inplace=False)
+        )
+        (cross_attn_norm): NormWrapper(
+          (norm): RMSNorm(d_model=256, eps=1e-05, elementwise_affine=True, use_simple_rmsnorm=False)
+          (dropout): Dropout(p=0.1, inplace=False)
+        )
+        (ff_norm): NormWrapper(
+          (norm): RMSNorm(d_model=256, eps=1e-05, elementwise_affine=True, use_simple_rmsnorm=False)
+          (dropout): Dropout(p=0.1, inplace=False)
+        )
+        (_attn_backend_standard): MultiAttention(
+          (q_proj): Linear(in_features=256, out_features=256, bias=False)
+          (k_proj): None
+          (v_proj): None
+          (out_proj): Sequential(
+            (0): Linear(in_features=256, out_features=1024, bias=False)
+            (1): SiLU()
+            (2): Linear(in_features=1024, out_features=256, bias=False)
+          )
+          (dropout): Dropout(p=0.1, inplace=False)
+          (kv_down_proj): Linear(in_features=256, out_features=64, bias=False)
+          (k_up_proj): Linear(in_features=64, out_features=256, bias=False)
+          (v_up_proj): Linear(in_features=64, out_features=256, bias=False)
+          (rotary_emb): RotaryEmbedding()
+        )
+      )
+    )
+    (final_norm): RMSNorm(d_model=256, eps=1e-05, elementwise_affine=True, use_simple_rmsnorm=False)
+    (output_projection): Linear(in_features=256, out_features=1, bias=True)
+  )
+  (head): Identity()
+  (dec_init_proj): Identity()
+  (dec_feedback_proj): Identity()
+  (output_head): Sequential(
+    (0): Linear(in_features=64, out_features=32, bias=True)
+    (1): GELU(approximate='none')
+    (2): Linear(in_features=32, out_features=1, bias=True)
+  )
+  (project_output): Identity()
+  (head_composer): HeadComposer(mode=serial, parallel_combine=concat, parallel_align_mode=strict, parallel_structured_outputs=error, parallel_project=False, serial_none_merge=replace, serial_none_project=False, heads=[revin(on), msconv(on)], enable_nas=False, output_dim=1)
+)
+
+Total params: 3,494,877
+Trainable params: 3,494,877
+Non-trainable params: 0

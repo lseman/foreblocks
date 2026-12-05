@@ -1,0 +1,54 @@
+% Matched ablation protocol and lead-specific results.
+\begin{revisionblock}
+\subsection{\revision{Matched Controls and Lead-Specific Analysis}}
+\label{subsec:revised-base-results}
+
+\paragraph{Protocol}
+We evaluate the last-level residual model on the saved Salto do Fac\~ao series using stride-one windows and a chronological 80/20 split after window construction, with $L=50$ and $H=5$. The last training targets and first validation targets share four timestamps under that loader. We therefore exclude the first four validation origins from both checkpoint selection and scoring, leaving 1,388 common validation origins. This removes the boundary label overlap for this comparison; it does not audit the preprocessing that produced the saved series or establish a separate test interval.
+
+Each configuration is trained for 20 epochs with the settings in Table~\ref{tab:hyperparams}. We score validation MSE after every epoch and retain the lowest-error checkpoint. Spectral and fusion parameters are created before constructing the optimizer. Paired configurations use identical initial backbone weights and minibatch seeds. The no-centering ablation disables last-level subtraction and restoration while retaining the same backbone initialization, optimizer, epoch budget and checkpoint policy. The second control centers the lookback and restores its last observation but omits the multiscale head.
+
+We screen three seeds (12100--12102), then evaluate five confirmation seeds (13100--13104) and five additional audit seeds (14100--14104). Screening results are excluded from the ten-run summary. The confirmation rule requires at least a 3\% reduction in mean MSE and wins on at least four of five confirmation seeds, followed by a lower audit mean. The proposed model meets these criteria: confirmation MSE decreases from 0.008384 to 0.006544 (five wins), and audit MSE decreases from 0.008304 to 0.006952 (five wins). Fresh seeds test sensitivity to training randomness on the same validation interval; they do not provide independent temporal test data.
+
+\begin{table}[ht]
+\centering
+\color{blue}
+\caption{\revision{Matched validation MSE on the saved-array scale. Mean and sample standard deviation summarize ten separately scored models. Forecasts are never ensembled.}}
+\label{tab:revised-base}
+\begin{tabular}{lcc}
+\toprule
+Configuration & Mean MSE & Std. MSE \\
+\midrule
+Proposed model & 0.006748 & 0.000494 \\
+No-centering ablation & 0.008344 & 0.001078 \\
+Last-level residual, no MSConv & 0.006941 & 0.000415 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The proposed model reduces mean MSE by 19.1\% relative to the matched no-centering ablation and has lower MSE on all ten paired seeds (Table~\ref{tab:revised-base}). The centered no-MSConv control also improves on the no-centering ablation. Its mean is slightly higher than residual MSConv in confirmation but lower in the audit. Thus, these results support last-level residual forecasting; they do not isolate the entire reduction as a benefit of multiscale filtering.
+
+\begin{table}[ht]
+\centering
+\color{blue}
+\caption{\revision{Validation MSE by forecast lead, averaged over ten separately scored models per neural configuration on the same 1,388 origins. Errors are on the saved-array scale.}}
+\label{tab:revised-horizons}
+\begin{tabular}{rccc}
+\toprule
+Lead (h) & Proposed & No centering & No MSConv \\
+\midrule
+1 & 0.001554 & 0.002893 & 0.001522 \\
+2 & 0.003544 & 0.004891 & 0.003642 \\
+3 & 0.006189 & 0.007587 & 0.006353 \\
+4 & 0.009370 & 0.011058 & 0.009671 \\
+5 & 0.013081 & 0.015292 & 0.013515 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Uncertainty and limits}
+We resample paired seeds and common circular blocks of forecast origins, retaining all five leads together (2,000 replicates; block lengths 24, 72, and 168). For block length 72, the mean MSE difference, residual MSConv minus the no-centering ablation, is $-0.001596$ with a percentile 95\% interval $[-0.004259,-0.000118]$. Against the centered no-MSConv control, the difference is $-0.000193$ with interval $[-0.001001,0.000393]$. These intervals condition on validation-selected checkpoints and do not adjust for configuration selection. Because the validation data inform model configuration and checkpoint selection, the scores quantify development-validation performance. The saved arrays lack the raw timestamps and inverse preprocessing metadata needed to certify calendar boundaries or errors in metres. No matched PatchTST comparison for the proposed model or transfer result for the proposed model is claimed.
+
+\paragraph{Reproducibility}
+The native implementation enables last-level residual forecasting through \texttt{anchor\_last=True} and restores its per-call context before inverse normalization. Fixed input geometry or a warm-up before optimizer construction ensures all spectral and fusion weights enter the optimizer. Run records retain seeds, initial-backbone hashes, curves, selected epochs, weights, and per-origin predictions. All ten proposed-model checkpoints reload through the native API with matching predictions. An independent training replay at seed 13100 reproduces its recorded MSE of 0.006944607; 66 relevant library and head tests pass.
+\end{revisionblock}

@@ -1,0 +1,20 @@
+from benchmark import NPTimeseriesNFBenchmark
+
+time_series_original = time_series_dict[mother]  # use mother's series for benchmark config (length, freq, etc.)
+time_series_original = time_series_original.reshape(-1, 1)
+bench = NPTimeseriesNFBenchmark(
+    time_series_original=time_series_original,
+    series_names=["name"],
+    start_date="2018-01-01",
+    freq="D",
+    data_split=0.2,
+    input_size=50,
+    horizon=5,
+    max_steps=5,
+    normalize=False,
+    detrend=False,
+    early_stop_patience_steps=3,
+)
+
+bench.run()
+bench.summarize()

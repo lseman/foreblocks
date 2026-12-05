@@ -1,0 +1,44 @@
+MSConv figure and results revision — 5 December 2026
+
+Review manuscript_figures_updated.pdf. New/replaced prose is blue.
+The previous manuscript_blue.pdf is preserved as the earlier revision.
+
+Replaced transformer_arch_v4.pdf with a vector drawing of the evaluated model:
+last-level centering and restoration, affine RevIN inverse, five spectral scales,
+16/8 overlapping encoder patches, the separate decoder feature input, RMSNorm,
+SwiGLU, standard attention, and one encoder/decoder layer.
+The diagram's source is rebuild_figures.py; PDF, SVG and PNG preview are retained.
+
+Removed the old ablation/sensitivity plots, tables and claims from access.tex.
+Its new input revised_ablation_results.tex describes the anchored model and links
+revised_ablation_boxplot.pdf and revised_msconv_sensitivity.pdf. The old PDF assets
+remain inactive for historical provenance; they are not included in the manuscript.
+The method overview, channel-mixer equation, decoder-input description and local
+reviewer response are aligned with these changes.
+
+Experiments: reused 30 frozen confirmation/audit control runs; trained 10 no-RevIN
+runs and 50 additional scale/mixer runs, each for 20 epochs. All use paired backbone
+weights/minibatch seeds, batch 512, AdamW(0.001, weight_decay=0), and minimum validation
+MSE checkpoint selection on 1,388 origins after excluding the first four origins.
+The proposed reference configuration is unchanged. This is descriptive sensitivity,
+not model reselection or an untouched-test experiment. The no-RevIN arm retains
+centering/restoration on the saved preprocessed series scale.
+
+A seed-13100 replay reproduces the reference MSE. All 61 newly saved checkpoints
+reload strictly and reproduce predictions. All 90 plotted MSEs were recomputed from
+saved predictions, and all targets and paired backbone hashes were checked.
+Sample standard deviations use ddof=1. Tables report six decimal places.
+
+Data, checkpoints, curves, exact executed runner and dependency snapshots:
+../single_model_goal/revised_ablation_run1/
+Figure observations, summaries and provenance sidecar: manuscript figures/.
+The exact executed runner is runner_source.py; the current runner only removes an
+unused import. Regeneration checks the complete manifest before plotting.
+
+Regenerate figures from /data/dev/foreblocks/transfer_learning:
+/tmp/transfer-paper-repro-env/bin/python reviewer_response/manuscript_revision/rebuild_figures.py
+
+IEEE pdfLaTeX/BibTeX build passes with no missing citations/references or oversized
+floats. Architecture, ablation and sensitivity pages were visually inspected.
+Pre-existing IEEE header overfull-box, font-substitution and bookmark warnings remain.
+No changes were pushed remotely in this revision.

@@ -1,0 +1,24 @@
+Analyzing original_validation
+Analyzing rolling
+{
+  "all": {
+    "msconv_mse": 0.007065884780713144,
+    "no_msconv_mse": 0.007493298465004139,
+    "relative_mse_reduction_pct": 5.703945816213518,
+    "folds_improved": 2,
+    "paired_seed_wins": 8,
+    "all_block_95_intervals_below_zero": false,
+    "all_block_975_intervals_below_zero": false,
+    "reporting_gate_passed": false
+  },
+  "high_persistence_error": {
+    "msconv_mse": 0.013918066292895184,
+    "no_msconv_mse": 0.016015600606960573,
+    "relative_mse_reduction_pct": 13.096819567002537,
+    "folds_improved": 3,
+    "paired_seed_wins": 9,
+    "all_block_95_intervals_below_zero": false,
+    "all_block_975_intervals_below_zero": false,
+    "reporting_gate_passed": false
+  }
+}

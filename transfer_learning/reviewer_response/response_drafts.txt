@@ -1,0 +1,177 @@
+CURRENT DIRECTION: reproduce transfer.ipynb using /data/dev/foreblocks/src.
+The earlier 64/16/20, d_model64 pilot below is exploratory and must not be
+used as evidence about reproducing the paper. See reproduction/new_api.py.
+
+Working response material — 5 December 2026
+
+These are evidence-bounded drafting notes. Do not paste them as a final rebuttal
+until raw-data provenance and the final manuscript changes are verified. No
+Google Doc or manuscript changes have been made in this experiment session.
+New experiments use an explicit 64/16/20 split by saved-array index, rather than
+asserting that this was the historical protocol. Upstream preprocessing and
+calendar boundaries are not verified, and error units are not certified metres.
+
+R1.1 / R2.1 — What does graph-based source choice add?
+
+We agree that transfer versus scratch alone does not isolate the contribution
+of source selection. We have implemented independent source-to-target comparisons
+that initialize every target from a fresh copy of the source checkpoint. The
+candidate sources include Salto do Facão, Santa Clara-PR, a globally selected
+correlation source, a target-specific correlation source, and one prespecified
+random source. Candidate rules that select the same reservoir share one run.
+Source and target update budgets and the target minibatch random seeds are matched
+across the source choices. Source pretraining is additional to the target budget.
+
+The 100-update pilot did not support a consistent benefit of Salto do Facão:
+mean test MSE across three seeds was 0.189168 versus 0.188678 from scratch for
+Água Vermelha; 0.162081 versus 0.123834 for Barra Bonita; and 0.216772 versus
+0.167970 for Caconde. These results belong to an explicitly recorded current-code
+pilot configuration, not a verified reconstruction of the original paper runs.
+A longer fixed-budget comparison was completed because target validation errors
+were still improving at the pilot budget. At 500 source and 500 target updates,
+the three-seed mean MSE was:
+Target            Scratch      Salto do Facão    Prespecified random (Volta Grande)
+Água Vermelha     0.169864     0.135196          0.047898
+Barra Bonita      0.077008     0.108174          0.037755
+Caconde           0.252427     0.262916          0.053180
+Thus Salto do Facão helped on one target and worsened mean MSE on two in this
+configuration, while the prespecified random source had lower mean MSE on all
+three. This is evidence against assuming that this graph candidate is the best
+source under this setup. One random source does not characterize all random
+choices, and the current architecture/data provenance limits broader inference.
+The direct AR baseline remains lower than these neural results on all three
+targets. A definitive architecture comparison still requires verification of
+the model configuration and convergence, rather than an accuracy claim from
+these reconstructed pilot runs. Full results and paired intervals are in
+transfer_500updates/summary.csv and transfer_500updates/paired_intervals.csv.
+
+The saved graph artifacts also reveal source-selection sensitivity. Salto do
+Facão ranks first after the top-500 edge truncation and correlation threshold;
+with the default uncapped graph it ranks 44th and Santa Clara-PR ranks first.
+The precise graph filtering rule must therefore be documented and tested.
+
+Remaining before a definitive answer: training-only graph reconstruction,
+timestamp alignment, original architecture verification, enough random sources
+to estimate random-choice performance, and a convergence-appropriate final budget.
+Do not claim the graph rule is superior on the basis of the current pilot.
+
+R1.2 / R2.3 — Multiple testing, stationarity and causal interpretation
+
+The stored results retain only a selected lag/order and minimum p-value per
+pair. They do not contain the full per-lag tests needed to independently verify
+the selection correction. Across the stored table, 112 minimum p-values are
+numerically zero, and selected lag orders reach 48. Ranking sensitivity across
+45 graph-filter/score configurations has now been measured, but it does not
+establish statistical error control or stationarity.
+
+The response should acknowledge the lag-selection/screening limitation without
+claiming the nominal 1% FDR applies to the entire pipeline. The required next
+experiment separates screening and lag selection from testing within chronological
+training subintervals and reports how that changes the selected source. Raw
+timestamps and the actual graph producer are needed first. Until conditional
+tests with suitable drivers are available, use directional predictive dependence
+rather than evidence of physical causation.
+
+R1.3 / R2.2 — Training/validation/test chronology
+
+The original notebook loader constructs stride-one windows before splitting
+them 80/20. For a five-step horizon, the target timestamps at the boundary overlap
+by four samples. The existing response draft's assertion of historical 64/16/20
+partitioning is therefore not supported by this loader.
+
+For the new baseline and transfer experiments, the first 64% of each saved series
+is assigned to training, the next 16% to validation and the last 20% to testing.
+Forecast windows are retained only when their complete five-step target interval
+lies within the assigned partition. Input history from before a partition boundary
+is allowed, because it is available when issuing the later forecast. Training,
+validation and test target timestamp sets are disjoint. Parameters are selected
+using validation only. Split indices and origin counts are recorded in
+baseline_run/splits.csv; calendar dates cannot yet be supplied.
+
+This establishes the new window protocol, not the causal validity of earlier
+preprocessing or historical graph selection. The final response must explicitly
+distinguish corrected new experiments from the original reported runs.
+
+R1.4 / R2.4 — Persistence, AR and horizon-specific results
+
+We have completed persistence and direct autoregressive baseline experiments on
+all 164 saved reservoir series. The AR model uses the last p observations to
+predict all five future leads directly. Lag p is selected from 1,6,12,24,50 and
+ridge strength from 0,0.001,0.1,10 using validation MSE; coefficient fitting uses
+training observations only. No validation refit or test-based tuning is used.
+Both methods are scored at identical test origins and target indices. Per-lead
+MSE, RMSE and MAE, aggregate scores and all predictions are saved.
+
+Aggregate test MSE on the saved-array scale:
+Reservoir          Persistence       Direct ridge AR
+Salto do Facão     0.0071916501      0.0126377050
+Água Vermelha      0.0364893278      0.0078649063
+Barra Bonita       0.0388786945      0.0094076083
+Caconde            0.0380918661      0.0098076685
+
+AR is lower than persistence on 161 of 164 series. This demonstrates the need
+for both baselines; it does not establish that either outperforms the original
+paper model under the original evaluation protocol.
+
+Paired uncertainty was calculated by circular moving-block resampling of common
+forecast origins, retaining all five horizons together. Blocks of 24,72,168
+samples and 500 replicates are reported as sensitivity analyses. These are
+unadjusted within-series intervals. They do not treat overlapping windows as
+independent, but block choices and the saved-series provenance remain limitations.
+
+Remaining: proposed model versus PatchTST with matched configuration budgets,
+saved per-origin predictions and at least a convergence-appropriate budget.
+NeuralForecast is not installed in the environments checked. Current transfer
+pilot results cannot be represented as an implemented PatchTST comparison.
+
+R1.5 — Variability and fairness
+
+The new source-comparison runner records three matched seeds, per-horizon scores,
+source and target updates, architecture, optimizer, GPU, model-source hashes,
+source checkpoints and learning curves. Source checkpoint hashes are verified
+before target training and checked unchanged afterwards, preventing target
+adaptation from modifying the shared source checkpoint. Paired bootstrap
+intervals resample seeds and shared time blocks; with three seeds they remain
+exploratory. The original 0.0083 versus 0.0087 comparison is a point estimate,
+not evidence of significance. Final manuscript comparisons require competitive
+baseline tuning budgets and a verified common score scale.
+
+R1.6 / R2.5 — Physical errors, gaps and Barra Bonita event
+
+Not yet measured in metres: the saved arrays do not contain raw observations,
+timestamps, original feature labels or inverse-transform parameters. The new
+results must remain labeled saved-array scale. Adding a polynomial trend back
+does not invert smoothing. Raw val_nivelmontante values, quality/gap masks and
+the original preprocessing implementation are required for the event evaluation.
+
+Do not assert that interpolation was confined to available observations unless
+the actual producer passes a forecast-origin availability audit. The corrected
+window split alone cannot repair a previously interpolated future endpoint.
+
+R1.7 — Training cost, convergence and target-data requirements
+
+The new runner records validation MSE and synchronized elapsed time every 25
+updates, separately for source pretraining and target adaptation. These curves
+support convergence assessment. Costs include validation/checkpoint overhead
+and unseparated startup/warm-up, so they are not isolated steady-state GPU timing.
+Equal target updates do not imply equal total compute: source pretraining must
+be charged explicitly or amortized across targets. No target-history fraction
+experiment has yet been completed, so do not claim reduced data requirements.
+
+R1.8 — Reproducibility
+
+The new runners preserve configurations, code/data hashes, predictions, selected
+AR hyperparameters, seeds, checkpoints and environment/GPU details. Four protocol
+tests pass: disjoint target sets/input timing, future perturbation invariance of
+training/validation windows, exact synthetic AR recovery, and paired-bootstrap
+zero differences. The original SG parameters, detrending fit and degree, missing
+gap rules, graph fitting interval and original model checkpoint provenance still
+need recovery. Today's library defaults do not establish historical settings.
+
+R1.9 — Generalizability
+
+Simple baseline coverage now spans all 164 saved series. Transfer evaluation
+still covers only the three original targets, so this does not by itself expand
+the evidence for cross-reservoir transfer generalization. Additional targets
+should be prespecified across strong and weak graph relationships and evaluated
+under the same independent-transfer protocol, reporting negative transfer too.

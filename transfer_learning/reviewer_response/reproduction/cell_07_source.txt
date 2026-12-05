@@ -1,0 +1,175 @@
+import numpy as np
+import matplotlib.pyplot as plt
+import networkx as nx
+
+
+def draw_edge_labels_below(G, pos, ax, strength_map=None, label_mode="child"):
+    """
+    label_mode:
+        "child"      -> show child name
+        "strength"   -> show numeric strength
+        "both"       -> show child + strength
+    """
+
+    for (u, v) in G.edges():
+
+        x1, y1 = pos[u]
+        x2, y2 = pos[v]
+
+        # midpoint
+        mx = (x1 + x2) / 2
+        my = (y1 + y2) / 2
+
+        # perpendicular offset (so label is below edge)
+        dx = x2 - x1
+        dy = y2 - y1
+
+        length = np.hypot(dx, dy)
+        if length == 0:
+            continue
+
+        # perpendicular unit vector
+        px = -dy / length
+        py = dx / length
+
+        offset = 0.08
+
+        lx = mx + offset * px
+        ly = my + offset * py
+
+        strength = strength_map.get((u, v), None) if strength_map else None
+
+        if label_mode == "child":
+            text = v
+
+        elif label_mode == "strength":
+            text = f"{strength:.2f}" if strength is not None else ""
+
+        elif label_mode == "both":
+            text = f"{v}\n({strength:.2f})" if strength is not None else v
+
+        else:
+            text = v
+
+        ax.text(
+            lx,
+            ly,
+            text,
+            fontsize=9,
+            ha="center",
+            va="center",
+            bbox=dict(
+                boxstyle="round,pad=0.2",
+                fc="white",
+                ec="none",
+                alpha=0.85
+            )
+        )
+
+
+def plot_mother_children_network(
+    mother,
+    children,
+    strength_map,
+    max_children=15,
+    figsize=(6, 6),
+    label_mode="child",
+):
+
+    children = children[:max_children]
+
+    G = nx.Graph()
+
+    G.add_node(mother)
+
+    children = [
+        f"{c} ({strength_map.get((mother, c), 0.0):.2f})"
+        for c in children
+    ]
+    for c in children:
+
+        G.add_node(c)
+        # get original strength for edge weight (used for width and optional labels)
+        original_c = c.split(" (")[0]  # extract original child name without strength
+        G.add_edge(mother, c, weight=strength_map.get((mother, original_c), 0))
+
+    pos = {}
+
+    pos[mother] = np.array([0, 0])
+
+    angles = np.linspace(0, 2*np.pi, len(children), endpoint=False)
+
+    for c, angle in zip(children, angles):
+
+        pos[c] = np.array([
+            np.cos(angle),
+            np.sin(angle)
+        ])
+
+    fig, ax = plt.subplots(figsize=figsize)
+
+    weights = np.array([G[u][v]["weight"] for u, v in G.edges()])
+
+    w_norm = (weights - weights.min()) / (weights.max() - weights.min() + 1e-12)
+
+    widths = 1 + 6 * w_norm
+
+    nx.draw_networkx_edges(
+        G,
+        pos,
+        width=widths,
+        edge_color="#4C72B0",
+        ax=ax
+    )
+
+    nx.draw_networkx_nodes(
+        G,
+        pos,
+        nodelist=[mother],
+        node_size=800,
+        node_color="#DD8452",
+        edgecolors="black",
+        ax=ax
+    )
+
+    nx.draw_networkx_nodes(
+        G,
+        pos,
+        nodelist=children,
+        node_size=400,
+        node_color="#55A868",
+        edgecolors="black",
+        ax=ax
+    )
+
+    for c, angle in zip(children, angles):
+
+        pos[c] = np.array([
+            np.cos(angle),
+            np.sin(angle) + 0.1
+        ])
+
+    nx.draw_networkx_labels(
+        G,
+        pos,
+        font_size=10,
+        ax=ax
+    )
+
+    # # NEW: labels below edges
+    # draw_edge_labels_below(
+    #     G,
+    #     pos,
+    #     ax,
+    #     strength_map,
+    #     label_mode=label_mode
+    # )
+
+    ax.set_title(f"Mother node: {mother}")
+
+    ax.axis("off")
+    ax.set_xlim(-1.5, 1.5)
+    ax.set_ylim(-1.2, 1.2)
+    plt.tight_layout()
+    plt.savefig(f"msconv/network_{mother}.pdf", dpi=300)
+    plt.show()
