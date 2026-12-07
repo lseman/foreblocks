@@ -185,6 +185,25 @@ def test_causal_probsparse_is_sparse_distinct_and_prefix_invariant(position: str
     assert x.grad is not None and torch.isfinite(x.grad).all()
 
 
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA AMP regression")
+def test_causal_probsparse_supports_cuda_autocast_backward() -> None:
+    attention = SelfAttention(
+        8,
+        heads=2,
+        causal=True,
+        attention_type="probsparse",
+        position_mode="none",
+        dropout=0.0,
+    ).cuda().train()
+    inputs = torch.randn(2, 24, 8, device="cuda", requires_grad=True)
+    with torch.autocast(device_type="cuda", dtype=torch.float16):
+        output = attention(inputs)
+        loss = output.square().mean()
+    loss.backward()
+    assert torch.isfinite(output).all()
+    assert inputs.grad is not None and torch.isfinite(inputs.grad).all()
+
+
 @pytest.mark.parametrize("causal", [False, True])
 def test_long_probsparse_search_matches_fixed_model(causal: bool) -> None:
     torch.manual_seed(12)

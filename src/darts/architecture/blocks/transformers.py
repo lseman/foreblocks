@@ -10,6 +10,7 @@ import torch.nn.functional as F
 from torch.utils.checkpoint import checkpoint
 
 from ...utils.tensors import hard_one_hot
+from ..common.interpolation import deterministic_linear_interpolate_1d
 from .attention import SelfAttention
 from .bridges import AttentionBridge
 from .moe import DARTSFeedForward
@@ -253,8 +254,8 @@ class LightweightTransformerEncoder(nn.Module):
         self, x: torch.Tensor, output_len: int
     ) -> tuple[torch.Tensor, torch.Tensor, tuple[torch.Tensor, torch.Tensor]]:
         if x.size(1) != output_len:
-            output = F.interpolate(
-                x.transpose(1, 2), size=output_len, mode="linear", align_corners=False
+            output = deterministic_linear_interpolate_1d(
+                x.transpose(1, 2), output_len
             ).transpose(1, 2)
         else:
             output = x
@@ -282,11 +283,8 @@ class LightweightTransformerEncoder(nn.Module):
         tokens = self.patch_projs[str(patch_size)](patches)
         pos_param = self.patch_pos_embeds[str(patch_size)]
         if n_patches != pos_param.size(1):
-            pos = F.interpolate(
-                pos_param.transpose(1, 2),
-                size=n_patches,
-                mode="linear",
-                align_corners=False,
+            pos = deterministic_linear_interpolate_1d(
+                pos_param.transpose(1, 2), n_patches
             ).transpose(1, 2)
         else:
             pos = pos_param
@@ -305,14 +303,14 @@ class LightweightTransformerEncoder(nn.Module):
         B, T, C = x.shape
         x_var = x.transpose(1, 2)
         if self.target_seq_len != T:
-            x_var = F.interpolate(
-                x_var, size=self.target_seq_len, mode="linear", align_corners=False
+            x_var = deterministic_linear_interpolate_1d(
+                x_var, self.target_seq_len
             )
         tokens = self.variate_proj(x_var)
         pos = self.variate_pos_embed
         if pos.size(1) != C:
-            pos = F.interpolate(
-                pos.transpose(1, 2), size=C, mode="linear", align_corners=False
+            pos = deterministic_linear_interpolate_1d(
+                pos.transpose(1, 2), C
             ).transpose(1, 2)
         return tokens + pos
 

@@ -2,6 +2,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from ..common.interpolation import deterministic_linear_interpolate_1d
 from ..common.norms import ChannelRMSNorm, RMSNorm
 
 try:
@@ -115,11 +116,8 @@ class FourierOp(nn.Module):
         weights = F.softmax(self.freq_weights[:n_freq], dim=0).reshape(1, -1, 1)
         global_feat = (freq_feat * weights).sum(dim=1, keepdim=True).expand(-1, L, -1)
 
-        local_feat = F.interpolate(
-            freq_feat.transpose(1, 2),
-            size=L,
-            mode="linear",
-            align_corners=False,
+        local_feat = deterministic_linear_interpolate_1d(
+            freq_feat.transpose(1, 2), L
         ).transpose(1, 2)
 
         spectral_context = 0.5 * global_feat + 0.5 * local_feat

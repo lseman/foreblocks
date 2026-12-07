@@ -24,6 +24,7 @@ from ..blocks.transformers import (
     LightweightTransformerDecoder,
     LightweightTransformerEncoder,
 )
+from ..common.interpolation import deterministic_linear_interpolate_1d
 
 __all__ = [
     "MixedEncoder",
@@ -373,11 +374,8 @@ class MixedDecoder(nn.Module):
         target = int(max(1, target_queries))
         if q == target:
             return memory
-        return F.interpolate(
-            memory.transpose(1, 2),
-            size=target,
-            mode="linear",
-            align_corners=False,
+        return deterministic_linear_interpolate_1d(
+            memory.transpose(1, 2), target
         ).transpose(1, 2)
 
     def forward(

@@ -16,10 +16,15 @@ from __future__ import annotations
 import copy
 import datetime
 import logging
+import math
 import os
+import random
 import time
 from itertools import islice
 from typing import Any
+
+import numpy as np
+import torch
 
 from ...config import DARTSTrainConfig
 from ...training.hardware import HardwareCostTable
@@ -182,6 +187,23 @@ def run_multi_fidelity_search(
     final_test_max_batches = kwargs.pop("final_test_max_batches", None)
     final_use_swa = bool(kwargs.pop("final_use_swa", False))
     final_compile = bool(kwargs.pop("final_compile", False))
+    final_restart_seeds = kwargs.pop("final_restart_seeds", None)
+    if final_restart_seeds is None:
+        final_restart_seeds = [None]
+    else:
+        final_restart_seeds = [int(seed) for seed in final_restart_seeds]
+        if not final_restart_seeds:
+            raise ValueError("final_restart_seeds must contain at least one seed")
+    final_include_warm_start = bool(
+        kwargs.pop("final_include_warm_start", False)
+    )
+    final_warm_start_seed = kwargs.pop("final_warm_start_seed", None)
+    if final_warm_start_seed is not None:
+        final_warm_start_seed = int(final_warm_start_seed)
+    if not retrain_final_from_scratch and len(final_restart_seeds) != 1:
+        raise ValueError(
+            "multiple final_restart_seeds require retrain_final_from_scratch=True"
+        )
 
     # Training-config kwargs forwarded to every train_darts_model call in phase 3.
     train_kwargs: dict[str, Any] = {
@@ -717,40 +739,94 @@ def run_multi_fidelity_search(
     for line in p5_lines:
         logger.info(line)
 
-    modules_reset = 0
-    if retrain_final_from_scratch:
-        modules_reset = reset_model_parameters(final_model)
-        logger.info(f"[P5] re-initialised {modules_reset} modules")
-
-    # Early-stopping patience for final training. Default scales with
-    # final_epochs (~20%, min 5) so it actually fires on a converged run
-    # instead of always running all epochs.
+    # OneCycle reaches its peak learning rate after 30% of training. Early
+    # stopping before that point can mistake scheduler warm-up for a failed
+    # initialization, so the default always spans warm-up plus five epochs.
     if final_patience is None:
-        resolved_patience = max(5, int(round(final_epochs * 0.2)))
+        resolved_patience = max(5, math.ceil(final_epochs * 0.3) + 5)
     else:
         resolved_patience = int(final_patience)
 
-    final_results = trainer.train_final_model(
-        model=final_model,
-        train_loader=train_loader,
-        val_loader=val_loader,
-        test_loader=test_loader,
-        epochs=final_epochs,
-        learning_rate=5e-4,
-        weight_decay=1e-5,
-        patience=resolved_patience,
-        use_amp=use_amp,
-        use_swa=final_use_swa,
-        max_train_batches=(
-            None if final_train_max_batches is None else int(final_train_max_batches)
-        ),
-        max_val_batches=(
-            None if final_val_max_batches is None else int(final_val_max_batches)
-        ),
-        max_test_batches=(
-            None if final_test_max_batches is None else int(final_test_max_batches)
-        ),
-        compile_model=final_compile,
+    restart_specs: list[tuple[str, int | None, bool]] = []
+    if final_include_warm_start:
+        restart_specs.append(("warm_start", final_warm_start_seed, False))
+    if retrain_final_from_scratch:
+        restart_specs.extend(
+            ("scratch", restart_seed, True)
+            for restart_seed in final_restart_seeds
+        )
+    elif not final_include_warm_start:
+        restart_specs.append(("warm_start", final_restart_seeds[0], False))
+
+    final_restart_results: list[dict[str, Any]] = []
+    modules_reset = 0
+    for restart_index, (initialization, restart_seed, reset_weights) in enumerate(
+        restart_specs
+    ):
+        restart_model = copy.deepcopy(final_model)
+        if restart_seed is not None:
+            random.seed(restart_seed)
+            np.random.seed(restart_seed)
+            torch.manual_seed(restart_seed)
+            if torch.cuda.is_available():
+                torch.cuda.manual_seed_all(restart_seed)
+            loader_generator = getattr(train_loader, "generator", None)
+            if loader_generator is not None:
+                loader_generator.manual_seed(restart_seed)
+
+        restart_modules_reset = 0
+        if reset_weights:
+            restart_modules_reset = reset_model_parameters(restart_model)
+            modules_reset += restart_modules_reset
+        logger.info(
+            "[P5] finalist %d/%d init=%s seed=%s reset_modules=%d",
+            restart_index + 1,
+            len(restart_specs),
+            initialization,
+            restart_seed,
+            restart_modules_reset,
+        )
+
+        restart_results = trainer.train_final_model(
+            model=restart_model,
+            train_loader=train_loader,
+            val_loader=val_loader,
+            test_loader=test_loader,
+            epochs=final_epochs,
+            learning_rate=5e-4,
+            weight_decay=1e-5,
+            patience=resolved_patience,
+            use_amp=use_amp,
+            use_swa=final_use_swa,
+            max_train_batches=(
+                None
+                if final_train_max_batches is None
+                else int(final_train_max_batches)
+            ),
+            max_val_batches=(
+                None if final_val_max_batches is None else int(final_val_max_batches)
+            ),
+            max_test_batches=(
+                None if final_test_max_batches is None else int(final_test_max_batches)
+            ),
+            compile_model=final_compile,
+        )
+        restart_results["restart_seed"] = restart_seed
+        restart_results["restart_index"] = restart_index
+        restart_results["initialization"] = initialization
+        restart_results["modules_reset"] = restart_modules_reset
+        final_restart_results.append(restart_results)
+
+    final_results = min(
+        final_restart_results,
+        key=lambda item: float(item["training_info"]["best_val_loss"]),
+    )
+    logger.info(
+        "[P5] selected finalist=%d init=%s seed=%s best_val_loss=%.6f",
+        final_results["restart_index"],
+        final_results["initialization"],
+        final_results["restart_seed"],
+        float(final_results["training_info"]["best_val_loss"]),
     )
 
     # Quick training-curve plot
@@ -853,9 +929,26 @@ def run_multi_fidelity_search(
             ),
             "final_use_swa": bool(final_use_swa),
             "final_compile": bool(final_compile),
+            "final_restart_seeds": final_restart_seeds,
+            "final_include_warm_start": final_include_warm_start,
+            "final_warm_start_seed": final_warm_start_seed,
+            "final_patience": int(resolved_patience),
         },
         "trained_non_derived_candidates": trained_non_derived,
         "final_reset_modules": int(modules_reset),
+        "final_restart_summary": [
+            {
+                "restart_index": int(item["restart_index"]),
+                "restart_seed": item["restart_seed"],
+                "initialization": item["initialization"],
+                "modules_reset": int(item["modules_reset"]),
+                "best_val_loss": float(item["training_info"]["best_val_loss"]),
+                "epochs_completed": int(
+                    item["training_info"]["epochs_completed"]
+                ),
+            }
+            for item in final_restart_results
+        ],
     }
     if collect_stats:
         summary["stats"] = stats_payload

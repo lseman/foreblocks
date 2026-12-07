@@ -2,6 +2,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from ..common.interpolation import deterministic_linear_interpolate_1d
 from ..common.norms import ChannelRMSNorm, RMSNorm
 
 try:
@@ -389,10 +390,14 @@ class PyramidConvOp(nn.Module):
             # Explicitly recover the mirrored encoder resolution at each stage.
             target_len = encoder_lengths[self.levels - 1 - i]
             if current.shape[-1] != target_len:
-                interp_kwargs = {"size": target_len, "mode": self.upsample_mode}
                 if self.upsample_mode == "linear":
-                    interp_kwargs["align_corners"] = False
-                current = F.interpolate(current, **interp_kwargs)
+                    current = deterministic_linear_interpolate_1d(
+                        current, target_len
+                    )
+                else:
+                    current = F.interpolate(
+                        current, size=target_len, mode=self.upsample_mode
+                    )
 
             skip_idx = self.levels - 1 - i
             skip = encoder_features[skip_idx]
@@ -404,10 +409,10 @@ class PyramidConvOp(nn.Module):
 
         current = self.final_proj(current)
         if current.shape[-1] != L:
-            interp_kwargs = {"size": L, "mode": self.upsample_mode}
             if self.upsample_mode == "linear":
-                interp_kwargs["align_corners"] = False
-            current = F.interpolate(current, **interp_kwargs)
+                current = deterministic_linear_interpolate_1d(current, L)
+            else:
+                current = F.interpolate(current, size=L, mode=self.upsample_mode)
 
         output = current.transpose(1, 2)
         return self.norm(output + residual)
