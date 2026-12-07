@@ -43,14 +43,11 @@ def beam_search(
         keep = min(num_beams, current_beams * choices)
         beam_scores, flat_indices = total.flatten(1).topk(keep, dim=1)
         parent = torch.div(flat_indices, choices, rounding_mode="floor")
-        choice = flat_indices.remainder(choices)
-        offsets = (
-            torch.arange(batch_size, device=parent.device)[:, None] * current_beams
-        )
-        parent_global = (parent + offsets).flatten()
-        rows = candidates.view(batch_size, current_beams, choices, -1)
         batch_rows = torch.arange(batch_size, device=parent.device)[:, None]
-        selected = rows[batch_rows, parent, choice].reshape(batch_size * keep, 1, -1)
+        offsets = batch_rows * current_beams
+        parent_global = (parent + offsets).flatten()
+        rows = candidates.reshape(batch_size, current_beams * choices, -1)
+        selected = rows[batch_rows, flat_indices].reshape(batch_size * keep, 1, -1)
         if histories is None:
             histories = selected.view(batch_size, keep, 1, -1)
         else:
@@ -62,8 +59,10 @@ def beam_search(
                 dim=2,
             )
         state = cache_manager.reorder(state, parent_global)
-        beam_memory = beam_memory.index_select(0, parent_global.to(beam_memory.device))
         if step + 1 < max_new_tokens:
+            beam_memory = beam_memory.index_select(
+                0, parent_global.to(beam_memory.device)
+            )
             prediction, state = decoder.forward_one_step(
                 selected, beam_memory, incremental_state=state
             )

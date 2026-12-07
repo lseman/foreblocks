@@ -205,9 +205,7 @@ def to_additive_mask(blocked: torch.Tensor | None, *, dtype: torch.dtype):
     # Expanded masks share storage across batch/head/query axes. Convert only
     # unique entries so SDPA can broadcast without a dense additive allocation.
     blocked = _unique_mask_entries(blocked)
-    return torch.full_like(blocked, float("-inf"), dtype=dtype).masked_fill_(
-        ~blocked, 0.0
-    )
+    return torch.zeros_like(blocked, dtype=dtype).masked_fill_(blocked, float("-inf"))
 
 
 __all__ = [
