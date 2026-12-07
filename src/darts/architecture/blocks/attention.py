@@ -624,26 +624,23 @@ class SelfAttention(nn.Module):
         prefix_mean = v.cumsum(dim=2) / (
             query_pos + 1
         ).to(v.dtype).reshape(1, 1, T, 1)
-        output = prefix_mean.clone()
-        key_pos = query_pos.unsqueeze(0)
-        for batch in range(q.size(0)):
-            for head in range(q.size(1)):
-                chosen = active[batch, head].nonzero(as_tuple=True)[0]
-                if chosen.numel() == 0:
-                    continue
-                scores = q[batch, head, chosen] @ k[batch, head].transpose(0, 1)
-                scores = scores * self.scale
-                if position_bias is not None:
-                    scores = scores + position_bias[0, head, chosen]
-                scores = scores.masked_fill(
-                    key_pos > chosen.unsqueeze(1), float("-inf")
-                )
-                weights = F.softmax(scores, dim=-1)
-                if self.training and self.dropout_p:
-                    weights = F.dropout(weights, p=self.dropout_p)
-                exact = weights @ v[batch, head]
-                output[batch, head].index_copy_(0, chosen, exact.to(output.dtype))
-        return output
+        # Compute the exact causal values as one batched GPU kernel, then keep
+        # them only for online-selected queries. The previous Python loops over
+        # every batch item and head produced identical outputs but made a fixed
+        # ProbSparse architecture orders of magnitude slower than its searched
+        # counterpart.
+        exact_scores = torch.matmul(q, k.transpose(-2, -1)) * self.scale
+        if position_bias is not None:
+            exact_scores = exact_scores + position_bias
+        exact_scores = exact_scores.masked_fill(
+            _causal_mask(T, q.device).reshape(1, 1, T, T),
+            float("-inf"),
+        )
+        exact_weights = F.softmax(exact_scores, dim=-1)
+        if self.training and self.dropout_p:
+            exact_weights = F.dropout(exact_weights, p=self.dropout_p)
+        exact = torch.matmul(exact_weights, v).to(dtype=prefix_mean.dtype)
+        return torch.where(active.unsqueeze(-1), exact, prefix_mean)
 
     def _apply_kernel(
         self,

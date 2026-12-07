@@ -51,6 +51,7 @@ def train_final_model(
     max_val_batches: int | None = None,
     max_test_batches: int | None = None,
     compile_model: bool = False,
+    restore_best_at_end: bool = True,
 ) -> dict[str, Any]:
     """
     Train the *fixed-operation* model resulting from architecture derivation.
@@ -120,6 +121,7 @@ def train_final_model(
 
     # ── State ─────────────────────────────────────────────────────────────
     best_val_loss = float("inf")
+    best_epoch = 0
     patience_counter = 0
     best_state: dict = {}
     train_losses, val_losses = [], []
@@ -225,6 +227,7 @@ def train_final_model(
 
         if avg_val_loss < best_val_loss:
             best_val_loss = avg_val_loss
+            best_epoch = epoch + 1
             patience_counter = 0
             # Move directly to CPU: saves a full-param VRAM copy competing
             # with the training batch for the rest of the run.
@@ -257,7 +260,8 @@ def train_final_model(
         best_state = {k.replace("module.", "", 1): v for k, v in best_state.items()}
 
     # ── Final evaluation ──────────────────────────────────────────────────
-    model.load_state_dict(best_state, strict=False)
+    if restore_best_at_end:
+        model.load_state_dict(best_state, strict=False)
     test_results = _evaluate_test_set(
         trainer,
         model,
@@ -277,6 +281,8 @@ def train_final_model(
         "final_metrics": test_results["metrics"],
         "training_info": {
             "epochs_completed": epoch + 1,
+            "best_epoch": best_epoch,
+            "restore_best_at_end": restore_best_at_end,
             "swa_used": swa_used,
             "final_lr": optimizer.param_groups[0]["lr"],
             "best_val_loss": best_val_loss,
