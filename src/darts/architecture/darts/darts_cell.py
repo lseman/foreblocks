@@ -14,6 +14,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from ..blocks.primitives import RMSNorm
+from ..common.interpolation import deterministic_linear_interpolate_1d
 from .mixed_op import MixedOp
 
 __all__ = ["DARTSCell"]
@@ -403,11 +404,8 @@ class DARTSCell(nn.Module):
         if node_output.shape != residual_input.shape:
             # Temporal alignment
             if node_output.shape[1] != residual_input.shape[1]:
-                residual_input = F.interpolate(
-                    residual_input.transpose(1, 2),
-                    size=node_output.shape[1],
-                    mode="linear",
-                    align_corners=False,
+                residual_input = deterministic_linear_interpolate_1d(
+                    residual_input.transpose(1, 2), node_output.shape[1]
                 ).transpose(1, 2)
 
             # Feature dimension alignment

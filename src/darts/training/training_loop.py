@@ -193,10 +193,12 @@ def _train_darts_rungs(
         torch.backends.cuda.matmul.allow_tf32 = True
         torch.backends.cudnn.allow_tf32 = True
         # cudnn.benchmark autotunes conv kernels on the first batch of each new
-        # shape. That one-off cost only pays off over many steps, so for short
-        # runs (e.g. phase-3 ASHA rungs of 2-4 epochs) it is net-negative —
-        # gate it on a minimum epoch budget.
-        torch.backends.cudnn.benchmark = config.epochs >= 10
+        # shape. Never override a caller's deterministic-algorithm contract;
+        # otherwise long ASHA rungs silently become less reproducible.
+        torch.backends.cudnn.benchmark = (
+            config.epochs >= 10
+            and not torch.are_deterministic_algorithms_enabled()
+        )
 
     # Leave at least one eligible architecture update before the first cut.
     first_budget = rung_epochs[0] if rung_epochs else config.epochs

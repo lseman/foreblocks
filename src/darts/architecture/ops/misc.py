@@ -2,6 +2,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from ..common.interpolation import deterministic_linear_interpolate_1d
 from ..common.norms import ChannelRMSNorm, RMSNorm
 
 try:
@@ -137,11 +138,8 @@ class PatchEmbedOp(nn.Module):
         patch_tokens = self.patch_proj(patches)
         patch_tokens = self.mix(patch_tokens)
 
-        y = F.interpolate(
-            patch_tokens.transpose(1, 2),
-            size=L,
-            mode="linear",
-            align_corners=False,
+        y = deterministic_linear_interpolate_1d(
+            patch_tokens.transpose(1, 2), L
         ).transpose(1, 2)
 
         return self.norm(y + residual)

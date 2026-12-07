@@ -95,6 +95,7 @@ class DARTSTrainer:
         family_range: tuple[int, int] = (1, 3),
         attention_variants: list[str] | None = None,
         ffn_variants: list[str] | None = None,
+        apply_revin_output_denorm: bool = True,
     ):
         if hidden_dims is None:
             hidden_dims = [32, 64, 128]
@@ -117,6 +118,7 @@ class DARTSTrainer:
         self.seq_length = seq_length
         self.device = device
         self.arch_modes = list(arch_modes)
+        self.apply_revin_output_denorm = bool(apply_revin_output_denorm)
         self.use_gumbel = True
         self.alpha_tracker = AlphaTracker(
             as_probability_vector_fn=_as_probability_vector
@@ -236,6 +238,7 @@ class DARTSTrainer:
                 "transformer_self_attention_type", "auto"
             ),
             transformer_ffn_variant=cfg.get("transformer_ffn_variant", "swiglu"),
+            apply_revin_output_denorm=self.apply_revin_output_denorm,
         ).to(self.device)
 
     def _create_bilevel_loaders(self, train_loader, seed: int = 42, *, window_stride: int = 1):
@@ -451,6 +454,7 @@ class DARTSTrainer:
         max_val_batches: int | None = None,
         max_test_batches: int | None = None,
         compile_model: bool = False,
+        restore_best_at_end: bool = True,
     ) -> dict[str, Any]:
         """
         Train the final fixed-architecture model.
@@ -479,6 +483,7 @@ class DARTSTrainer:
             max_val_batches=max_val_batches,
             max_test_batches=max_test_batches,
             compile_model=compile_model,
+            restore_best_at_end=restore_best_at_end,
         )
 
     # ── Multi-fidelity search ─────────────────────────────────────────────

@@ -38,7 +38,23 @@ class SearchableNorm(nn.Module):
         self.inst_norm = nn.InstanceNorm1d(num_features, affine=True)
         self.rms_norm = RMSNorm(num_features, eps=1e-8)
 
-    def forward(self, x, alpha):  # x: [B, L, C]
+    def forward(
+        self,
+        x,
+        alpha,
+        selected_norm: str | None = None,
+    ):  # x: [B, L, C]
+        if selected_norm is not None:
+            normalized = str(selected_norm).lower()
+            if normalized == "revin":
+                return self.revin(x, mode="norm")
+            if normalized == "instance_norm":
+                return self.inst_norm(x.transpose(1, 2)).transpose(1, 2)
+            if normalized == "rms_norm":
+                return self.rms_norm(x)
+            if normalized == "identity":
+                return x
+            raise ValueError(f"unsupported selected normalization: {selected_norm}")
         w = F.softmax(alpha, dim=0)
         rev = self.revin(x, mode="norm")
         inst = self.inst_norm(x.transpose(1, 2)).transpose(1, 2)
@@ -114,9 +130,11 @@ class TimeSeriesDARTS(nn.Module):
         tie_encoder_decoder_arch: bool = True,
         transformer_self_attention_type: str = "auto",
         transformer_ffn_variant: str = "auto",
+        apply_revin_output_denorm: bool = True,
         op_gdas: bool = True,
     ):
         super().__init__()
+        self.apply_revin_output_denorm = bool(apply_revin_output_denorm)
 
         _VALID_ARCH_MODES = {"encoder_decoder", "encoder_only", "decoder_only"}
         if arch_mode not in _VALID_ARCH_MODES:
@@ -451,8 +469,11 @@ class TimeSeriesDARTS(nn.Module):
         # Ensure consistent dtype
         x_seq = self._ensure_dtype(x_seq)
 
-        # Searchable normalization (RevIN/InstanceNorm/Identity)
-        x_seq = self.norm_strategy(x_seq, self.norm_alpha)
+        # Searchable normalization during search; hard routing after
+        # discretisation prevents inactive normalization branches from
+        # contaminating fixed-architecture inference.
+        selected_norm = getattr(self, "selected_norm", None)
+        x_seq = self.norm_strategy(x_seq, self.norm_alpha, selected_norm)
 
         # Input embedding
         x_emb = self.input_embedding(x_seq)
@@ -518,8 +539,6 @@ class TimeSeriesDARTS(nn.Module):
         final_features = final_features + self.global_skip * original_input
 
         # ── Branch on architecture topology ──────────────────────────────
-        selected_norm = getattr(self, "selected_norm", None)
-
         if self.arch_mode == "encoder_only":
             return self._forward_encoder_only(final_features, x_seq, selected_norm)
 
@@ -550,11 +569,12 @@ class TimeSeriesDARTS(nn.Module):
             encoder_output=h_enc,
             decoder_hidden=decoder_hidden,
         )
-        forecasts_tensor = self.norm_strategy.apply_output_denorm(
-            forecasts_tensor,
-            self.norm_alpha,
-            selected_norm=selected_norm,
-        )
+        if self.apply_revin_output_denorm:
+            forecasts_tensor = self.norm_strategy.apply_output_denorm(
+                forecasts_tensor,
+                self.norm_alpha,
+                selected_norm=selected_norm,
+            )
         return forecasts_tensor
 
     def _forward_encoder_only(
@@ -572,9 +592,10 @@ class TimeSeriesDARTS(nn.Module):
         pooled = self._ensure_dtype(pooled)
         out = self.enc_only_head(pooled)  # [B, H*C]
         out = out.reshape(B, self.forecast_horizon, self.input_dim)
-        out = self.norm_strategy.apply_output_denorm(
-            out, self.norm_alpha, selected_norm=selected_norm
-        )
+        if self.apply_revin_output_denorm:
+            out = self.norm_strategy.apply_output_denorm(
+                out, self.norm_alpha, selected_norm=selected_norm
+            )
         return out
 
     def _forward_decoder_only(
@@ -603,11 +624,12 @@ class TimeSeriesDARTS(nn.Module):
             encoder_output=context,
             decoder_hidden=decoder_hidden,
         )
-        forecasts_tensor = self.norm_strategy.apply_output_denorm(
-            forecasts_tensor,
-            self.norm_alpha,
-            selected_norm=selected_norm,
-        )
+        if self.apply_revin_output_denorm:
+            forecasts_tensor = self.norm_strategy.apply_output_denorm(
+                forecasts_tensor,
+                self.norm_alpha,
+                selected_norm=selected_norm,
+            )
         return forecasts_tensor
 
     def _decoder_runtime(self) -> DecoderRuntime:
