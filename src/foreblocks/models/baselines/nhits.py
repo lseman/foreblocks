@@ -76,8 +76,14 @@ class NHiTSBlock(nn.Module):
             1, (input_size + n_freq_downsample - 1) // n_freq_downsample
         )
 
-        self.pool = nn.MaxPool1d(
-            kernel_size=self.n_pool_kernel, stride=self.n_pool_kernel, ceil_mode=True
+        self.pool = (
+            nn.Identity()
+            if self.n_pool_kernel == 1
+            else nn.MaxPool1d(
+                kernel_size=self.n_pool_kernel,
+                stride=self.n_pool_kernel,
+                ceil_mode=True,
+            )
         )
         pooled_len = (input_size + self.n_pool_kernel - 1) // self.n_pool_kernel
 
@@ -163,9 +169,10 @@ class NHiTS(nn.Module):
         residual = x.permute(0, 2, 1).reshape(B * C, L)
         forecast = residual.new_zeros(B * C, self.pred_len)
 
-        for block in self.blocks:
+        for index, block in enumerate(self.blocks):
             backcast, block_forecast = block(residual)
-            residual = residual - backcast
+            if index + 1 < len(self.blocks):
+                residual = residual - backcast
             forecast = forecast + block_forecast
 
         # [B*C, H] → [B, H, C]
