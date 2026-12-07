@@ -1,0 +1,110 @@
+{
+  "status": "complete",
+  "created": "2026-12-05T21:44:01.041966+00:00",
+  "targets": [
+    "JURUMIRIM",
+    "FUNIL",
+    "CAPIVARA"
+  ],
+  "graph_source": "MANSO",
+  "correlation_sources": {
+    "JURUMIRIM": "FURNAS",
+    "FUNIL": "A. VERMELHA",
+    "CAPIVARA": "CHAVANTES"
+  },
+  "seeds": [
+    30100,
+    30101,
+    30102
+  ],
+  "sources": [
+    "A. VERMELHA",
+    "CHAVANTES",
+    "FURNAS",
+    "MANSO"
+  ],
+  "epochs_source": 20,
+  "epochs_target": 20,
+  "batch_size": 512,
+  "raw_boundaries": [
+    4488,
+    5611,
+    7014
+  ],
+  "model": "Exact proposed native anchored MSConv",
+  "source_selection_prefix_end": 4488,
+  "graph_fitting_interval_verified": false,
+  "calendar_alignment_verified": false,
+  "preprocessing_provenance_verified": false,
+  "scale": "saved-array scale",
+  "teacher_forcing": false,
+  "ensemble": false,
+  "inference_history": 50,
+  "horizon": 5,
+  "library": "/data/dev/foreblocks/src/foreblocks/__init__.py",
+  "torch_version": "2.14.0+cu130",
+  "device": "NVIDIA GeForce RTX 5090",
+  "data_sha256": "2510894dec6a6d7cbcaa577d6073b2044061f65a9d3b76dba13056f0ac528a4f",
+  "split_counts": {
+    "train": 4434,
+    "selection": 1119,
+    "scoring": 1399
+  },
+  "source_sha256": {
+    "/data/dev/foreblocks/transfer_learning/reviewer_response/compact_transfer/run.py": "1636bfe2e290bd34abb43a01f63df41334fb67b18178940fa3140ce9524c2112",
+    "/data/dev/foreblocks/transfer_learning/reviewer_response/compact_transfer/autoresearch.md": "861b3eab1dad4aea789f199cec89f81b50b8ece6082e294ff2308834438df143",
+    "/data/dev/foreblocks/transfer_learning/reviewer_response/single_model_goal/single_model.py": "f82504a8e518e62b106839d5d0d081a0819e620c3d586c108836931ce19ec3f4",
+    "/data/dev/foreblocks/transfer_learning/reviewer_response/reproduction/new_api.py": "56d9ade1b1e049f63c2ade7bc5ecf9618f17d09564278ad70c7f6550c73e1e70",
+    "/data/dev/foreblocks/src/foreblocks/nn/heads/blocks/multiscale_conv_head.py": "b2b1c82f89987e2ee566ff5d6d721b8c28f9694bd547d9dde4e9910ec0334f8c",
+    "/data/dev/foreblocks/src/foreblocks/models/forecasting.py": "54c6e4e4a417b1047a465e4507e3e34714c7e236f8f1c9046e1ca75129425557"
+  },
+  "completed": "2026-12-05T21:45:13.539353+00:00",
+  "case_selection": {
+    "created": "2026-12-05T21:43:46.185251+00:00",
+    "selection": "Second ranked mother and first three children in original notebook cell 4 output",
+    "graph_source": "MANSO",
+    "targets": [
+      "JURUMIRIM",
+      "FUNIL",
+      "CAPIVARA"
+    ],
+    "correlation_sources": {
+      "JURUMIRIM": "FURNAS",
+      "FUNIL": "A. VERMELHA",
+      "CAPIVARA": "CHAVANTES"
+    },
+    "original_children": [
+      "JURUMIRIM",
+      "FUNIL",
+      "CAPIVARA",
+      "CORUMBA",
+      "SERRA DA MESA",
+      "ITUMBIARA",
+      "BATALHA",
+      "M. MORAES",
+      "SIMPLICIO",
+      "MARIMBONDO",
+      "JAGUARI"
+    ],
+    "seeds": [
+      30100,
+      30101,
+      30102
+    ],
+    "target_score_screening": false,
+    "stopping_rule": "One fixed group; retain all targets and runs",
+    "environment": "/tmp/transfer-paper-repro-env/bin/python; local CUDA RTX 5090",
+    "notebook_sha256": "3f9e961277113b554f003839456393277183db38c8c9277aac0d838bd881314c",
+    "engine_sha256": "1636bfe2e290bd34abb43a01f63df41334fb67b18178940fa3140ce9524c2112",
+    "graph_fitting_interval_verified": false,
+    "calendar_alignment_verified": false,
+    "scope": "Additional within-dataset case, not an independent external validation; Jurumirim was a source in case 1"
+  },
+  "second_case_source_sha256": {
+    "run.py": "2964a9510f605be1089dd9cae0682b6652c70336da893491baf9dfda9ba19a74",
+    "protocol.txt": "77281d6604757d00b60a48f65cf02b5a7e417f4a2d61c09c84da2bd9affa9a52",
+    "frozen_selection.json": "29b05222f43a9650c777e9dc51671bf8eec56d0892d120418fac37223428199b",
+    "analyze_results.py": "5ba714f5a1caa5d4fda3435cf64194862e6ac7eacdb4d9ddb79ed5f9b0b97832",
+    "verify.py": "334f2a6b947daa05e75d40c7f583288a15942a8adc4b37f51f776d07d59d7034"
+  }
+}

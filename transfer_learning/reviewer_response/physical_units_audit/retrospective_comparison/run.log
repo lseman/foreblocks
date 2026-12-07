@@ -1,0 +1,19 @@
+            case      target         arm  lead  seeds  mae_pp_mean  mae_pp_sd  rmse_pp_mean  rmse_pp_sd  mse_pp2_mean  restored_target_rmse_pp  n_scored_per_seed  n_missing_per_seed
+compact_transfer A. VERMELHA correlation     0      3     0.851417   0.009777      2.596714    0.032360      6.743623                 2.455668               6955                  40
+compact_transfer A. VERMELHA       graph     0      3     0.847095   0.009125      2.575930    0.036949      6.636328                 2.455668               6955                  40
+compact_transfer A. VERMELHA     scratch     0      3     0.842898   0.003906      2.554922    0.053187      6.529512                 2.455668               6955                  40
+compact_transfer   B. BONITA correlation     0      3     0.801175   0.007227      3.026583    0.043913      9.161491                 2.767956               6955                  40
+compact_transfer   B. BONITA       graph     0      3     0.798554   0.008657      3.023541    0.045615      9.143190                 2.767956               6955                  40
+compact_transfer   B. BONITA     scratch     0      3     0.806450   0.006492      3.059189    0.038418      9.359622                 2.767956               6955                  40
+compact_transfer     CACONDE correlation     0      3     0.794116   0.009057      3.791094    0.050920     14.374119                 3.485992               6955                  40
+compact_transfer     CACONDE       graph     0      3     0.798162   0.011703      3.792446    0.069507     14.385870                 3.485992               6955                  40
+compact_transfer     CACONDE     scratch     0      3     0.797406   0.015615      3.774036    0.089359     14.248672                 3.485992               6955                  40
+ second_transfer    CAPIVARA correlation     0      3     0.333679   0.001120      0.720354    0.004792      0.518925                 0.718372               6995                   0
+ second_transfer    CAPIVARA       graph     0      3     0.333873   0.001975      0.717863    0.003199      0.515335                 0.718372               6995                   0
+ second_transfer    CAPIVARA     scratch     0      3     0.333215   0.001002      0.717103    0.002627      0.514241                 0.718372               6995                   0
+ second_transfer       FUNIL correlation     0      3     0.566657   0.001737      1.200024    0.002878      1.440064                 1.205374               6995                   0
+ second_transfer       FUNIL       graph     0      3     0.562064   0.002349      1.193700    0.004732      1.424934                 1.205374               6995                   0
+ second_transfer       FUNIL     scratch     0      3     0.565484   0.002690      1.199474    0.005675      1.438760                 1.205374               6995                   0
+ second_transfer   JURUMIRIM correlation     0      3     0.125256   0.000465      0.205224    0.000893      0.042117                 0.207361               6995                   0
+ second_transfer   JURUMIRIM       graph     0      3     0.125227   0.000353      0.205488    0.000069      0.042225                 0.207361               6995                   0
+ second_transfer   JURUMIRIM     scratch     0      3     0.125263   0.000501      0.206437    0.000677      0.042617                 0.207361               6995                   0

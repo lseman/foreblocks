@@ -1,0 +1,139 @@
+Notebook preprocessing audit: curt_copy_2.ipynb
+Date: 2026-12-05
+Scope: read-only notebook JSON/source/output inspection and local saved-array
+       shape/statistic inspection. No notebook cells or training were executed.
+Convention: cell indices are zero-based; one-based cell numbers given alongside.
+
+CRITICAL FINDINGS
+
+A. The executed dictionary-building cell uses useful storage, not upstream level.
+Cell index 8 (one-based 9), id 929224d1, execution_count=15:
+  L5: pd.read_pickle("dados_hidrologicos_ho_all.pkl")
+  L15: select each nom_reservatorio
+  L16: sort_values("nom_reservatorio") -- not timestamp sorting
+  L20: remove rows with din_instante hour in [23,0]
+  L21: timeseries = timeseries["val_volumeutil"]
+  L27--29: skip the entire reservoir if any input NaN or inf is present
+  L33: ewt = EWT1D(timeseries, N=5)
+  L34: detrended = timeseries - ewt[0][:,0]
+  L38: global full-vector centering/scaling using mean and std
+  L40--42: reject nonfinite transformed series
+  L47: scipy.signal.savgol_filter(detrended, window_length=48, polyorder=3)
+  L50: time_series_dict[res] = smoothed
+Thus the recorded executed preprocessing sequence is first-component EWT
+subtraction -> full-series Z-score -> default SciPy Savitzky-Golay smoothing.
+It is not polynomial detrending after one-sided SG, and is not training-only
+estimation of preprocessing statistics. The field val_volumeutil corresponds to
+useful-storage percentage in the manuscript's own schema.
+
+B. Explicit saved artifact write follows that executed transform.
+Cell index 9 (one-based 10), id 2633c5b9, execution_count=16, lines3--4 writes
+pickle.dump(time_series_dict, f) to time_series_dict.pkl. This provides a recorded
+save path, but is not a cryptographic or reproducible equivalence proof that the
+supplied notebook execution produced today's local time_series_dict.pkl.
+
+C. Default SG call is not one-sided/causal.
+The cell8 call sets no endpoint evaluation position, past-only coefficients, or
+streaming filter. Default scipy.signal.savgol_filter has mode='interp' and derives
+center-position coefficients (pos=None in savgol_coeffs). The locally installed
+function signatures/source were inspected to verify this interpretation. Its
+48-sample even window is explicitly passed in the executed cell. Do not replace
+48 by the generic class's 49 and present it as the executed setting.
+
+D. Downloader evidence is 2025 January--November.
+Cell index0 (one-based1), execution_count=1:
+  BASE_URL: https://ons-aws-prod-opendata.s3.amazonaws.com/dataset/
+            dados_hidrologicos_ho/DADOS_HIDROLOGICOS_HO_{year}_{month:02d}.csv
+  YEARS=[2025]
+  MONTHS=list(range(1,12)) -> January through November, inclusive
+  OUTPUT_PARQUET="dados_hidrologicos_ho_all.parquet"
+Retained output lists all eleven 2025 months and reports 1,326,797 rows by
+20 columns, with final output 'Saved Parquet: dados_hidrologicos_ho_all.parquet'.
+The top docstring's RESTRICAO_COFF_EOLICA description is stale: actual URL and
+output filename identify the hydraulic dataset. The parquet-to-pickle derivation
+used later is not recorded as executed in this notebook.
+
+EXECUTION STATUS: DO NOT CONFUSE DEFINITIONS WITH PROVENANCE
+
+- Cell index4 (one-based5) actively contains pd.read_pickle of the hourly pickle,
+  but execution_count=None and outputs=[]. Cell8 independently loads it with
+  execution_count15. The raw pickle and parquet are unavailable in cwd or parent.
+- Cells1--3 (one-based2--4) are entirely commented and unexecuted. They contain
+  optional volume sentinel handling, spike detection, short-gap interpolation,
+  and resampling. They cannot substantiate an applied interpolation policy.
+  In particular cell1 proposes interpolation limit3 with direction both, not a
+  24-hour rule. Cell2 proposes hourly SUM then removing hours23 and1; those are
+  comments, not the applied hours23 and0 in executed cell8.
+- Cell5 (one-based6), execution_countNone, selects PICADA / val_volumeutil and
+  removes hours23 and0. Cell6 (one-based7), execution_countNone, polyfit degree30
+  over the complete series is a separate unexecuted exploration. It does not
+  establish an applied detrending degree, and cannot support training-fitted
+  polynomial detrending.
+- Cell11 (one-based12), execution_countNone, outputs=[], defines and calls a
+  general ReservoirCausalAnalyzerParallel workflow. Its alignment sorts by
+  reservoir/time, resamples hourly MEAN, takes the intersection of available
+  timestamps, then EWT(N=5), Z-score, and SG. The class adjusts its configured
+  even SG window48 to49, unlike executed dictionary cell8's direct48.
+  Config: col_value='val_volumeutil', drop_hours=[23,0], min_points2000,
+  xcorr_max_lag300, topK10, granger_max_lag48, alpha.01.
+  These values are source configuration evidence, not proof that this notebook
+  executed the graph-generating run. Cell12 (one-based13), execution_count2,
+  loads previously saved xcorr_df.pkl and granger_df.pkl instead.
+- Cell20 (one-based21), execution_countNone, repeats SG48/3 on detrended.
+- Cell23 (one-based24), execution_countNone, uses processed_data=smoothed and
+  makes windows with 80/20 splitting after preprocessing. It does not furnish
+  executed training provenance here.
+- Cell27 (one-based28), execution_countNone, loads processed_data.pkl and
+  normalizes using training statistics in another model experiment. This is a
+  separate unexecuted path and cannot override executed cell8's global Z-score.
+
+CALENDAR / HOURLY ALIGNMENT IMPLICATIONS
+
+Executed cell8 removes both midnight and23:00 rows and stores plain numpy arrays
+without timestamps. It does not resample or reinstate those timestamps. One
+array step therefore cannot automatically be equated to one contiguous elapsed
+hour. Sorting by reservoir name inside a single-reservoir subset is not an
+explicit chronological sort. Calendar span and original ordering of the loaded
+hourly pickle require recovery of that pickle or matching timestamp records.
+No executed 24-hour interpolation/exclusion rule is present in this path.
+
+RETAINED OUTPUT / PLANT LABEL EVIDENCE
+
+Cell8 outputs warnings for zero-variance/nonfinite transformations and states
+FONTES, ITIQUIRA II, NILO PEÇANHA, SANTONIO CM are skipped.
+Cell14 (one-based15), blank source with retained outputs, lists:
+  S.DO FACÃO: out_degree12, out_strength5.421305, hybrid score39.106527
+  MANSO: out_degree11, out_strength4.602731, hybrid score34.013656
+Its printed S.DO FACÃO children include CACONDE, B. BONITA, A. VERMELHA,
+PROMISSÃO, LIMOEIRO, SÃO SIMÃO, SAMUEL, N. AVANHANDAVA, CAMARGOS,
+E. DA CUNHA, RIO BONITO, SAO MANOEL. Cell15 repeats that mother and child list
+in retained outputs despite execution_countNone. These label strings are saved
+identifiers; the notebook does not establish the expanded geographical plant
+name or basin via a reservoir metadata lookup.
+
+LOCAL SAVED ARRAY INSPECTION
+
+Current time_series_dict.pkl contains164 keys:163 arrays of length7014 and one
+of length6959. S.DO FACÃO and MANSO each have7014 samples. Means/stds:
+  S.DO FACÃO mean0.0002594072 std0.9215853905
+  MANSO mean0.0002871178 std0.9479175852
+  PICADA mean-0.0000906795 std0.8336480302
+These are compatible with smoothing a globally standardized series, but
+compatibility alone does not prove raw-field provenance or notebook equivalence.
+The raw hourly pickle, raw parquet, and custom_ewt.py are unavailable at the
+checked cwd/parent paths, so full numerical reconstruction is not possible here.
+
+INTEGRATION BOUNDARY / CONDITIONAL ACCURATE DESCRIPTION
+
+If the author confirms this executed cell8/9 path produced the experiment arrays,
+the manuscript should describe useful-storage percentage series, omission of
+hours23 and0, finite-series screening, EWT subtraction of the first of five
+components, full-series standardization, then default SciPy SG48/3 filtering.
+It should describe forecast horizons/lookbacks as sample counts unless retained
+timestamps verify elapsed-hour interpretation. The current upstream-level,
+training-fitted polynomial trend, no-global-Z-score and one-sided SG descriptions
+would need replacement rather than filling in their missing hyperparameters.
+Do not claim causal preprocessing or untouched-partition preprocessing from this
+path. If this is a different experiment, recover the correct upstream-level run
+and its timestamp/transformation records before associating its settings with
+the published metrics.

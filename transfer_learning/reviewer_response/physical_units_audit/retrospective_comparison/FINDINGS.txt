@@ -1,0 +1,97 @@
+PHYSICAL-UNIT RECOVERY AND RETROSPECTIVE COMPARISON — 6 December 2026
+
+Recovered source: seman@100.102.123.74:/data/dev/foreblocks/working/work2
+All 164 processed reservoir arrays reproduced with maximum absolute error
+8.881784197001252e-14. Original remote time_series_dict.pkl SHA-256 matches
+our local artifact. Historical timestamps, EWT component, residual mean/std
+and smoothing discrepancy are in ../historical_transform_state.pkl.
+
+OBSERVATION REFERENCE
+The file named dados_hidrologicos_ho_all.parquet actually contains generation
+columns (val_geracao, nom_usina), not hydraulic observations. Do not use it.
+The separate dados_hidrologicos_ho_all_volumeutil_clean.parquet preserves
+val_volumeutil_raw, timestamps and reservoir identities. Use that raw column,
+not val_volumeutil_clean or an interpolated substitute. Every finite raw value
+joined to the six reservoirs matches the recovered intermediate pickle exactly.
+The recovered raw column is an archived snapshot, not an independently
+quality-certified measurement or a byte-identical recovered original CSV.
+
+METHOD
+Scored all 54 frozen target prediction archives in compact_transfer/run1 and
+second_transfer/run1: 6 reservoirs x 3 arms x 3 seeds. Target arrays match
+float32 saved series exactly at archived origins plus lead offsets.
+Restored prediction = historical EWT trend at target + residual mean + residual
+standard deviation * saved prediction. Evaluated against aligned original raw
+observations, with no clipping. Missing original observations excluded using
+identical masks across models. All five sample leads retained; overlapping
+origin/lead pairs count separately. Leads are steps in saved order, not hours.
+Three seeds are scored separately; summary gives mean and sample SD, no ensemble.
+Lead 0 in tables means all five leads pooled. MAE/RMSE units: percentage points;
+MSE units: squared percentage points. Missing raw pairs per run: 40/6995 for
+Agua Vermelha, Barra Bonita and Caconde; 0/6995 for the second case.
+
+CRITICAL CHRONOLOGY FINDING
+The exact reproduced notebook uses sort_values('nom_reservatorio') within a
+single-reservoir subset. That does not sort by time and its unstable tie sorting
+scrambles sample order. All six recovered series have 6208 backward adjacent
+time steps out of 7013. In scoring, 5867/6995 target pairs have timestamps at or
+before the last input timestamp. Prefix dates span Jan 1--Nov 30, whereas
+scoring dates span Mar 25--Nov 30. Sample splits are not calendar holdouts.
+Therefore these physical-unit numbers are RETROSPECTIVE reconstruction
+comparisons, not evidence of chronological out-of-sample forecasting accuracy.
+Sorting a finished prediction plot cannot repair the fitted windows.
+Whole-series EWT, standardization and centered smoothing add future dependence.
+Historical trend restoration adds target-time information as well.
+
+RESULTS
+See summary.csv for all models, reservoirs and leads, including seed SD.
+Graph-transfer mean MAE / mean RMSE (percentage points):
+Agua Vermelha  0.847095 / 2.575930
+Barra Bonita   0.798554 / 3.023541
+Caconde        0.798162 / 3.792446
+Jurumirim      0.125227 / 0.205488
+Funil          0.562064 / 1.193700
+Capivara       0.333873 / 0.717863
+
+For Barra Bonita, scratch mean MAE/RMSE = 0.806450 / 3.059189 pp;
+correlation transfer = 0.801175 / 3.026583 pp. Restoring the processed TARGET
+itself gives 2.767956 pp RMSE against raw observations on the same pairs.
+This measures the smoothing discrepancy; it is not a lower bound on model
+error. The plotted large depression around saved indices 6400--6450 does not
+appear in the aligned raw observations. Do not describe it as a verified
+physical reservoir event. No event-specific interval was prespecified here.
+
+REVIEWER RESPONSE DRAFT
+We recovered the archived useful-volume observations and reproduced all 164
+preprocessed series to numerical precision. We added a retrospective comparison
+against original useful-volume observations, with MAE and RMSE expressed in
+percentage points. For Barra Bonita, graph transfer yields mean MAE 0.799 pp
+and mean RMSE 3.024 pp across three seeds, versus 0.806 pp and 3.059 pp for
+training from scratch. This reconstruction also exposed a temporal-ordering
+error in the archived preprocessing: the samples were not arranged
+chronologically. Consequently, we do not interpret these values as valid
+chronological forecasting performance. Corrected forecasting claims require
+rebuilding windows in timestamp order, fitting preprocessing on past data,
+using origin-available trend estimates, and retraining all comparison models.
+
+NEXT REQUIRED WORK FOR A VALID FORECASTING COMPARISON
+Sort each reservoir by din_instante before preprocessing. Preserve raw missing
+masks and true time gaps rather than treating removed clock hours as adjacent
+hours. Establish chronological train/selection/scoring boundaries. Fit scaling
+on training only and use causal detrending/smoothing with origin-available
+trend extrapolation, or train directly on useful volume with reversible
+train-only scaling. Refit any graph/source selection on training data and
+retrain all arms under the same corrected protocol. Predefine any event
+interval from timestamped observations before event-specific model scoring.
+These changes require new experiments; the current script only evaluates
+immutable archived predictions and does not modify the manuscript.
+
+ARTIFACTS
+metrics_by_seed_and_lead.csv: full per-run and per-lead results.
+summary.csv: mean/sample SD across three separately scored seeds.
+temporal_audit.csv: temporal order, date coverage and missing raw data.
+*.csv.gz: per-origin/lead timestamps, original values and restored predictions.
+*_physical_comparison.png/pdf: first declared seed, fifth sample lead, full
+scoring interval; x-axis explicitly uses nonchronological saved order.
+manifest.json: methods, limitations, versions and input hashes.
+../evaluate_physical_units.py: reproducible evaluation and plots.

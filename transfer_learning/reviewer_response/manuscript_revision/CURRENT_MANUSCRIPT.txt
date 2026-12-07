@@ -1,8 +1,17 @@
-Current manuscript: manuscript_only.pdf (17 pages).
-Named statistical baselines and dependent regime studies are withdrawn from the current paper and reviewer answers.
+Current manuscript: manuscript_only.pdf (18 pages).
+ARIMA and Persistence are included in blue in the benchmark table using arithmetic means across the three extended rolling folds: MSE 0.011900 and 0.014549, respectively. RMSE and MAE use the same fold averaging. Evidence: matched_statistical_baselines/extended_rolling_run1/manifest.json. Other withdrawn studies remain unchanged.
 No supplementary PDF is currently active. Earlier drafts and withdrawn source/figure/PDF material are preserved under withdrawn_baselines/.
 Experiment records remain unchanged. Reviewer comments are intact; Reviewer 1 point 4 and Reviewer 2 point 4 are marked Response pending in the Google Doc.
 Reviewer responses are not included in the manuscript PDF.
 
-Transfer forecasting comparison: Figure 8, page 14; seed 30100, rolling fifth lead.
+Transfer forecasting comparison: Figure 8, page 15; seed 30100, rolling fifth lead.
 All paired seeds and source-pretraining plots: ../compact_transfer/forecast_figures/.
+
+Manso group: Table 6, page 15; Figure 9, page 16.
+Second-case data and verification: ../second_transfer/.
+
+Reduced target training history: Transfer Learning Analysis, subsection 4, page 15.
+Evidence: ../data_efficiency/analysis/; six targets, three paired seeds, five history fractions, equal-epoch and equal-update comparisons.
+Reviewer 1 point 7 updated in the Google Doc. New manuscript text is blue; manuscript_only.pdf rebuilt and page 15 visually checked.
+
+User decision (7 December 2026): Do not rerun PatchTST or promise a new PatchTST evaluation in reviewer answers. Retain its existing reported MSE 0.0087 and describe the updated proposed-model mean MSE 0.0067 (previously 0.0083), preserving the stated distinction between evaluation protocols.

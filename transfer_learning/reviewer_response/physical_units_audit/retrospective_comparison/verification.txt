@@ -1,0 +1,1 @@
+PASS: all 54 exported comparisons reproduce per-run RMSE/MAE and observation counts.

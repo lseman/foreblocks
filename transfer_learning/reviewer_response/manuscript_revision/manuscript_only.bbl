@@ -1,0 +1,383 @@
+\begin{thebibliography}{10}
+
+\bibitem{lowcarbonpower2025brazil}
+B.~Low-Carbon~Power, ``{Brazil} electricity generation mix 2025 | low-carbon
+  power data,'' 2025.
+\newblock Accessed on February 28, 2026.
+
+\bibitem{muniz2025time}
+R.~N. Muniz, W.~G. Buratto, A.~Nied, R.~Cardoso, E.~C. Finardi, and G.~V.
+  Gonzalez, ``Time series forecasting of natural inflow in hydroelectric power
+  plants using hyper-tuned temporal fusion transformer with hodrick--prescott
+  filter,'' {\em IET Generation, Transmission \& Distribution}, vol.~19, no.~1,
+  p.~e70087, 2025.
+
+\bibitem{mattos2025uneven}
+T.~S. Mattos, A.~S. Ballarin, M.~C. Lucas, A.~Almagro, and P.~T.~S. Oliveira,
+  ``Uneven shifts in flood and drought flows in a {Brazilian} water supply
+  catchment,'' {\em Journal of Hydrology: Regional Studies}, vol.~60,
+  p.~102498, 2025.
+
+\bibitem{raulino2021assessment}
+J.~B.~S. Raulino, C.~S. Silveira, and I.~E. Lima~Neto, ``Assessment of climate
+  change impacts on hydrology and water quality of large semi-arid reservoirs
+  in brazil,'' {\em Hydrological Sciences Journal}, vol.~66, no.~8,
+  pp.~1321--1336, 2021.
+
+\bibitem{buratto2025hybrid}
+W.~G. Buratto, R.~N. Muniz, A.~Nied, C.~F. de~Oliveira~Barros, E.~C. Finardi,
+  and G.~V. Gonzalez, ``Hybrid {CF-CNN-BiLSTM hypertuned by Bayesian}
+  optimization for thermal power generation and decarbonization forecasting,''
+  {\em International Journal of Electrical Power \& Energy Systems}, vol.~172,
+  p.~111199, 2025.
+
+\bibitem{SEMAN2026113939}
+L.~O. Seman, S.~F. Stefenon, K.-C. Yow, L.~dos Santos~Coelho, and V.~C.
+  Mariani, ``Fourier-enhanced sequence-to-sequence latent graph neural networks
+  for multi-node spatiotemporal forecasting in a hydroelectric reservoir,''
+  {\em Engineering Applications of Artificial Intelligence}, vol.~167,
+  p.~113939, 2026.
+
+\bibitem{ONS_Hydrological_Data}
+{Operador Nacional do Sistema Elétrico (ONS)}, ``Dados hidr{\'a}ulicos por
+  reservat{\'o}rio -- base hor{\'a}ria.'' ONS Dados Abertos, 2026.
+\newblock Accessed: 21 June 2026.
+
+\bibitem{shojaie2022granger}
+A.~Shojaie and E.~B. Fox, ``Granger causality: A review and recent advances,''
+  {\em Annual review of statistics and its application}, vol.~9, pp.~289--319,
+  2022.
+
+\bibitem{StefenonJ90}
+S.~F. Stefenon, J.~P. Matos-Carvalho, V.~R.~Q. Leithardt, and K.-C. Yow,
+  ``Cnn-transformer-based model explained by shap and multi-head attention
+  weights for time series forecasting,'' {\em Scientific Reports}, 2026.
+
+\bibitem{zhou2021informer}
+H.~Zhou, S.~Zhang, J.~Peng, S.~Zhang, J.~Li, H.~Xiong, and W.~Zhang,
+  ``Informer: Beyond efficient transformer for long sequence time-series
+  forecasting,'' {\em Proceedings of the AAAI Conference on Artificial
+  Intelligence}, vol.~35, no.~12, pp.~11106--11115, 2021.
+
+\bibitem{nie2023patchtst}
+Y.~Nie, N.~H. Nguyen, P.~Sinthong, and J.~Kalagnanam, ``A time series is worth
+  64 words: Long-term forecasting with transformers,'' in {\em International
+  Conference on Learning Representations}, (Kigali, Rwanda), pp.~1--24, ICLR,
+  2023.
+
+\bibitem{kim2022revin}
+T.~Kim, J.~Kim, Y.~Tae, C.~Park, J.-H. Choi, and J.~Choo, ``Reversible instance
+  normalization for accurate time-series forecasting against distribution
+  shift,'' in {\em International Conference on Learning Representations},
+  (Virtual), pp.~1--25, ICLR, 2022.
+
+\bibitem{zhang2023mtpnet}
+Y.~Zhang, R.~Wu, S.~M. Dascalu, and F.~C. Harris, ``Multi-scale transformer
+  pyramid networks for multivariate time series forecasting,'' {\em IEEE
+  Access}, vol.~12, pp.~14731--14741, 2024.
+
+\bibitem{zhou2024sdformer}
+Z.~Zhou, G.~Lyu, Y.~Huang, Z.~Wang, Z.~Jia, and Z.~Yang, ``Sdformer:
+  Transformer with spectral filter and dynamic attention for multivariate time
+  series long-term forecasting,'' in {\em Proceedings of the International
+  Joint Conference on Artificial Intelligence}, vol.~33, (Jeju, South Korea),
+  pp.~5689--5697, 2024.
+
+\bibitem{xue2024card}
+X.~Wang, T.~Zhou, Q.~Wen, J.~Gao, B.~Ding, and R.~Jin, ``Card: Channel aligned
+  robust blend transformer for time series forecasting,'' in {\em International
+  Conference on Learning Representations}, vol.~12, (Vienna, Austria),
+  pp.~1--39, ICLR, 2024.
+
+\bibitem{xiang2020edl}
+X.~Xiang, S.~Guo, C.~Li, and Y.~Wang, ``An explainable deep learning model
+  based on hydrological principles for flood simulation and forecasting,'' {\em
+  Hydrology and Earth System Sciences}, vol.~29, no.~24, pp.~7217--7239, 2025.
+
+\bibitem{jahangir2023hdl}
+M.~S. Jahangir and J.~Quilty, ``Hierarchical deep learning for consistent
+  multi-timescale hydrological forecasting,'' {\em Water Resources Research},
+  vol.~61, no.~7, p.~e2024WR038105, 2025.
+
+\bibitem{peteleaza2023tide}
+D.~Peteleaza, A.~Matei, R.~Sorostinean, A.~Gellert, B.-C. Zamfirescu, U.~Fiore,
+  and F.~Palmieri, ``Water level forecasting for hydroelectric power plants
+  using deep learning,'' {\em Renewable Energy}, p.~124692, 2025.
+
+\bibitem{modab2023attention}
+G.~R.~A. Modab, ``Attention-driven deep learning models for multivariate time
+  series forecasting of reservoir water levels,'' {\em Water Science and
+  Technology}, vol.~92, no.~12, p.~1650, 2025.
+
+\bibitem{ambika2025novel}
+A.~Ambika, L.~Zhang, J.~Aurbacher, G.~H{"o}rmann, W.~Nowak, and B.~Zhang,
+  ``Novel deep learning transformer model for short to sub-seasonal streamflow
+  forecast,'' {\em Geophysical Research Letters}, vol.~52, no.~15,
+  p.~e2025GL116707, 2025.
+
+\bibitem{demiray2024enhancing}
+B.~Z. Demiray, M.~Sit, O.~Mermer, and I.~Demir, ``Enhancing hydrological
+  modeling with transformers: a case study for 24-h streamflow prediction,''
+  {\em Water Science and Technology}, vol.~89, no.~9, pp.~2326--2340, 2024.
+
+\bibitem{liu2025rnntotransformers}
+J.~Liu, C.~Shen, F.~O'Donncha, Y.~Song, W.~Zhi, H.~E. Beck, T.~Bindas, D.~Feng,
+  K.~Lawson, W.-P. Tsai, K.~Fang, Y.~Feng, M.~Clark, J.~Lawson, X.~Feng,
+  R.~Kumar, and K.~Lawson, ``From rnns to transformers: benchmarking deep
+  learning architectures for hydrologic prediction,'' {\em Hydrology and Earth
+  System Sciences}, vol.~29, pp.~6811--6832, 2025.
+
+\bibitem{gu2025coupling}
+Y.~Gu, B.~Yan, S.~Wang, B.~Xiang, and X.~Li, ``Coupling a physically based
+  hydrological model with a modified transformer for long-sequence runoff and
+  peak-flow prediction,'' {\em Sustainability}, vol.~17, no.~19, p.~8618, 2025.
+
+\bibitem{hussan2026}
+U.~Hussan, H.~Wang, J.~Peng, H.~Jiang, and H.~Rasheed, ``Transformer-based
+  renewable energy forecasting: A comprehensive review,'' {\em Renewable and
+  Sustainable Energy Reviews}, vol.~226, p.~116356, 2026.
+
+\bibitem{mansouri2025}
+M.~Mansouri, K.~Attouri, and S.~S. Refaat, ``Multimodal learning techniques for
+  time series forecasting in renewable energy systems: A comprehensive
+  survey,'' {\em IEEE Access}, vol.~13, pp.~151970--151992, 2025.
+
+\bibitem{ddt2026}
+M.~Zhu, Q.~Zhang, Y.~Cheng, F.~Gu, and S.~Lin, ``Ddt: A dual-masking
+  dual-expert transformer for energy time-series forecasting,'' {\em
+  arXiv:2601.07250}, vol.~1, pp.~1--12, 2026.
+
+\bibitem{cheng2025}
+Y.~Cheng, S.~Zhang, and H.~Li, ``Optimising time series forecasting
+  transformers to linear complexity,'' {\em Energy Internet}, vol.~2, no.~4,
+  pp.~275--286, 2025.
+
+\bibitem{shan2025investigation}
+S.~Shan, V.~Sreeram, C.~Li, W.~Dou, K.~Wang, K.~Zhang, and H.~Wei,
+  ``Investigation of transformer-based models performance on solar irradiance
+  forecast: Empirical results and analysis,'' {\em Journal of Renewable and
+  Sustainable Energy}, vol.~17, no.~3, 2025.
+
+\bibitem{balakrishnan2025stacked}
+A.~Balakrishnan, B.~Sanisetty, R.~B. Bandaru, {\em et~al.}, ``Stacked hybrid
+  model for load forecasting: Integrating transformers, ann, and fuzzy logic,''
+  {\em Scientific Reports}, vol.~15, no.~1, pp.~1--24, 2025.
+
+\bibitem{yemets2025}
+K.~Yemets and M.~Gregus, ``A transformer-based time series forecasting model
+  with an efficient data preprocessing scheme,'' {\em Bulletin of Electrical
+  Engineering and Informatics}, vol.~14, no.~4, pp.~2537--2547, 2025.
+
+\bibitem{benchmark2025}
+M.~Meyer, D.~Zapata~Gonzalez, S.~Kaltenpoth, and O.~Müller, ``Benchmarking
+  time series foundation models for short-term household electricity load
+  forecasting,'' {\em IEEE Access}, vol.~13, pp.~218141--218153, 2025.
+
+\bibitem{zhao2026}
+J.~Zhao, F.~Chu, L.~Xie, Y.~Che, Y.~Wu, and A.~F. Burke, ``A survey of
+  transformer networks for time series forecasting,'' {\em Computer Science
+  Review}, vol.~60, p.~100883, 2026.
+
+\bibitem{salman2024}
+D.~Salman, C.~Direkoglu, M.~Kusaf, and M.~Fahrioglu, ``Hybrid deep learning
+  models for time series forecasting of solar power,'' {\em Neural Computing
+  and Applications}, vol.~36, no.~16, pp.~9095--9112, 2024.
+
+\bibitem{xu2023deep}
+Y.~Xu, K.~Lin, C.~Hu, S.~Wang, Q.~Wu, L.~Zhang, and G.~Ran, ``Deep transfer
+  learning based on transformer for flood forecasting in data-sparse basins,''
+  {\em Journal of Hydrology}, vol.~625, p.~129956, 2023.
+
+\bibitem{ouyang2023dive}
+W.~Ouyang, C.~Zhang, L.~Ye, H.~Zhang, Z.~Meng, and J.~Chu, ``Dive into
+  transfer-learning for daily rainfall-runoff modeling in data-limited
+  basins,'' {\em Journal of Hydrology}, vol.~657, p.~133063, 2025.
+
+\bibitem{echternacht2025convolutional}
+H.~Echternacht, L.~Campos, {\em et~al.}, ``Convolutional neural networks with
+  transfer learning for natural river flow prediction in ungauged basins,''
+  {\em Scientific Reports}, vol.~15, no.~1, p.~23873, 2025.
+
+\bibitem{duan2023hybrid}
+Y.~Duan {\em et~al.}, ``A hybrid physics--ai model to improve hydrological
+  forecasts,'' {\em Artificial Intelligence for the Earth Systems}, vol.~2,
+  no.~e220023, pp.~1--17, 2023.
+
+\bibitem{tang2025enhancing}
+Y.~Tang, X.~Tang, Z.~Zhu, C.~Gao, L.~Liu, F.~Zhao, and S.~Zhang, ``Enhancing
+  hydrological extremes forecasting capabilities in data-scarce regions through
+  transfer learning with data augmentation,'' {\em Earth's Future}, vol.~13,
+  no.~10, p.~e2025EF006060, 2025.
+
+\bibitem{gao2025dual}
+Y.~Gao and D.~Liang, ``Dual-source adaptive-fusion transfer learning for
+  hydrological forecasting in data-scarce catchments,'' {\em EGU General
+  Assembly Conference Abstracts}, vol.~1, pp.~EGU25--2616, 2025.
+
+\bibitem{yao2023can}
+Y.~Yao, Y.~Zhao, X.~Li, D.~Feng, C.~Shen, C.~Liu, X.~Kuang, and C.~Zheng, ``Can
+  transfer learning improve hydrological predictions in the alpine regions?,''
+  {\em Journal of Hydrology}, vol.~625, p.~130038, 2023.
+
+\bibitem{amornbunchornvej2021vlgc}
+C.~Amornbunchornvej, E.~Zheleva, and T.~Berger-Wolf, ``Variable-lag granger
+  causality and transfer entropy for time series analysis,'' {\em ACM
+  Transactions on Knowledge Discovery from Data}, vol.~15, no.~4, pp.~1--30,
+  2021.
+
+\bibitem{delforge2022detecting}
+D.~Delforge, D.~J. Mu{~{n}}oz, J.-S. Moquet, A.~Watlet, M.~Van~Camp, H.~Jourde,
+  O.~Francis, F.~Holsbeek, A.~Poulain, M.-A. Roche, and N.~Mazzilli,
+  ``Detecting hydrological connectivity using causal inference from time
+  series: synthetic and real karstic case studies,'' {\em Hydrology and Earth
+  System Sciences}, vol.~26, no.~8, pp.~2181--2199, 2022.
+
+\bibitem{ombadi2020evaluation}
+M.~Ombadi, P.~Nguyen, S.~Sorooshian, and K.-l. Hsu, ``Evaluation of methods for
+  causal discovery in hydrometeorological systems,'' {\em Water Resources
+  Research}, vol.~56, no.~7, p.~e2020WR027251, 2020.
+
+\bibitem{runge2019detecting}
+J.~Runge, P.~Nowack, M.~Kretschmer, S.~Flaxman, and D.~Sejdinovic, ``Detecting
+  and quantifying causal associations in large nonlinear time series
+  datasets,'' {\em Science Advances}, vol.~5, no.~11, p.~eaau4996, 2019.
+
+\bibitem{runge2019inferring}
+J.~Runge, S.~Bathiany, E.~Bollt, G.~Camps-Valls, D.~Coumou, E.~Deyle,
+  C.~Glymour, {\em et~al.}, ``Inferring causation from time series in earth
+  system sciences,'' {\em Nature Reviews Earth \& Environment}, vol.~1, no.~1,
+  pp.~3--13, 2019.
+
+\bibitem{assaad2022survey}
+C.~K. Assaad, E.~Devijver, and E.~Gaussier, ``Survey and evaluation of causal
+  discovery methods for time series,'' {\em Journal of Artificial Intelligence
+  Research}, vol.~73, pp.~767--819, 2022.
+
+\bibitem{miersch2025pcmci}
+P.~Miersch {\em et~al.}, ``Evaluating the robustness of pcmci+ for causal
+  discovery of flood drivers,'' {\em Artificial Intelligence for the Earth
+  Systems}, vol.~4, no.~4, pp.~1--20, 2025.
+
+\bibitem{sharma2022incorporating}
+K.~Sharma {\em et~al.}, ``Incorporating causality in energy consumption
+  forecasting,'' {\em Sustainable Energy, Grids and Networks}, vol.~339,
+  pp.~537--572, 2022.
+
+\bibitem{fan2016hydrological}
+F.~Fan, R.~Paiva, and W.~Collischonn, ``Chapter 2 - hydrological forecasting
+  practices in brazil,'' in {\em Flood Forecasting}, (Boston), pp.~41--66,
+  Academic Press, 2016.
+
+\bibitem{kolling2023advancing}
+A.~Kolling~Neto, R.~C. D.~d. Paiva, J.~Callegari, W.~Collischonn, and F.~M.
+  Fan, ``Advancing medium-range streamflow forecasting for large hydropower
+  reservoirs in {Brazil} by means of continental-scale hydrological modeling,''
+  {\em Water}, vol.~15, no.~9, p.~1693, 2023.
+
+\bibitem{zhang2019root}
+B.~Zhang and R.~Sennrich, ``Root mean square layer normalization,'' {\em
+  Advances in neural information processing systems}, vol.~32, pp.~1--14, 2019.
+
+\bibitem{tie2025research}
+R.~Tie, M.~Li, C.~Zhou, and N.~Ding, ``Research on the application of an
+  improved autoformer model integrating cnn-attention-bigru in short-term power
+  load forecasting,'' {\em Evolving Systems}, vol.~16, no.~3, p.~98, 2025.
+
+\bibitem{fan2025optimising}
+K.~Fan, Y.~Peng, and Y.~Mo, ``Optimising bearing degradation prediction: a
+  bayesian vector autoregressive-assisted deepar model approach,'' {\em
+  Measurement Science and Technology}, vol.~36, no.~1, p.~016143, 2025.
+
+\bibitem{hou2025short}
+K.~Hou, X.~Zhang, J.~Yang, J.~Hu, G.~Yao, and J.~Zhang, ``Short-term load
+  forecasting based on multi-frequency sequence feature analysis and
+  multi-point modified fedformer,'' {\em Frontiers in Energy Research},
+  vol.~12, p.~1524319, 2025.
+
+\bibitem{wang2022prediction}
+J.~Wang, Z.~Gao, and Y.~Ma, ``Prediction model of hydropower generation and its
+  economic benefits based on eemd-adam-gru fusion model,'' {\em Water},
+  vol.~14, no.~23, p.~3896, 2022.
+
+\bibitem{wang2026temporal}
+B.~Wang, B.~Huang, Q.~Zhang, Y.~Shi, and H.~Men, ``Temporal feature mixed
+  inverted transformer: An inverted transformer for effective real-time
+  electricity price forecasting,'' {\em Engineering Applications of Artificial
+  Intelligence}, vol.~167, p.~113778, 2026.
+
+\bibitem{stefenon2025adaptive}
+S.~F. Stefenon and K.-C. Yow, ``Adaptive filter-driven optimized
+  attention-based cnn-lstm for load forecasting in microgrids,'' {\em Results
+  in Engineering}, vol.~28, p.~107470, 2025.
+
+\bibitem{calvalho2025NBEATS}
+J.~P.~M. Carvalho, S.~F. Stefenon, K.-C. Yow, R.~G. Ovejero, and V.~R.~Q.
+  Leithardt, ``{N-BEATS neural network applied for insulator fault prediction
+  considering EMD methods},'' in {\em International Conference on Electrical,
+  Computer, Communications and Mechatronics Engineering}, vol.~5, (Zanzibar,
+  Tanzania), pp.~1--6, IEEE, 2025.
+
+\bibitem{10938105}
+S.~F. Stefenon, L.~O. Seman, C.~K. Yamaguchi, L.~D.~S. Coelho, V.~C. Mariani,
+  J.~P. Matos-Carvalho, and V.~R.~Q. Leithardt, ``Neural hierarchical
+  interpolation time series {(NHITS)} for reservoir level multi-horizon
+  forecasting in hydroelectric power plants,'' {\em IEEE Access}, vol.~13,
+  pp.~54853--54865, 2025.
+
+\bibitem{lin2025multi}
+P.~Lin, X.~Zhang, L.~Gong, J.~Lin, J.~Zhang, and S.~Cheng, ``Multi-timescale
+  short-term urban water demand forecasting based on an improved patchtst
+  model,'' {\em Journal of Hydrology}, vol.~651, p.~132599, 2025.
+
+\bibitem{11095688}
+L.~S. Aquino, L.~O. Seman, V.~C. Mariani, L.~D.~S. Coelho, S.~F. Stefenon, and
+  G.~V. Gonz{\'a}lez, ``{Spatiotemporal wind energy forecasting: A
+  comprehensive survey and a deep equilibrium-based case study with StemGNN},''
+  {\em IEEE Access}, vol.~13, pp.~131461--131482, 2025.
+
+\bibitem{StefenonJ91}
+W.~G. Buratto, G.~V. Gonzalez, C.~K. Yamaguchi, A.~Nied, K.~Yow, and S.~F.
+  Stefenon, ``Optimized wavelet‐denoised temporal convolutional network for
+  multi‐step ahead predictions in power systems,'' {\em IET Generation,
+  Transmission \& Distribution}, vol.~20, no.~1, 2026.
+
+\bibitem{STEFENON2024109876}
+S.~F. Stefenon, L.~O. Seman, L.~S.~A. {da Silva}, V.~C. Mariani, and L.~dos
+  Santos~Coelho, ``Hypertuned temporal fusion transformer for multi-horizon
+  time series forecasting of dam level in hydroelectric power plants,'' {\em
+  International Journal of Electrical Power \& Energy Systems}, vol.~157,
+  p.~109876, 2024.
+
+\bibitem{nazir2025enhancing}
+A.~Nazir, A.~K. Shaikh, A.~A. Khan, A.~S. Shah, and N.~Khalique, ``Enhancing
+  energy consumption forecasting for electric vehicle charging stations with
+  time series dense encoder (tide),'' {\em e-Prime-Advances in Electrical
+  Engineering, Electronics and Energy}, vol.~12, p.~100997, 2025.
+
+\bibitem{gong2026adaptive}
+M.~Gong, Z.~Wu, F.~Zhang, M.~Sun, J.~Huang, Y.~Tian, and W.~Xu, ``Adaptive
+  multi-scale short term wind power forecasting framework based on timemixer
+  and mix-of-experts,'' {\em Electric Power Systems Research}, vol.~251,
+  p.~112196, 2026.
+
+\bibitem{gong2025parallel}
+J.~Gong, Z.~Qu, Z.~Zhu, and H.~Xu, ``Parallel timesnet-bilstm model for
+  ultra-short-term photovoltaic power forecasting using stl decomposition and
+  auto-tuning,'' {\em Energy}, vol.~320, p.~135286, 2025.
+
+\bibitem{li2026he}
+X.~Li, T.~He, W.~Zhu, and Q.~Xu, ``He-dtimexer: A short-term electricity price
+  prediction model with exogenous variables,'' {\em Electric Power Systems
+  Research}, vol.~253, p.~112540, 2026.
+
+\bibitem{StefenonJ88}
+S.~F. Stefenon, L.~O. Seman, J.~P. Matos-Carvalho, A.~Nied, G.~V. Gonzalez, and
+  K.-C. Yow, ``Optimized harmonic-multiscale kolmogorov–arnold network
+  denoised by ewt for hydroelectric dam useful volume forecast,'' {\em Energy},
+  vol.~356, p.~141214, 2026.
+
+\bibitem{SEFAC_Plant}
+{Serra do Fac{\~a}o Energia S.A.}, ``Empresa.''
+\newblock Accessed: 5 December 2026.
+
+\end{thebibliography}

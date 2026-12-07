@@ -1,0 +1,41 @@
+{
+  "created": "2026-12-05T21:43:46.185251+00:00",
+  "selection": "Second ranked mother and first three children in original notebook cell 4 output",
+  "graph_source": "MANSO",
+  "targets": [
+    "JURUMIRIM",
+    "FUNIL",
+    "CAPIVARA"
+  ],
+  "correlation_sources": {
+    "JURUMIRIM": "FURNAS",
+    "FUNIL": "A. VERMELHA",
+    "CAPIVARA": "CHAVANTES"
+  },
+  "original_children": [
+    "JURUMIRIM",
+    "FUNIL",
+    "CAPIVARA",
+    "CORUMBA",
+    "SERRA DA MESA",
+    "ITUMBIARA",
+    "BATALHA",
+    "M. MORAES",
+    "SIMPLICIO",
+    "MARIMBONDO",
+    "JAGUARI"
+  ],
+  "seeds": [
+    30100,
+    30101,
+    30102
+  ],
+  "target_score_screening": false,
+  "stopping_rule": "One fixed group; retain all targets and runs",
+  "environment": "/tmp/transfer-paper-repro-env/bin/python; local CUDA RTX 5090",
+  "notebook_sha256": "3f9e961277113b554f003839456393277183db38c8c9277aac0d838bd881314c",
+  "engine_sha256": "1636bfe2e290bd34abb43a01f63df41334fb67b18178940fa3140ce9524c2112",
+  "graph_fitting_interval_verified": false,
+  "calendar_alignment_verified": false,
+  "scope": "Additional within-dataset case, not an independent external validation; Jurumirim was a source in case 1"
+}

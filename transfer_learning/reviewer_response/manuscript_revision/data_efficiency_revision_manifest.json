@@ -1,0 +1,18 @@
+{
+  "source": "/data/dev/foreblocks/transfer_learning/6ac570d408c34c2766f0409c/access.tex",
+  "source_sha256": "cc169844c5fce5e88245ca385f3a7a1cd560f24a6006b89e8dbd65fa4e3c9b7d",
+  "pdf": "/data/dev/foreblocks/transfer_learning/reviewer_response/manuscript_revision/manuscript_only.pdf",
+  "pdf_sha256": "1092c39c889647de7c9bd1a30ec872a44505e1e153556536168d84fd426ad475",
+  "evidence": "/data/dev/foreblocks/transfer_learning/reviewer_response/data_efficiency/analysis",
+  "section": "Transfer Learning Analysis: Reduced Target Training History",
+  "page": 15,
+  "pdf_pages": 18,
+  "google_doc": "https://docs.google.com/document/d/1SaY4dlJXhi6z4o6HPpMn5iSYjCjpuEAZMooxNFgn5nQ",
+  "reviewer_point": "Reviewer 1, point 7",
+  "checks": [
+    "Claim values verified against experiment CSVs",
+    "Two successful pdfLaTeX passes",
+    "PDF page 15 visually inspected",
+    "Google Doc readback verified; unrelated paragraphs preserved"
+  ]
+}

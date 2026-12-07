@@ -27,77 +27,112 @@ plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10,
 
 
 def architecture():
-    fig, ax = plt.subplots(figsize=(10.2, 10))
-    ax.set(xlim=(0, 12), ylim=(0, 13))
+    """Publication vector diagram; explicit, separated encoder/decoder stacks."""
+    fig, ax = plt.subplots(figsize=(11.8, 12.4))
+    ax.set(xlim=(0, 16), ylim=(0, 17))
     ax.axis("off")
-    def box(x, y, w, h, title, detail="", color=BLUE, size=11):
-        ax.add_patch(FancyBboxPatch((x-w/2, y-h/2), w, h,
-                     boxstyle="round,pad=0.05,rounding_size=0.12",
-                     linewidth=1.3, edgecolor=color, facecolor=color+"0D"))
-        ax.text(x, y + (h/2-.20 if detail else 0), title, ha="center", va="center",
-                fontsize=size, fontweight="bold", color=color)
+    ink, muted = "#243747", "#60717F"
+    blue, teal, amber = "#346A9A", "#238375", "#AF7132"
+
+    def panel(x, y, w, h, color, fill):
+        ax.add_patch(FancyBboxPatch((x, y), w, h,
+                     boxstyle="round,pad=0.02,rounding_size=.18",
+                     linewidth=1.1, edgecolor=color, facecolor=fill, zorder=0))
+
+    def box(x, y, w, h, title, detail="", color=blue, fill="white", size=10.5):
+        panel(x-w/2, y-h/2, w, h, color, fill)
+        ax.text(x, y+(max(.17, h/2-.24) if detail else 0), title, ha="center", va="center",
+                fontsize=size, weight="bold", color=color)
         if detail:
-            ax.text(x, y-.18, detail, ha="center", va="center", fontsize=9.3,
-                    linespacing=1.5, color="#26333D")
-    def arrow(points, color=GREY, dashed=False):
-        for i, (a,b) in enumerate(zip(points, points[1:])):
-            ax.add_patch(FancyArrowPatch(a,b, arrowstyle="-|>" if i==len(points)-2 else "-",
-                         mutation_scale=11, linewidth=1.3, color=color,
-                         linestyle="--" if dashed else "-", shrinkA=0, shrinkB=0))
-    box(6,12.55,5.7,.55,"Hourly upstream-level lookback",r"$\mathbf{X}\in\mathbb{R}^{B\times50\times1}$")
-    box(6,11.6,7.1,.72,"Reversible instance normalization",
-        r"$\mathbf{V}=\gamma(\mathbf{X}-\mu)/\sigma+\beta$; retain $\mu,\sigma,\gamma,\beta$")
-    box(6,10.6,7.1,.72,"Last-observation centering",
-        r"Store $a=V_{L}$; pass $\mathbf{U}=\mathbf{V}-a$",color=ORANGE)
-    for ya,yb in [(12.23,12.01),(11.19,11.01),(10.19,9.88)]:
-        arrow([(6,ya),(6,yb)])
-    # Detailed head with explicit three-path sum.
-    ax.add_patch(FancyBboxPatch((1.5,7.35),9,2.5,boxstyle="round,pad=0.03,rounding_size=.15",
-                 facecolor="#FFF9F2",edgecolor=ORANGE,linewidth=1.4))
-    ax.text(6,9.65,"Spectral multiscale pyramid head",ha="center",weight="bold",color=ORANGE,fontsize=12)
-    box(4.2,8.65,4.8,1.3,"Pyramid + spectral filtering",
-        "AvgPool ÷2: 50 → 25 → 12 → 6 → 3\nPer scale: rFFT → complex mask → irFFT\nCoarse → fine: linear upsample, DW 1×1 + GELU",color=ORANGE,size=10)
-    box(8.45,8.65,3.1,1.3,"Channel mixer",
-        "Feature LayerNorm\nLinear 1 → 4 → 1, GELU\nResidual: C = U + MLP(LN(U))",color=ORANGE,size=10)
-    ax.text(6,7.65,r"$\mathbf{P}=\mathbf{U}+\mathbf{M}+\mathbf{C}$   •   shape $B\times50\times1$",
-            ha="center",fontsize=10.5,color=ORANGE)
-    # Split the head output into encoder patches and decoder known/future features.
-    arrow([(6,7.32),(6,7.05),(3.65,7.05),(3.65,6.85)])
-    arrow([(6,7.05),(8.4,7.05),(8.4,6.85)])
-    box(3.65,6.35,4.4,.9,"Overlapping patch embedding",
-        "Length 16 / stride 8; right padding\n6 tokens × width 256",color="#66509E")
-    box(8.4,6.35,4.4,.9,"Decoder input projection",
-        "Last 2 head-output observations + 5 zeros\nPointwise projection to width 256",color=GREEN)
-    box(3.65,5.22,4.4,.65,"Sinusoidal input positions",color="#66509E",size=10)
-    box(8.4,5.22,4.4,.65,"Sinusoidal input positions",color=GREEN,size=10)
-    arrow([(3.65,5.85),(3.65,5.6)])
-    arrow([(8.4,5.85),(8.4,5.6)])
-    box(3.65,3.95,4.4,1.45,"Transformer encoder ×1",
-        "Standard self-attention; 4 heads; RoPE\nPre-RMSNorm; SwiGLU FFN width 256\nStandard residuals; dropout 0.1",color=BLUE)
-    box(8.4,3.95,4.4,1.45,"Transformer decoder ×1",
-        "Causal self-attention + cross-attention\n4 heads; RoPE; pre-RMSNorm\nSwiGLU FFN width 256; dropout 0.1",color=GREEN)
-    arrow([(3.65,4.85),(3.65,4.73)])
-    arrow([(8.4,4.85),(8.4,4.73)])
-    arrow([(5.9,4.05),(6.15,4.05)],BLUE)
-    ax.text(6.03,4.3,"K,V",ha="center",fontsize=8.5,color=BLUE)
-    ax.text(3.65,3.0,"Memory: B × 6 × 256",ha="center",fontsize=9,color=BLUE)
-    box(8.4,2.57,4.4,.7,"Output projection: last 5 positions",
-        r"Linear 256 → 1; residual forecast $\hat{\mathbf{D}}$",color=GREEN,size=10)
-    arrow([(8.4,3.17),(8.4,2.98)])
-    box(6,1.6,7.1,.65,"Restore last-observation reference",
-        r"$\hat{\mathbf{V}}=\hat{\mathbf{D}}+a$",color=ORANGE)
-    arrow([(8.4,2.17),(8.4,2.05),(6,2.05),(6,1.98)])
-    box(6,.55,7.1,.8,"Inverse RevIN → level forecast",
-        r"$\hat{\mathbf{Y}}=[(\hat{\mathbf{V}}-\beta)/(\gamma+10^{-12})]\sigma+\mu$   •   $B\times5\times1$")
-    arrow([(6,1.22),(6,1.0)])
-    arrow([(9.6,10.6),(11.3,10.6),(11.3,1.6),(9.6,1.6)],ORANGE,True)
-    ax.text(11.5,6.2,"Stored reference a",rotation=90,ha="center",va="center",color=ORANGE,fontsize=10)
-    arrow([(2.4,11.6),(.65,11.6),(.65,.55),(2.4,.55)],BLUE,True)
-    ax.text(.35,6.2,"Stored normalization context",rotation=90,ha="center",va="center",color=BLUE,fontsize=10)
+            ax.text(x, y-.20, detail, ha="center", va="center", fontsize=8.8,
+                    linespacing=1.45, color=ink)
+
+    def arrow(points, color=muted, dashed=False):
+        from matplotlib.path import Path as MplPath
+        path = MplPath(points, [MplPath.MOVETO]+[MplPath.LINETO]*(len(points)-1))
+        ax.add_patch(FancyArrowPatch(path=path, arrowstyle="-|>",
+                     mutation_scale=11, linewidth=1.25, color=color,
+                     linestyle=(0, (4, 3)) if dashed else "-", zorder=2))
+
+    box(8,16.5,8.7,.65,"Preprocessed useful-volume lookback",r"$\mathbf{X}\in\mathbb{R}^{B\times50\times1}$")
+    box(8,15.45,10.6,.78,"Reversible instance normalization (RevIN)",
+        r"$\mathbf{V}=\gamma(\mathbf{X}-\mu)/\sigma+\beta$",fill="#F2F6FA")
+    box(8,14.35,10.6,.78,"Last-observation centering",
+        r"$a=V_L$;  $\mathbf{U}=\mathbf{V}-a$",color=amber,fill="#FCF7EF")
+    arrow([(8,16.16),(8,15.85)])
+    arrow([(8,15.05),(8,14.75)])
+    arrow([(8,13.95),(8,13.6)])
+
+    panel(2.1,10.85,11.8,2.72,amber,"#FCF8F2")
+    ax.text(8,13.22,"SPECTRAL MULTISCALE PYRAMID HEAD",ha="center",
+            fontsize=11,weight="bold",color=amber)
+    box(6,12.12,6.85,1.43,"Pyramid + spectral filtering",
+        "AvgPool ÷2: 50 → 25 → 12 → 6 → 3\n"
+        "Per scale: rFFT → complex mask → irFFT\n"
+        "Coarse → fine: linear upsample, DW 1×1 + GELU",color=amber)
+    box(11.65,12.12,3.65,1.43,"Channel mixer",
+        "Feature LayerNorm\nLinear 1 → 4 → 1, GELU\nC = U + MLP(LN(U))",color=amber)
+    ax.text(8,11.13,r"$\mathbf{P}=\mathbf{U}+\mathbf{M}+\mathbf{C}$    ·    $B\times50\times1$",
+            ha="center",fontsize=10,color=amber)
+    # Distinct branch containers and a generous memory-routing gutter.
+    panel(1.9,3.02,5.0,7.08,blue,"#F1F6FB")
+    panel(9.1,2.15,5.0,7.95,teal,"#F0F8F5")
+    for x, label, color in [(4.4,"ENCODER",blue),(11.6,"DECODER",teal)]:
+        ax.text(x,9.73,label,ha="center",fontsize=13,weight="bold",color=color)
+    arrow([(8,10.83),(8,10.47),(4.4,10.47),(4.4,10.12)])
+    arrow([(8,10.47),(11.6,10.47),(11.6,10.12)])
+    arrow([(4.4,9.45),(4.4,9.27)])
+    arrow([(11.6,9.45),(11.6,9.27)])
+    box(4.4,8.78,4.35,.94,"Pointwise + patch embedding",
+        "Linear 1 → 256 · length 16 / stride 8\nFlatten 4096 → 256 · 6 tokens",color=blue,size=10)
+    box(11.6,8.78,4.35,.94,"Decoder input projection",
+        "Last 2 observations of P + 5 zeros\nPointwise projection to width 256",color=teal,size=10)
+    for x,color in [(4.4,blue),(11.6,teal)]:
+        arrow([(x,8.29),(x,8.03)])
+        box(x,7.75,4.35,.54,"Sinusoidal input positions",color=color,size=9.5)
+        arrow([(x,7.46),(x,6.98)])
+    # Layer outlines distinguish the repeated transformer unit from embedding.
+    panel(2.17,3.75,4.46,3.22,blue,"#E5EEF7")
+    panel(9.37,3.75,4.46,3.22,teal,"#E0F0E9")
+    for x,color in [(4.4,blue),(11.6,teal)]:
+        ax.text(x,6.68,"TRANSFORMER LAYER ×1",ha="center",fontsize=9,
+                weight="bold",color=color)
+    box(4.4,6.08,3.9,.66,"Self-attention","4 heads · RoPE",color=blue,size=10)
+    box(4.4,4.45,3.9,.66,"SwiGLU feed-forward","SwiGLU hidden width 341",color=blue,size=10)
+    arrow([(4.4,5.73),(4.4,5.6)],blue)
+    arrow([(4.4,4.98),(4.4,4.8)],blue)
+    ax.text(4.4,5.27,"Latent K/V 64 · output MLP 1024\nPre-RMSNorm · residuals\nDropout 0.1",ha="center",va="center",fontsize=8.5,color=muted)
+    box(11.6,6.08,3.9,.66,"Causal self-attention","RoPE · prefix-only K/V",color=teal,size=10)
+    box(11.6,5.16,3.9,.66,"Cross-attention","4 heads · latent K/V 64",color=teal,size=10)
+    box(11.6,4.24,3.9,.66,"SwiGLU feed-forward","SwiGLU hidden width 341",color=teal,size=10)
+    arrow([(11.6,5.73),(11.6,5.51)],teal)
+    arrow([(11.6,4.81),(11.6,4.59)],teal)
+    ax.text(11.6,3.45,"Final RMSNorm · residual dropout 0.1",ha="center",fontsize=8.3,color=teal)
+    arrow([(4.4,4.1),(4.4,3.48)],blue)
+    ax.text(4.4,3.24,"Final RMSNorm · memory B × 6 × 256",ha="center",fontsize=8,color=blue)
+    arrow([(4.4,3.52),(7.78,3.52),(7.78,5.16),(9.62,5.16)],blue)
+    ax.text(8.05,5.42,"K, V",ha="left",fontsize=10,weight="bold",color=blue)
+    arrow([(11.6,3.89),(11.6,3.66),(14.45,3.66),(14.45,2.73),(13.8,2.73)],teal)
+    box(11.6,2.73,4.35,.78,"Output projection",
+        "Last 5 positions · Linear 256 → 1",color=teal,size=10)
+    box(8,1.42,10.6,.72,"Restore last-observation reference",
+        r"$\hat{\mathbf{V}}=\hat{\mathbf{D}}+a$",color=amber,fill="#FCF7EF")
+    arrow([(11.6,2.32),(11.6,1.99),(8,1.99),(8,1.8)])
+    box(8,.38,10.6,.72,"Inverse RevIN → preprocessed forecast",
+        r"$\hat{\mathbf{Y}}=[(\hat{\mathbf{V}}-\beta)/(\gamma+10^{-12})]\sigma+\mu$    ·    $B\times5\times1$",
+        fill="#F2F6FA")
+    arrow([(8,1.04),(8,.77)])
+    arrow([(2.67,15.45),(.75,15.45),(.75,.38),(2.67,.38)],blue,True)
+    ax.text(.42,8,"Stored normalization context",rotation=90,ha="center",va="center",color=blue,fontsize=9)
+    arrow([(13.33,14.35),(15.25,14.35),(15.25,1.42),(13.33,1.42)],amber,True)
+    ax.text(15.59,8,"Stored reference a",rotation=90,ha="center",va="center",color=amber,fontsize=9)
     fig.subplots_adjust(left=.01,right=.99,bottom=.01,top=.99)
-    fig.savefig(FIG/"transformer_arch_v4.pdf")
-    fig.savefig(FIG/"transformer_arch_v4.svg")
-    fig.savefig(FIG/"transformer_arch_v4_preview.png",dpi=140)
+    for suffix in ("pdf", "svg"):
+        output = FIG/f"transformer_arch_v4.{suffix}"
+        fig.savefig(output)
+        if suffix == "svg":
+            output.write_text("\n".join(line.rstrip() for line in output.read_text().splitlines())+"\n")
+    fig.savefig(FIG/"transformer_arch_v4_preview.png",dpi=160)
     plt.close(fig)
 
 

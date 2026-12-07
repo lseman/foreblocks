@@ -1,0 +1,18 @@
+{
+  "manuscript": "6ac570d408c34c2766f0409c/access.tex",
+  "location": "Forecasting Performance of the Proposed Model",
+  "values": {
+    "MSE_pp2": "0.1635",
+    "RMSE_pp": "0.4044"
+  },
+  "scale": "restored smoothed useful volume",
+  "reviewer_response": "https://docs.google.com/document/d/1SaY4dlJXhi6z4o6HPpMn5iSYjCjpuEAZMooxNFgn5nQ/edit",
+  "responses_updated": [
+    "Reviewer 1 point 6",
+    "Reviewer 2 point 5"
+  ],
+  "pdf": "reviewer_response/manuscript_revision/manuscript_only.pdf",
+  "pdf_build_passed": true,
+  "source_sha256": "6f0c6c0043e7f9d1e0a5a470eeb49af35a2517e5f1b148321daea85d4d5de071",
+  "overleaf_pushed": false
+}

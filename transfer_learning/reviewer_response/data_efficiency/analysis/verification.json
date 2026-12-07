@@ -1,0 +1,15 @@
+{
+  "manifest_sha256": "d01ef5898904223b69b65b25c9c10f070dc63f9da341df825329e3a0ac46f2a9",
+  "runs_sha256": "b691cb11c9815481d1a6662fa165228e291a09e37b54850607bcd0119e6e64fb",
+  "analysis_sha256": "de5778157bd24f897e33a04a966ca3a419492298561b34f605055072bd52a814",
+  "protocol_tests_sha256": "7fb0ae550bd8e605dcea10afe8a8280049d77c548d680c86d8b699b50762868d",
+  "verified_target_fits": 540,
+  "verified_source_fits": 51,
+  "bootstrap_draws": 2000,
+  "bootstrap_seed": 20261206,
+  "block_lengths": [
+    24,
+    72,
+    168
+  ]
+}

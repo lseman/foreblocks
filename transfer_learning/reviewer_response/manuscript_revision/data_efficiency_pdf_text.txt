@@ -1,0 +1,1565 @@
+Causal-Topology Transfer of a Multiscale Spectral
+Transformer for Reservoir Useful-Volume
+Forecasting
+LAIO O. SEMAN1                   , and STEFANO F. STEFENON2
+1
+  Department of Automation and Systems Engineering, Federal University of Santa Catarina, Florianópolis, SC, Brazil
+2
+  Instituto Superior de Engenharia de Lisboa, Instituto Politécnico de Lisboa, Rua Conselheiro Emídio Navarro 1, 1959-007 Lisboa, Portugal
+Corresponding author: Laio Oriel Seman (e-mail: laio.seman@ufsc.br)
+This work was supported by the Coordination for the Improvement of Higher Education Personnel (CAPES transformative agreement),
+and by the National Council for Scientific and Technological Development (CNPq), Brazil.
+
+
+
+
+    ABSTRACT Reservoir useful-volume forecasting is studied on preprocessed ONS records. We propose
+    a univariate encoder–decoder Transformer that combines reversible instance normalization, a spectral
+    multiscale pyramid head, overlapping patch tokenization, and last-observation residual forecasting. The
+    model predicts changes relative to the last normalized observation and restores that reference before
+    denormalization. On the saved Serra do Facão useful-volume series, with a 50-sample lookback and five-
+    sample horizon, the proposed model obtains mean validation MSE 0.0067, RMSE 0.0821, and MAE 0.0256
+    across ten single-model runs. Under matched training and checkpoint-selection budgets, it reduces mean
+    MSE by 19.1% relative to the no-centering ablation. The centered no-MSConv control obtains MSE 0.0069.
+    Boundary-overlapping targets are excluded. These validation results use the saved reservoir series. We also
+    study graph-guided transfer initialization using lag-optimized cross-correlation and Granger testing. Across
+    six targets in two source groups with three paired seeds, graph-source initialization reduces mean scoring
+    MSE by 0.7–37.9% relative to scratch. Comparison with correlation-selected sources shows target-dependent
+    performance.
+
+
+    INDEX TERMS Causal topology, hydrological forecasting, multiscale transformer, reservoir systems, time
+    series forecasting.
+
+
+I. INTRODUCTION                                                                                  requires complex trade-offs between energy generation, water
+                                                                                                 regulation, and system security [4].
+Brazil possesses one of the largest hydropower-based energy
+systems in the world, supported by an extensive river network                                       Within this context, accurate short-term forecasting of
+and significant hydrographic diversity. Hydroelectric gener-                                     reservoir states and inflows becomes a critical component
+ation has consistently accounted for more than 50% of the                                        of modern energy system operation. Reliable predictions
+national electricity supply in recent years [1], making water                                    support optimal hydrothermal dispatch, improve resilience
+availability a central component of power system operation                                       against extreme hydrological events, and enhance the inte-
+and planning. The Brazilian National Interconnected System                                       gration of complementary renewable resources [5]. How-
+integrates geographically distributed generation and trans-                                      ever, conventional forecasting approaches often face limita-
+mission assets, enabling coordinated dispatch across regions                                     tions when modeling the multi-scale temporal behavior and
+with distinct hydrological regimes and demand profiles [2].                                      strong spatial interdependencies that characterize intercon-
+                                                                                                 nected reservoir networks, motivating the development of
+   Despite its operational advantages, this strong dependence
+                                                                                                 advanced data-driven and graph-based modeling strategies
+on hydropower introduces substantial challenges for energy
+                                                                                                 for hydropower-dominated energy systems [6].
+system reliability and optimization. Hydrological variability,
+increasingly influenced by climate change, has intensified                                          This paper introduces a multiscale Transformer architec-
+spatial and temporal asymmetries between wet and dry pe-                                         ture for univariate useful-volume forecasting using open data
+riods, affecting inflow predictability and reservoir storage                                     from the Brazilian National Electric System Operator (ONS).
+dynamics [3]. In addition, the management of large reser-                                        Although the Hydraulic Data by Reservoir dataset includes
+voirs located in semi-arid and climatically sensitive regions                                    water levels, inflows, outflows, and storage volumes, the
+
+                                                                                                                                                            1
+                                                              Seman and Stefenon: Causal-Topology Transfer for Reservoir Useful-Volume Forecasting
+
+
+
+forecasting task studied here uses only the useful reservoir              Normalization techniques play a crucial role in mitigating
+volume (val_volumeutil) of each reservoir as both input                distribution shifts in time series data. Reversible Instance
+and target [7].                                                        Normalization (RevIN) [12] symmetrically normalizes in-
+   Our proposed model combines reversible instance normal-             puts and denormalizes outputs, enhancing model robustness
+ization, last-observation centering, a spectral multiscale pyra-       and accuracy across various forecasting tasks. Multi-scale
+mid head, overlapping patch tokenization, and a Transformer            feature extraction and spectral filtering have been integrated
+encoder–decoder. The output is a residual forecast: the known          into transformer models to decompose temporal patterns at
+last-observed reference is restored before the inverse instance        different resolutions. The multi-scale transformer pyramid
+normalization. Section V-D evaluates the proposed model                network [13] constructs pyramid representations to capture
+against matched controls. Furthermore, we propose a transfer           dependencies at unconstrained scales, outperforming base-
+learning strategy leveraging causal topology derived from              lines on benchmark datasets. Similarly, the transformer with
+Granger causality [8] and cross-correlation analysis to exploit        spectral filter and dynamic attention model [14] incorpo-
+inter-reservoir relationships, selecting a source node for base        rates spectral filters to emphasize pivotal frequency features,
+training and fine-tuning on target reservoirs. Based on this           combined with dynamic attention for multivariate long-term
+proposed approach, the contributions of this paper are:                forecasting. The Channel Aligned Robust Blend Transformer
+    • A causal-topology-guided transfer learning framework             (CARD) [15] combines channel-aligned attention, multireso-
+      that identifies a source (mother) reservoir by weighted          lution token blending, and a prediction-uncertainty-weighted
+      out-strength in the retained predictive graph and selects        loss for time series forecasting.
+      target reservoirs for adaptation.                                   In the domain of hydrological forecasting, deep learning
+    • A training strategy that performs base model learning
+                                                                       models have been applied to predict reservoir inflows and wa-
+      on a selected source node and subsequent fine-tuning on          ter levels. An explainable deep learning model [16] embeds
+      target reservoirs, transferring learned parameters across        hydrological principles from the Xin’anjiang model into re-
+      reservoir-specific forecasting tasks.                            current neural networks for flood simulation, improving inter-
+    • A causal graph construction methodology combining
+                                                                       pretability and accuracy. A hierarchical deep learning model
+      cross-correlation analysis and Granger causality to de-          [17] ensures consistency across multi-timescale streamflow
+      termine directional dependencies among reservoirs.               forecasts using temporal reconciliation with Long Short-
+    • A transfer initialization strategy that reuses learned tem-
+                                                                       Term Memory (LSTM) networks. For reservoir water level
+      poral representations across reservoir-specific models.          forecasting, an optimized Time-series Dense Encoder (TiDE)
+    • A matched six-target comparison in two source
+                                                                       model [18] combined with genetic algorithms demonstrates
+      groups of scratch training, graph-source transfer, and           superior performance in hydroelectric settings. The attention-
+      correlation-selected transfer, with paired seeds, scoring        driven deep learning model proposed by Modab [19] utilizes
+      uncertainty, and training-cost measurements.                     a Convolutional Neural Network (CNN) with bidirectional
+                                                                       LSTM and two-dimensional convolutional (ConvLSTM2D)
+   The remainder of this paper is organized as follows. Sec-           architectures with attention mechanisms for multivariate time
+tion II reviews related work on hydrological forecasting,              series forecasting of reservoir water levels, achieving high
+Transformer-based time series models, and transfer learn-              accuracy in daily elevation predictions.
+ing approaches. Section III describes the dataset, variables,             Transformer-based approaches have shown promise in hy-
+and preprocessing procedures adopted in this study. Sec-               drological time series forecasting. A novel deep learning
+tion IV presents the proposed methodology, including the               transformer model [20] is proposed for short to sub-seasonal
+multiscale Transformer architecture and the causal-topology-           streamflow forecasting, demonstrating improved accuracy
+guided transfer learning framework. Section V reports the              over traditional methods. An enhanced hydrological model-
+experimental results, ablation analyses, and transfer learning         ing approach with a transformer model [21] applies the ar-
+evaluation. Finally, Section VI concludes the paper.                   chitecture for 24-hour streamflow prediction, outperforming
+                                                                       LSTM and gated recurrent unit models in capturing complex
+II. RELATED WORKS                                                      temporal dependencies. From Recurrent Neural Networks
+Transformer architectures model temporal dependencies                  (RNNs) to transformers: In [22], a benchmarking of deep
+through self-attention mechanisms [9]. The Informer model              learning architectures for hydrologic prediction evaluates 11
+[10] addresses efficiency challenges in long-sequence                  transformer variants against LSTM baselines across diverse
+time-series forecasting by introducing ProbSparse self-                tasks like runoff and soil moisture prediction. Coupling a
+attention, reducing computational complexity while main-               physically based hydrological model with a modified trans-
+taining predictive accuracy. Building on this, patch-based             former, Gu et al. [23] introduced sliding windows and runoff
+tokenization has emerged as an effective strategy to handle            classification for long-sequence runoff and peak-flow predic-
+temporal data. Patch time series transformer model [11] seg-           tion.
+ments univariate time series into patches and applies channel-            Transformer models have also been extensively applied to
+independent encoding, enabling efficient modeling of local             renewable energy forecasting, addressing the intermittency of
+semantics and improving long-term forecasting performance.             sources like solar, wind, and hydropower. A comprehensive
+2
+Seman and Stefenon: Causal-Topology Transfer for Reservoir Useful-Volume Forecasting
+
+
+
+review, presented by Hu et al. [24], assesses transformer-                      for improved modeling of interconnected systems. To detect
+based approaches for renewable energy forecasting, high-                        hydrological connectivity using causal inference, Delforge
+lighting their ability to model sequential dependencies and                     et al. [42] applied methods like convergent cross-mapping
+spatiotemporal patterns. Multimodal learning techniques for                     and Peter and Clark Momentary Conditional Independence
+time series forecasting in renewable energy systems are sur-                    (PCMCI) to reveal connections in karstic systems from time
+veyed in [25], categorizing fusion strategies and deep archi-                   series data. Evaluation of methods for causal discovery in
+tectures such as co-attention and transformer-based fusion.                     hydrometeorological systems [43] compares Granger causal-
+   The dual-masking dual-expert transformer model, pro-                         ity, transfer entropy, and others for identifying causal links in
+posed by Zhu et al. [26], introduces a dual-masking dual-                       evapotranspiration processes.
+expert transformer for energy time-series forecasting, tack-                       Detecting and quantifying causal associations in large non-
+ling multivariate complexities in grid stability and renewable                  linear time series datasets, Runge et al. [44] introduced the
+integration. Using an optimising time series forecasting trans-                 PCMCI for high-dimensional causal discovery in Earth sys-
+former, Cheng et al. [27] focused on efficient models for                       tems. Further advances include inferring causation from time
+short-term load, electricity price, and renewable generation                    series in Earth system sciences with emphasis on practical
+forecasting in power systems. For solar irradiance, an inves-                   estimation and nonlinear dependencies [45], comprehensive
+tigation of transformer-based models, presented by Shan et                      surveys evaluating causal discovery methods tailored to time
+al. [28], shows strong performance on long-term forecasts.                      series data [46], and applications of PCMCI+ for robust
+Hybrid models like the stacked framework integrating trans-                     causal discovery of flood drivers [47] showed promising
+formers, Artificial Neural Networks (ANNs), and fuzzy logic                     results. In energy systems, incorporating causality has been
+can also enhance load forecasting performance [29].                             shown to enhance forecasting models for consumption and
+   A transformer-based model with efficient preprocessing                       grid stability [48].
+for wind energy time series that combines Fourier trans-                           Specific to Brazil, hydrological forecasting practices,
+forms can improve predictions [30]. Benchmarking time se-                       presented in [49], review current applications, including
+ries foundation models for household electricity load fore-                     flood and reservoir inflow predictions using various mod-
+casting, presented by Meyer et al. [31], compares foundation                    els. Advancing medium-range streamflow forecasting for
+models to trained-from-scratch transformers. Zhao et al. [32]                   large hydropower reservoirs in Brazil, proposed by [50],
+presented a survey of transformer networks for time series                      uses continental-scale modeling with European Center for
+forecasting that covers applications in energy, emphasizing                     Medium-Range Weather Forecasting forecasts, improving
+multivariate handling. Also, Salman et al. [33] proposed hy-                    weekly predictions for 147 plants compared to operational
+brid deep learning for solar power time series, investigating                   ONS forecasts.
+novel models for higher efficacy.
+   Deep transfer learning based on transformers enables flood                   III. DATASET
+forecasting in data-sparse basins, leveraging models from                       A. SOURCE AND INSTITUTIONAL CONTEXT
+data-rich areas for accurate predictions [34]. Transfer learn-                  The data used in this work are drawn from the Hydraulic Data
+ing has been explored to improve hydrological modeling                          by Reservoir dataset, published as open data by the ONS [7].
+in data-limited scenarios. Diving into transfer learning for                    ONS is the Brazilian institution responsible for coordinating
+daily rainfall-runoff modeling demonstrates efficacy in data-                   and controlling the operation of electricity generation and
+limited basins using LSTM and Xin’anjiang models [35].                          transmission facilities within the Brazilian National Intercon-
+CNNs with transfer learning predict natural river flow in                       nected System. The records are sourced directly from gen-
+ungauged basins, reducing training time while maintaining                       eration agents and represent unaudited replicas of readings
+performance [36].                                                               submitted to ONS; the operator does not apply consistency
+   A hybrid physics-ANN model improves hydrological fore-                       checks prior to publication. Consequently, the dataset may
+casts by estimating streamflow forecast errors at ungauged                      contain gaps and values subject to retroactive revision as part
+locations using deep learning [37]. To enhance forecasting                      of an ongoing consistency process. Files are made available
+of hydrological extremes in data-scarce regions, Tang et al.                    in monthly batches and updated on the portal at 15-minute
+[38] used data augmentation to improve extreme event predic-                    intervals.
+tions. Gao and Liang [39] proposed a dual-source adaptive-
+fusion transfer learning that combines multiple sources for                     B. VARIABLES AND SCHEMA
+better adaptation for hydrological forecasting. Yao et al. [40]                 Each observation corresponds to a single reservoir-hour
+evaluated transfer from data-rich to alpine areas, and they had                 pair and is described by the fields listed in Table 1. The
+improvements in hydrological predictions.                                       timestamp column din_instante follows the convention
+   Causal analysis in time series supports transfer learning                    that the label HH:MM:SS = 01:00:00 denotes the inter-
+approaches by identifying directional dependencies in inter-                    val [00:00, 00:59], i.e., the end-of-interval notation is used
+connected systems. Variable-lag Granger causality and trans-                    throughout. The hydraulic quantities are:
+fer entropy [41] extend traditional methods to handle arbi-                        • Upstream level (val_nivelmontante, m): water
+trary delays, enabling inference of directional relationships                         level immediately above the dam face.
+                                                                                                                                               3
+                                                              Seman and Stefenon: Causal-Topology Transfer for Reservoir Useful-Volume Forecasting
+
+
+
+TABLE 1: Summary of dataset schema (ONS Dados                          b: Temporal split
+Hidráulicos Horários).                                                 For the matched ablation experiments, sliding windows with
+    Field                                Type         Unit             L = 50, H = 5, and unit stride are formed from the
+                                                                       7,014-point saved series. The first 80% of the 6,960 win-
+    din_instante                         DATETIME     —
+    id_subsistema                        TEXT         —                dows (5,568 windows) are assigned to training. The first four
+    id_reservatorio                      TEXT         —                validation origins are then excluded to separate training and
+    val_nivelmontante                    FLOAT        m                validation targets, leaving 1,388 validation origins. With zero-
+    val_niveljusante                     FLOAT        m
+    val_volumeutil                       FLOAT        %                based indices, training targets span 50–5,621 and validation
+    val_vazaoafluente                    FLOAT        m3 /s            targets span 5,622–7,013. Transfer experiments use separate
+    val_vazaodefluente                   FLOAT        m3 /s            training, checkpoint-selection, and scoring index partitions,
+    val_vazaoturbinada                   FLOAT        m3 /s
+    val_vazaovertida                     FLOAT        m3 /s
+                                                                       specified in Section V-E.
+    val_vazaovertidanaoturbinavel        FLOAT        m3 /s
+    val_vazaooutrasestruturas            FLOAT        m3 /s            c: Normalization
+    val_vazaotransferida                 FLOAT        m3 /s            The exported series is standardized once during preprocess-
+                                                                       ing. The forecasting model additionally applies reversible
+                                                                       instance normalization (RevIN) to each lookback window and
+    •Downstream level (val_niveljusante, m): water
+                                                                       restores predictions to the preprocessed series scale.
+     level immediately below the dam face.
+   • Useful storage (val_volumeutil, %): stored vol-
+                                                                       D. DATA TREATMENT
+     ume expressed as a fraction of usable capacity.
+                                              3                        The SG settings are WSG = 48 and polynomial order p =
+   • Inflow (val_vazaoafluente, m /s): total flow en-
+                                                                       3, implemented with scipy.signal.savgol_filter.
+     tering the reservoir.
+                                                 3                     At the boundaries, mode=interp fits a polynomial to the
+   • Outflow (val_vazaodefluente, m /s): total flow
+                                                                       window at each end and evaluates the required output po-
+     leaving the reservoir.
+                                                       3               sitions. Figure 1 summarizes smoothing and forecasting-
+   • Turbined flow (val_vazaoturbinada, m /s): flow
+                                                                       window preparation.
+     passing through generating units.
+                                                  3
+   • Spilled flow (val_vazaovertida, m /s): flow over
+                                                                       IV. METHODOLOGY
+     spillway structures.                                              The methodology combines the preprocessing described
+   • Non-turbined spill (val_vazaovertidanaotur-
+                                                                       in Section III-D, a multiscale Transformer forecaster,
+     binavel, m3 /s): spilled flow that cannot produce gen-            and topology-guided transfer initialization. The forecasting
+     eration.                                                          model uses last-level residual prediction. Matched ablations
+   • Other structures flow (val_vazaooutrasestru-
+                                                                       quantify the contributions of centering, normalization and
+     turas, m3 /s): flow through auxiliary hydraulic struc-            multiscale feature extraction; the validation protocol is spec-
+     tures.                                                            ified in Section V-D. Transfer initialization is evaluated with
+                                                            3
+   • Transferred flow (val_vazaotransferida, m /s):
+                                                                       the full proposed model against training from scratch and
+     inter-basin or inter-reservoir transfer flow, which may be        correlation-selected sources in Section V-E.
+     negative.
+   Categorical keys identify each observation: subsystem               A. PROBLEM FORMULATION
+identifier (id_subsistema), subsystem name (nom_sub-                   Let X ∈ RB×L×F denote a batch of single-reservoir useful-
+sistema), reservoir type (tip_reservatorio), basin                     volume sequences, where B is the batch size, L is the lookback
+name (nom_bacia), reservoir identifier (id_reservato-                  (input) sequence length, and F is the number of variates
+rio), reservoir name (nom_reservatorio), and an inte-                  (F = 1 in every reported experiment). Each model forecasts
+ger plant code used in optimization models (cod_usina).                the same reservoir variable that it receives as input; reservoir
+                                                                       series are not stacked into a multivariate input. The forecast-
+C. DATA SPLIT AND PREPROCESSING                                        ing objective is to learn a mapping fθ : RL×F → RH ×F that
+The forecasting experiments use separate univariate reservoir          produces a prediction Ŷ ∈ RB×H ×F for a forecast horizon H ,
+useful-volume series (val_volumeutil). The recorded                    minimizing the Mean Squared Error (MSE)
+export removes clock hours 23 and 00. The reported forecast-
+                                                                                                1 X                        2
+ing arrays have 7,014 retained samples, with F = 1.                                  Lmse =             (ŷb,h,i − yb,h,i ) .       (1)
+                                                                                              BHF b,h,i
+a: Preprocessing                                                          The proposed model applies instance normalization, cen-
+Savitzky–Golay (SG) smoothing uses window length 48,                   ters the normalized lookback on its last observation, extracts
+polynomial order 3, and the SciPy default boundary mode                multiscale features, tokenizes overlapping patches, and pre-
+interp. The filter uses the default centered window. Fore-             dicts residuals with a Transformer encoder–decoder. It then
+casting lookbacks and horizons count retained samples.                 adds back the stored reference and inverts instance normaliza-
+                                                                       tion. The evaluated implementation uses scaled dot-product
+4
+Seman and Stefenon: Causal-Topology Transfer for Reservoir Useful-Volume Forecasting
+
+
+
+
+                   01                                           02                                              03                                                04
+
+
+             Input series                               SG smoothing                                 Window extraction                            Model inputs & targets
+
+        Reservoir-specific samples                    WSG = 48 · order p = 3                     Lookback L = 50 · horizon H = 5                One reservoir variable per model
+
+
+
+
+           Useful-volume series                     Default centered window                         Unit-stride sliding windows                     50-sample input sequence
+        Drop clock hours 23 and 00                   Boundary mode: interp                         Targets follow each lookback                     5-sample target sequence
+        Retain sample-index order                      Polynomial order 3                        Lengths count retained samples                   Scores use saved-array scale
+
+
+
+                                                        Signal sketches are schematic; they are not measured reservoir data.
+
+
+
+
+      SAVITZKY–GOLAY SETTINGS
+
+
+                                                                                                      Both implementations use boundary mode: interp.
+            Forecasting export: window 48               Graph analyzer: window 49
+                                                                                                      The graph analyzer rounds its configured window up to 49.
+
+                     Polynomial order 3                         Polynomial order 3
+                                                                                                      Forecasting uses the configured window length of 48.
+
+
+
+
+FIGURE 1: SG smoothing and forecasting-window preparation. The forecasting export uses SG window length 48 and
+polynomial order 3, with default centered filtering and boundary mode interp. Lookback L = 50 and horizon H = 5
+count retained samples. Signal sketches are schematic.
+
+
+attention with factorized key/value projections, RMSNorm,                                     C. LAST-LEVEL RESIDUAL FORECASTING
+rotary attention positions with sinusoidal input encoding, and                               Let V = RevIN(X) denote the normalized lookback, includ-
+a SwiGLU feed-forward block.                                                                 ing its learned affine transform. We retain its last observation
+                                                                                             as a per-sample reference:
+B. REVERSIBLE INSTANCE NORMALIZATION
+Non-stationary statistics across variates cause distribution                                                    ab,i = vb,L,i ,            ub,t,i = vb,t,i − ab,i .                (5)
+shift between training and inference [12]. For each variate
+i ∈ {1, . . . , F} and each sample b, we compute the empirical                               The multiscale head and Transformer receive U and predict
+mean and standard deviation over the lookback window,                                        a change d̂b,h,i . The instance-normalized forecast and final
+                                   v                                                         prediction are
+                L                  u
+                                   u1 X  L
+          1X
+ µb,i =           xb,t,i ,  σb,i = t        (xb,t,i − µb,i )2 + ϵ,
+         L t=1                        L t=1                                                              v̂b,h,i = ab,i + d̂b,h,i ,             Ŷ = RevIN−1 (V̂).                 (6)
+                                                                (2)
+and normalize the input as                                                                   The inverse includes the inverse learned affine transform. The
+                                      xb,t,i − µb,i                                          MSE objective remains defined on the restored forecasts and
+                      vb,t,i = γi                   + βi .                       (3)         their targets. The anchor uses only the observed lookback and
+                                           σb,i
+                                                                                             adds no trainable parameters. Zero predicted change recovers
+   The lookback statistics {µb,i , σb,i } are stored and used to                             the last observed preprocessed value. In the implementation,
+invert the normalization after the final output layer, restoring                             the head returns the reference as per-call context, which is
+predictions to the preprocessed input scale:                                                 restored before the inverse normalization.
+
+                                   v̂b,h,i − βi                                               D. MULTI-SCALE PYRAMID HEAD
+                   ŷb,h,i =                    σb,i + µb,i ,                    (4)
+                                  γi + 10−12
+                                                                                             The centered normalized input U in Eq. (5) passes through a
+where V̂ ∈ RB×H ×F denotes the restored instance-                                            spectral pyramid branch and a parallel channel-mixer branch.
+normalized forecast. This reversible normalization is applied                                Their outputs are added to U. In the no-centering ablation,
+per-variate independently, with learned affine scale γi and                                  the head receives V directly.
+offset βi , as in [12]. The implementation uses ϵ = 10−5 .
+                                                                                                                                                                                    5
+                                                                                            Seman and Stefenon: Causal-Topology Transfer for Reservoir Useful-Volume Forecasting
+
+
+
+
+                                                                         Preprocessed useful-volume lookback
+                                                                                               X ∈ ℝ B × 50 × 1
+
+
+                                                                      Reversible instance normalization (RevIN)
+                                                                                            V = γ(X − μ)/σ + β
+
+
+
+                                                                                 Last-observation centering
+                                                                                            a = VL; U = V − a
+
+
+
+
+                                                                        SPECTRAL MULTISCALE PYRAMID HEAD
+
+
+                                                       Pyramid + spectral filtering                                                   Channel mixer
+
+                                                       AvgPool ÷2: 50 → 25 → 12 → 6 → 3                                               Feature LayerNorm
+                                                     Per scale: rFFT → complex mask → irFFT                                         Linear 1 → 4 → 1, GELU
+                                                 Coarse → fine: linear upsample, DW 1×1 + GELU                                        C = U + MLP(LN(U))
+
+                                                                                   P=U+M+C               ·     B × 50 × 1
+
+
+
+
+                                               ENCODER                                                                                 DECODER
+
+
+
+
+      Stored normalization context
+                                     Pointwise + patch embedding                                                               Decoder input projection
+                                     Linear 1 → 256 · length 16 / stride 8
+
+
+
+
+                                                                                                                                                                     Stored reference a
+                                                                                                                              Last 2 observations of P + 5 zeros
+                                        Flatten 4096 → 256 · 6 tokens                                                         Pointwise projection to width 256
+
+
+
+                                       Sinusoidal input positions                                                              Sinusoidal input positions
+
+
+
+
+                                        TRANSFORMER LAYER ×1                                                                     TRANSFORMER LAYER ×1
+
+                                              Self-attention                                                                      Causal self-attention
+                                               4 heads · RoPE                                                                       RoPE · prefix-only K/V
+
+                                       Latent K/V 64 · output MLP 1024                                 K, V
+                                           Pre-RMSNorm · residuals                                                                   Cross-attention
+                                                 Dropout 0.1
+                                                                                                                                    4 heads · latent K/V 64
+                                         SwiGLU feed-forward
+                                                                                                                                  SwiGLU feed-forward
+                                          SwiGLU hidden width 341
+                                                                                                                                  SwiGLU hidden width 341
+
+
+                                                                                                                              Final RMSNorm · residual dropout 0.1
+                                      Final RMSNorm · memory B × 6 × 256
+
+                                                                                                                                    Output projection
+                                                                                                                               Last 5 positions · Linear 256 → 1
+
+
+
+
+                                                                             Restore last-observation reference
+                                                                                                 V̂ = D̂ + a
+
+
+                                                                         Inverse RevIN → preprocessed forecast
+                                                                              Ŷ = [(V̂ − β)/(γ + 10−12)]σ + μ    ·   B×5×1
+
+
+
+FIGURE 2: Evaluated architecture of the proposed model (L = 50, H = 5, F = 1). Dashed paths carry the stored last-
+observation reference and RevIN context. The centered spectral head feeds both overlapping encoder patches and the decoder
+input; the projected residual forecast is restored to a normalized level before inverse RevIN (Eq. (6)).
+
+
+
+
+6
+Seman and Stefenon: Causal-Topology Transfer for Reservoir Useful-Volume Forecasting
+
+
+
+a: Pyramid construction                                                         E. PATCH TOKENIZATION
+A set of S downsampled views is constructed by recursive                        A pointwise affine adapter first maps the head output to model
+average pooling along the time dimension with reduction                         width:
+factor r:                                                                                    Ain = PWin + bin ∈ RB×L×256 .                (12)
+                           
+    X(s) = AvgPoolr X(s−1) , s = 1, . . . , S − 1,                              The adapted sequence is zero-padded on the right and divided
+                  s
+                                                     (7)                        into overlapping patches of length ppatch = 16 and stride
+    X(s) ∈ RB×⌊L/r ⌋×F .                                                        spatch = 8. Each 16 × 256 patch is flattened and projected
+                                                                                from 4,096 to 256 dimensions:
+with X(0) = U. The proposed model uses S = 5 and r = 2.                                                                                
+                                                                                                                             L − ppatch
+                                                                                E = PatchEmbed(Ain ),            Npatch =                 + 1.
+b: Per-scale spectral filtering                                                                                                spatch
+                                                                                                                                          (13)
+Each scale is filtered by a learnable complex-valued spectral
+                                                                                For L = 50, padding to length 56 gives six tokens. Sinusoidal
+mask. For scale s with temporal length Ls = ⌊L/r s ⌋, let
+                                                                                positions are added to these tokens. The positional encoder
+k = ⌊Ls /2⌋ + 1 be the number of one-sided frequency bins.
+                                                                                and the stack input each apply dropout 0.1, sequentially,
+The filter is parameterized by H(s) ∈ RF×k×2 , where the last
+                                                                                in both encoder and decoder. Self-attention applies rotary
+dimension stores the real and imaginary parts of a complex
+                                                                                positions to its projected queries and keys.
+weight. The filtered representation is
+                                            
+               Y(s) = F −1 F X(s) ⊙ HC ,
+                                           (s)
+                                                          (8)                   F. TRANSFORMER ENCODER
+                                                                                The encoder maps the token sequence E(0) = E to a memory
+where F and F        −1
+                        denote the orthonormal real FFT and                     representation through N stacked layers. Pre-norm with Root
+                                                             (s)                Mean Square Layer Normalization (RMSNorm) [51] is used
+inverse real FFT along the time axis, respectively, and HC =
+   (s)       (s)
+H:,:,0 + j H:,:,1 . The spectral masks are initialized to identity              throughout. Each layer n ∈ {1, . . . , N } applies:
+           (s)              (s)
+                                                                                                                                  
+filters (H:,:,0 ← 1, H:,:,1 ← 0). This makes the per-                              A(n) = E(n−1) + MHA RMSNorm E(n−1) , (14)
+scale spectral filtering initially an identity operation; pooling,                                                           
+fusion, and residual addition still transform the input.                            E(n) = A(n) + FFN RMSNorm A(n) ,                   (15)
+
+                                                                                where MHA denotes four-head scaled dot-product self-
+c: Coarse-to-fine hierarchical fusion
+                                                                                attention. The encoder applies a final RMSNorm to form the
+The filtered representations {Y(s) } are fused from coarsest to                 memory
+finest scale. For s = S − 2, S − 3, . . . , 0:
+                                                                                   Menc = RMSNormenc (E(N ) ) ∈ RB×6×256 .           (16)
+  Y(s) ← Y(s) + DW1 × 1 Upsample Y(s+1) , Ls , (9)
+                                                                                The four attention heads each have width 64. Key/value
+Here Upsample(·, Ls ) performs linear interpolation to length                   projections share a width-64 latent representation, and the
+Ls . The operator DW1 × 1 denotes the implemented per-                          attention output projection is a bias-free 256 → 1024 → 256
+channel 1×1 convolution followed by GELU; fusion dropout                        MLP with SiLU activation. RoPE is applied to self-attention
+is zero in the proposed configuration. The fused finest-scale                   queries and keys. The configured FFN width is 256; the
+output is denoted M = Y(0) ∈ RB×L×F .                                           effective SwiGLU hidden width is 341. Attention weights,
+                                                                                attention/FFN updates, and residual updates use dropout 0.1.
+d: Parallel channel mixer                                                       The positional encoder and stack input each apply dropout
+                                                                                0.1.
+A lightweight multilayer perceptron operates along the fea-
+ture dimension at each time step, with F = 1 in the reported
+                                                                                G. TRANSFORMER DECODER
+experiments:
+                                                                                The decoder adopts the Informer-style generative inference
+  C = U + GELU(LayerNorm(U)W1 + b1 ) W2 + b2 ,                                  strategy [10], avoiding autoregressive decoding at inference
+                                                        (10)                    time. It concatenates the last ℓlabel = ⌊H /2⌋ = 2 observa-
+The affine layers include biases and have shapes W1 ∈                           tions of the head output P with H zero feature vectors, then
+RF×dc and W2 ∈ Rdc ×F , where dc = max(4, 2F); param-                           applies a learned pointwise projection and sinusoidal position
+eters are shared across time steps. With F = 1, feature-wise                    encoding:
+LayerNorm yields an input-independent learned correction.
+                                                                                 D(0) = LinearF→dmodel ([PL−ℓlabel +1:L , 0H ×F ]) + PEdec .
+The final output of the multi-scale head is
+                                                                                                                                        (17)
+                  P = U + M + C ∈ RB×L×F ,                           (11)       Here the displayed prefix includes both endpoints. The se-
+                                                                                quence has ℓlabel + H = 7 positions; its known prefix comes
+preserving the temporal length for the subsequent tokeniza-                     from head-output observations, separately from the encoder
+tion step. When the mixer is disabled, C = 0.                                   patch tokens.
+                                                                                                                                            7
+                                                                      Seman and Stefenon: Causal-Topology Transfer for Reservoir Useful-Volume Forecasting
+
+
+
+    Each decoder layer m ∈ {1, . . . , M } applies:                            J. TRANSFER LEARNING VIA CAUSAL TOPOLOGY
+                                                                           In order to leverage the interconnected system topology, we
+    B(m) = D(m−1) + MMHA RMSNorm D(m−1) ,                                      also rely on a transfer learning approach. Figure 3 presents the
+                                                           (18)                complete causal discovery and transfer-learning framework.
+                                                                               The graph analyzer aligns hourly records on common non-
+                                                    
+      (m)    (m)                           (m)
+    C = B + CA RMSNorm B                         , Menc , (19)
+                                                                           missing timestamps after removing hours 23 and 00. Its SG
+    D(m) = C(m) + FFN RMSNorm C(m) ,                       (20)                window is 49 (the configured value 48 is incremented to an
+                                                                               odd length), with polynomial order 3. Forecasting uses the SG
+where MMHA is masked multi-head self-attention applying a                      settings in Section III-D.
+causal mask to prevent positions from attending to future po-                     Causal discovery is then performed through two com-
+sitions, and CA is the cross-attention module with query input                 plementary analyses. Cross-correlation is computed for all
+Xq = RMSNorm(B(m) ) and keys and values projected from                         undirected pairs to determine the optimal lag τ ∗ and the
+encoder memory. The five zero-placeholder positions are                        corresponding correlation magnitude |ρ|, while the Granger
+masked as self-attention keys and values; all seven positions                  causality test evaluates the candidate relationships selected
+remain queries. Cross-attention uses all six encoder tokens. A                 from the top-K connections of each node. Pair-level minimum
+final RMSNorm produces D = RMSNormdec (D(M ) ).                                p-values are adjusted using the Benjamini–Hochberg proce-
+   The proposed model uses the generative decoder with a                       dure, and links with q ≤ 0.01 are retained.
+label length of two for the five-step forecast horizon.                           Retained predictive relationships with q ≤ 0.01 are used to
+                                                                               construct a directed weighted graph G = (V , E), in which the
+H. OUTPUT PROJECTION AND DENORMALIZATION                                       edge weights correspond to the associated cross-correlation
+The last H positions of the final-normalized decoder output                    strengths. The mother series is identified as the node with
+D are projected to the target dimension:                                       the greatest weighted out-strength, calculated as the sum of
+                                                                               |ρ| over its outgoing edges, whereas the remaining nodes are
+                D̂ = D−H : Wo + bo ∈ RB×H ×F ,                   (21)          treated as child series.
+where Wo ∈ Rdmodel ×F . The projected output D̂ is the resid-                     A forecasting model is first trained on the mother series
+ual forecast. The reference is restored according to Eq. (6),                  to learn the dominant temporal patterns and obtain the base
+followed by inverse RevIN.                                                     parameters θ∗ . These parameters are subsequently transferred
+                                                                               to each child series and fine-tuned individually, producing the
+I. MODEL CONFIGURATION                                                         child-specific parameters θc . Thus, the framework uses direc-
+                                                                               tional predictive dependencies to guide transfer initialization
+Table 2 specifies the model configuration and matched ab-
+                                                                               across the reservoir series.
+lation training budget. The implementation uses Foreblocks;
+the transfer protocol is described in Section V-E. All spec-
+                                                                               a: Causal graph.
+TABLE 2: Proposed model configuration and matched train-                       Let R = {r1 , . . . , rN } denote the set of reservoirs and let
+ing budget.                                                                    x(i) ∈ RT be the preprocessed reservoir series of reservoir
+                                                                               ri . Graph construction uses only the training data: cross-
+    Hyperparameter                                   Value
+                                                                               correlation screening, Granger testing across candidate lag
+    Model width / attention heads                     256 / 4                  orders, edge filtering, and source ranking are completed be-
+    FFN configured / effective hidden width         256 / 341
+    Attention heads / latent K–V width                 4 / 64
+                                                                               fore forecasting evaluation. Validation, checkpoint-selection,
+    Attention output MLP widths                256 → 1024 → 256                and scoring data are excluded from these steps to prevent data
+    Encoder / decoder layers                            1/1                    leakage. Cross-correlation analysis over all undirected pairs
+    Patch length / stride                              16 / 8
+    Pyramid scales / pool factor                        5/2
+                                                                               yields, for each (ri , rj ) with i < j, an optimal lag
+    Channel mixer                                    Enabled
+    Dropout                                             0.1                                     τij∗ = arg max ρ(x(i) , x(j) ; τ ) ,                (22)
+    Lookback / horizon / label length               50 / 5 / 2                                         τ ∈[−Lcc ,Lcc ]
+    Batch size / epochs                              512 / 20
+    Optimizer / learning rate                    AdamW / 10−3                  where the analyzer uses Lcc = 300 retained positions. Each
+    Weight decay                                         0                     graph-input series is standardized using only its training in-
+    Checkpoint                                Lowest validation MSE
+    Last-level residual reference                    Enabled
+                                                                               terval before evaluating the overlap mean product:
+                                                                                                            1 X (i) (j)
+                                                                                                ρij (τ ) =         xet xet+τ ,           (23)
+tral and fusion parameters are materialized before optimizer                                               |Iτ |
+                                                                                                                         t∈Iτ
+construction. The no-centering ablation uses the same ini-
+tialization of the backbone, minibatch seed, optimizer, epoch                  where Iτ contains valid overlapping indices. The per-series
+budget, and checkpoint policy. Last-level centering adds no                    normalization is held fixed across lags. The absolute correla-
+trainable parameters; the proposed model and its no-centering                  tion at the optimal lag, wij = |ρ(x(i) , x(j) ; τij∗ )|, is used as an
+ablation each store 3,494,935 parameter elements.                              undirected edge weight.
+8
+Seman and Stefenon: Causal-Topology Transfer for Reservoir Useful-Volume Forecasting
+
+
+
+
+                                                                           Reservoir useful-volume records
+                                                                                 N reservoirs · val_volumeutil
+
+
+
+
+                                                                              Graph-input preprocessing
+
+                                                                    Hourly alignment · shared timestamps · drop 23 / 00
+
+
+
+
+ DISCOVERY
+                                                                         SG smoothing · window 49 · polynomial order 3
+
+
+
+
+                                    Cross-correlation                                                                          Granger causality testing
+                                                                                             Top-10 pairs
+
+                              All pairs · lag range [−300, 300]                                                           Lag orders 1–48 · retain minimum p per pair
+                              Correlation strength wij = |ρij(τij* )|                                                         BH-adjusted pair minima · q ≤ 0.01
+
+
+
+
+                               Edge weights                                                                                                          Significant directions
+
+
+
+                                                                        Construct the directed weighted graph
+                                                                              qij ≤ 0.01 · top 500 links · wij ≥ 0.12
+                                                                               Weight each retained edge by wij
+
+
+
+ TOPOLOGY
+                                                                              Select the mother reservoir
+
+                                                                           Group 1: maximum weighted out-strength
+                                                                             Group 2: second hybrid-ranked mother
+
+
+                                          Mother series                                                                                     Child series
+
+
+
+
+ TRAINING & TRANSFER
+                             Train the forecasting model                                                                       Fine-tune the child models
+                                                                                                  θ*
+                                    Mother reservoir series                                                                          Each child reservoir series
+                                  Minimize forecasting MSE                                                                      Initialize with mother weights θ *
+                                                               *
+                                  Learn base parameters θ                                                                      Learn child-specific parameters θc
+
+
+                                                            Forecasting lookback: 50 samples        ·    Forecast horizon: 5 samples
+
+                                                            Solid arrows: data / workflow     ·   Dashed arrow: parameter transfer
+
+
+
+
+FIGURE 3: Causal topology discovery and source-to-target transfer workflow. Solid arrows carry data or workflow dependen-
+cies; the dashed arrow transfers mother-model parameters to the child models.
+
+
+  The analyzer selects the top K = 10 correlated neighbors                                              weight assigned to each retained edge is the cross-correlation
+per node and tests both directions for the resulting union of                                           strength wij .
+candidate pairs. It evaluates Granger lag orders through Λ =
+48. For each candidate ordered pair (ri , rj ), an F-test evaluates                                     b: Mother node selection
+whether past values of x(i) reduce the prediction error of x(j)                                         The out-strength of node ri is defined as
+beyond an autoregressive baseline at lags ℓ = 1, . . . , Λ:
+                                                                                                                                      X
+                                   
+                                         (ℓ)
+                                                                                                                            si =            wij .                            (25)
+                   pij = min p Fij ,                           (24)                                                                           j: (ri →rj ) ∈ E
+                              ℓ∈{1,...,Λ}
+
+                       (ℓ)
+where Fij denotes the F-statistic of the sum-of-squared-                                                The mother reservoir r ∗ is the node with maximum out-
+residuals test at lag ℓ. The Benjamini–Hochberg procedure                                               strength,
+is applied across the pair-level minimum p-values, yielding
+adjusted values qij . The graph uses the threshold α = 0.01.                                                                           r ∗ = arg max si .                     (26)
+                                                                                                                                                   ri ∈R
+A directed edge ri → rj is retained in the causal graph G0 =
+(R, E0 ) if and only if qij ≤ α. The source-selection graph                                             All remaining nodes are designated as children, C = R\{r ∗ }.
+G retains the first 500 candidate links ranked by (qij , pij ),                                         The mother node maximizes the sum of cross-correlation
+then applies the minimum weight threshold wij ≥ 0.12. The                                               weights on its retained outgoing predictive links.
+                                                                                                                                                                                 9
+                                                                      Seman and Stefenon: Causal-Topology Transfer for Reservoir Useful-Volume Forecasting
+
+
+
+c: Base model training                                                         L. METRICS FOR COMPARISON
+A forecasting model fθ with parameters θ is trained on the                     The MSE measures the average of the squared differences
+mother series x(∗) by minimizing the MSE over a sliding-                       between the predicted values ŷi and the true values yi . It
+window dataset of input length L = 50 samples and forecast                     penalizes larger errors more strongly due to the quadratic
+horizon H = 5 samples:                                                         term, making it sensitive to outliers. It is defined as
+                                                                                                              n
+                     1         X                  2                                                       1X
+  θ∗ = arg min         (∗)
+                                       fθ (u) − v F , (27)                                      MSE =
+                                                                                                                            2
+                                                                                                                 (yi − ŷi ) ,         (30)
+            θ    HF|D |            (∗)                                                                    n i=1
+                                  (u,v) ∈ D
+
+          (∗)
+where D is the set of input-target window pairs extracted                      where n denotes the number of observations.
+from x(∗) .                                                                      The Root Mean Squared Error (RMSE) is the square root of
+                                                                               the MSE. It preserves the same units as the original variable,
+d: Child fine-tuning                                                           which facilitates interpretation while still emphasizing large
+                                                                               deviations. It is given by
+For each child reservoir rc ∈ C, the model is initialized with                                            v
+the mother weights θ∗ and fine-tuned on the child-specific                                                u n
+                                                                                                          u1 X                 2
+dataset D(c) :                                                                                  RMSE = t            (yi − ŷi ) .        (31)
+                                                                                                              n i=1
+                      1         X                    2
+   θc = arg min          (c)
+                                         fθ (u) − v F , (28)
+             θ    HF|D |             (c)
+                                                                                  The Mean Absolute Error (MAE) computes the average
+                                  (u,v) ∈ D
+                                                                               of the absolute differences between predictions and observa-
+                                          θ initialized at θ∗ .     (29)       tions. Unlike MSE and RMSE, it does not square the errors,
+  This procedure transfers the temporal representations ac-                    thus providing a more robust measure in the presence of
+quired from the mother node to child reservoirs. The transfer                  outliers [68]. It is defined as
+                                                                                                                n
+experiments compare scoring error and training cost. Each                                                    1X
+child starts from the same source checkpoint θ∗ ; Section V-E                                       MAE =          |yi − ŷi | .       (32)
+                                                                                                             n i=1
+compares this initialization with random initialization and
+correlation-selected sources.                                                  V. RESULTS
+                                                                               This section presents the experimental results and evaluates
+e: Complexity                                                                  the proposed forecasting framework from complementary
+The  notebook computes cross-correlation directly               over all      perspectives. First, the causal relationships among the hy-
+  N                                                           2
+  2   pairs and lags    −L  cc , . . . , L cc , requiring O(N   TLcc ) op-     droelectric reservoirs are investigated using Granger causal-
+erations. The Granger pre-filtering reduces the number of                      ity and cross-correlation analysis, resulting in a directed
+directed pairs tested from N (N −1) to O(NK ), where K is the                  weighted graph that characterizes the inter-reservoir depen-
+per-node neighbor budget, with each ordered pair evaluated                     dency structure. The mother reservoir, Serra do Facão, is
+at lag orders 1, . . . , Λ. A fixed-lag OLS fit at order ℓ requires            used as both the transfer source and the reference reservoir
+O(T ℓ2 ) operations for a dense least-squares implementation.                  for the forecasting experiments, following Equation 26. A
+Fine-tuning each child model reuses θ∗ . Section V-E reports                   matched ablation study evaluates last-level residual forecast-
+the target epochs needed to reach a scratch selection-score                    ing, RevIN, and the MultiScale Pyramid Head (MSConv) in
+threshold and measures training time including source pre-                     the proposed model.
+training.                                                                         The predictive performance of the proposed model is
+                                                                               subsequently compared with twenty comparison forecast-
+K. MODELS USED FOR COMPARATIVE ANALYSIS                                        ing methods using MSE, RMSE, and MAE. Finally, the
+For benchmarking, the Autoformer [52], Bidirectional Tem-                      transfer-learning analysis examines whether the temporal rep-
+poral Convolutional Network (BiTCN), Deep Autoregres-                          resentations learned from the source reservoir can improve
+sive Model (DeepAR) [53], Frequency Enhanced Decom-                            forecasting for related target reservoirs. This analysis com-
+posed Transformer (FEDformer) [54], Gated Recurrent Unit                       pares graph-source transfer, correlation-selected transfer and
+(GRU) [55], Informer, Inverted Transformer (iTransformer)                      scratch training on six targets in two source groups using
+[56], LSTM [57], Neural Basis Expansion Analysis for Inter-                    the proposed model, with equal target-training budgets and
+pretable Time Series Forecasting (NBEATS) [58], NBEATS                         separate checkpoint-selection and scoring intervals.
+with Exogenous Variables (NBEATSx), Neural Hierarchi-
+cal Interpolation for Time Series Forecasting (NHITS) [59],                    A. CAUSALITY ANALYSIS
+Patch Time Series Transformer (PatchTST) [60], Spectral                        To characterize directional dependencies among hydroelec-
+Temporal Graph Neural Network (StemGNN) [61], Temporal                         tric generation units, we performed a causality analysis com-
+Convolutional Network (TCN) [62], Temporal Fusion Trans-                       bining Granger causality testing [8] with cross-correlation-
+former (TFT) [63], TiDE [64], TimeMixer [65], TimesNet                         based strength estimation. Granger tests assess directed pre-
+[66], TimeXer [67], and Vanilla Transformer models are con-                    dictive dependencies, while lag-optimized cross-correlation
+sidered.                                                                       supplies edge weights.
+10
+Seman and Stefenon: Causal-Topology Transfer for Reservoir Useful-Volume Forecasting
+
+
+
+ a: Methodology                                                                                                                                                       Clustered causality adjacency (cosine, outgoing)
+                                                                                                                                               SOBRAGI
+For each candidate ordered pair of time series (xt , yt ), we                                                                                    MANSO
+                                                                                                                                              ESTREITO
+                                                                                                                                          CORUMBA-3
+applied Granger causality tests across multiple lag values and                                                                                    FUNIL
+                                                                                                                                             CAPIVARA
+                                                                                                                                               JURUENA
+retained pair-level summaries with Benjamini–Hochberg-                                                                                      ITUMBIARA
+                                                                                                                                            JURUMIRIM
+                                                                                                                                           CHAVANTES
+adjusted q ≤ 0.01. For each detected relation x → y,                                                                                        GARIBALDI
+                                                                                                                                               TUCURUI
+                                                                                                                                     COARACY NUNES
+we defined an edge weight as the absolute cross-correlation                                                                                CURUA-UNA
+                                                                                                                                                BALBINA
+                                                                                                                                          TELES PIRES
+evaluated at the optimal lag:                                                                                                              SAO ROQUE
+
+
+
+                                                                                                                    Cause node (x)
+                                                                                                                                               COLIDER
+                                                                                                                                        D. FRANCISCA
+                                                                                                                                          SALTO PILAO
+                                                                                                                                     SANTO ANTONIO
+                                                    wi→j = ρij (τij∗ ) ,                                    (33)                       G. B. MUNHOZ
+                                                                                                                                       PASSO FUNDO
+                                                                                                                                     SANTA CLARA-PR
+                                                                                                                                      BARRA GRANDE
+                                                                                                                                       MONTE CLARO
+                                                                                                                                            ERNESTINA
+where ρij is the normalized cross-correlation defined above                                                                               PASSO REAL
+                                                                                                                                              SALTO RS
+and τij∗ maximizes its absolute value. This procedure yields a                                                                                   TOCOS
+                                                                                                                                        ILHA POMBOS
+                                                                                                                                              SANTANA
+                                                                                                                                                  LAJES
+directed, weighted adjacency matrix representing the retained                                                                          SANTA CECILIA
+                                                                                                                                      SANTA BRANCA
+                                                                                                                                     PEREIRA PASSOS
+directed predictive links.                                                                                                                   CACONDE
+                                                                                                                                             B. BONITA
+                                                                                                                                           PROMISSÃO
+                                                                                                                                         A. VERMELHA
+                                                                                                                                                                    SOBRAGI
+                                                                                                                                                                      MANSO
+                                                                                                                                                                   ESTREITO
+ b: Directed causality adjacency matrix
+                                                                                                                                                               CORUMBA-3
+                                                                                                                                                                       FUNIL
+                                                                                                                                                                  CAPIVARA
+                                                                                                                                                                    JURUENA
+                                                                                                                                                                 ITUMBIARA
+                                                                                                                                                                 JURUMIRIM
+                                                                                                                                                                CHAVANTES
+                                                                                                                                                                 GARIBALDI
+                                                                                                                                                                    TUCURUI
+                                                                                                                                                          COARACY NUNES
+                                                                                                                                                                CURUA-UNA
+                                                                                                                                                                     BALBINA
+                                                                                                                                                               TELES PIRES
+                                                                                                                                                                SAO ROQUE
+                                                                                                                                                                    COLIDER
+                                                                                                                                                             D. FRANCISCA
+                                                                                                                                                               SALTO PILAO
+                                                                                                                                                          SANTO ANTONIO
+                                                                                                                                                            G. B. MUNHOZ
+Figure 4 presents the directed causality adjacency matrix for
+                                                                                                                                                            PASSO FUNDO
+                                                                                                                                                          SANTA CLARA-PR
+                                                                                                                                                           BARRA GRANDE
+                                                                                                                                                            MONTE CLARO
+                                                                                                                                                                 ERNESTINA
+                                                                                                                                                               PASSO REAL
+                                                                                                                                                                   SALTO RS
+                                                                                                                                                                      TOCOS
+                                                                                                                                                             ILHA POMBOS
+                                                                                                                                                                   SANTANA
+                                                                                                                                                                       LAJES
+                                                                                                                                                            SANTA CECILIA
+                                                                                                                                                           SANTA BRANCA
+                                                                                                                                                          PEREIRA PASSOS
+                                                                                                                                                                  CACONDE
+                                                                                                                                                                  B. BONITA
+the top 40 nodes ranked by total outgoing strength. Rows
+                                                                                                                                                                PROMISSÃO
+                                                                                                                                                              A. VERMELHA
+                                                                                                                                                                                       Effect node (y)
+correspond to source nodes and columns to target nodes; color                                                                                                                                                       Strength (weight)
+                                                                                                                                                          0.0   0.2           0.4         0.6            0.8
+intensity encodes lag-optimized absolute cross-correlation on
+retained directed links.                                                                                            FIGURE 5: Clustered causality adjacency matrix reordered
+                                                                                                                    by hierarchical clustering based on cosine similarity of out-
+                                                  Causality adjacency (top-40 by outgoing strength)                 going causal profiles. Block structures reflect groups of nodes
+                 SANTA CLARA-PR
+                             MANSO
+                                                                                                                    with similar dependency patterns.
+                        JURUMIRIM
+                       SAO ROQUE
+                          ESTREITO
+                           COLIDER
+                   G. B. MUNHOZ
+                           TUCURUI
+                 COARACY NUNES
+                           JURUENA
+                                                                                                                     B. EXPERIMENTAL TARGET: SERRA DO FACÃO RESERVOIR
+                           SOBRAGI
+                            BALBINA
+                              FUNIL
+                                                                                                                    The ablation experiments in Section V-D are conducted on a
+                       CHAVANTES
+                  BARRA GRANDE
+                      CORUMBA-3
+                                                                                                                    single forecasting target: the Serra do Facão (S. do Facão)
+                       PROMISSÃO
+
+
+
+Cause node (x)
+                        GARIBALDI
+                        ERNESTINA
+                                                                                                                    hydroelectric reservoir, identified in the saved data as S.DO
+                     A. VERMELHA
+                             TOCOS
+                         CACONDE
+                                                                                                                    FACÃO. Serra do Facão is located on the São Marcos River
+                      TELES PIRES
+                  SANTA BRANCA
+                 PEREIRA PASSOS
+                                                                                                                    in Goiás [69]. The benchmark reservoir is the transfer source
+                       CURUA-UNA
+                    ILHA POMBOS                                                                                     (mother node), r ∗ , identified by the maximum weighted out-
+                         CAPIVARA
+                          SANTANA                                                                                   strength rule in Equation 26. The saved graph neighborhood
+                   PASSO FUNDO
+                         B. BONITA
+                              LAJES                                                                                 below characterizes its neighborhood.
+                   SANTA CECILIA
+                      PASSO REAL
+                        ITUMBIARA
+                    D. FRANCISCA
+                      SALTO PILAO
+                          SALTO RS
+                   MONTE CLARO
+                                                                                                                     a: Correlation network
+                 SANTO ANTONIO
+                                      SANTA CLARA-PR
+                                                  MANSO
+                                             JURUMIRIM
+                                            SAO ROQUE
+                                               ESTREITO
+                                                COLIDER
+                                        G. B. MUNHOZ
+                                                TUCURUI
+                                      COARACY NUNES
+                                                                                                                    The displayed neighborhood uses the saved graph tables and
+                                                JURUENA
+                                                                                                                    their lag-optimized correlation coefficients. Edge weights
+                                                SOBRAGI
+                                                 BALBINA
+                                                   FUNIL
+                                            CHAVANTES
+                                       BARRA GRANDE
+                                           CORUMBA-3
+                                            PROMISSÃO
+                                             GARIBALDI
+                                             ERNESTINA
+                                          A. VERMELHA
+                                                  TOCOS
+                                              CACONDE
+                                           TELES PIRES
+                                       SANTA BRANCA
+                                      PEREIRA PASSOS
+                                            CURUA-UNA
+                                         ILHA POMBOS
+                                                                                                                    use the absolute coefficient magnitudes. Figure 6 shows this
+                                              CAPIVARA
+                                               SANTANA
+                                        PASSO FUNDO
+                                              B. BONITA
+                                                   LAJES
+                                        SANTA CECILIA
+                                           PASSO REAL
+                                             ITUMBIARA
+                                         D. FRANCISCA
+                                           SALTO PILAO
+                                               SALTO RS
+                                        MONTE CLARO
+                                      SANTO ANTONIO
+                                                                    Effect node (y)                                 neighborhood for S. do Facão.
+                                                                                                Strength (weight)
+                                      0.0   0.2            0.4         0.6            0.8
+                                                                                                                     b: Network structure
+FIGURE 4: Directed causality adjacency matrix for the top
+                                                                                                                    S. do Facão is connected to 12 reservoirs, with correlations
+40 nodes ranked by weighted out-strength. Rows represent
+                                                                                                                    ranging from ρ = 0.24 (São Manoel) to ρ = 0.72 (Caconde).
+source nodes and columns represent target nodes; color inten-
+                                                                                                                    The four strongest neighbors, Caconde (0.72), Barra Bonita
+sity encodes the edge weight, defined as the absolute cross-
+                                                                                                                    (0.70), Promissão (0.66), and Água Vermelha (0.66), are lo-
+correlation at the optimal lag.
+                                                                                                                    cated in the Paraná basin. The remaining eight neighbors span
+                                                                                                                    additional basins, including the Madeira (Samuel, ρ = 0.37)
+                                                                                                                    and Grande (Camargos, ρ = 0.30) systems.
+ c: Clustered causal structure
+To identify structural patterns, we reordered the adjacency                                                          c: Univariate forecasting setting
+matrix using hierarchical clustering based on the cosine                                                            The ablation, benchmark, and transfer experiments operate
+similarity of outgoing causal profiles. The reordered matrix                                                        in a strictly univariate setting. For the source-reservoir exper-
+(Figure 5) groups nodes with similar outgoing dependency                                                            iments, the model receives only the S. do Facão useful volume
+profiles.                                                                                                           series as input and produces a forecast for the same series.
+                                                                                                                                                                                                                                    11
+                                                                       Seman and Stefenon: Causal-Topology Transfer for Reservoir Useful-Volume Forecasting
+
+
+
+                                                                                TABLE 3: Forecasting errors on the Serra do Facão useful-
+                         Mother node: S.DO FACÃO
+                                                                                volume task (L = 50, H = 5 retained samples). The
+                              PROMISSÃO (0.66)
+                                                                                proposed model’s entries are ten-run mean metrics on 1,388
+                   LIMOEIRO (0.47)      A. VERMELHA (0.66)
+                                                                                validation origins. Comparison models use different evalua-
+                                                                                tion protocols. Bold identifies the proposed model. Errors use
+          SÃO SIMÃO (0.40)                         B. BONITA (0.70)             the saved-array scale.
+
+                                                                                         Model                     MSE        RMSE          MAE
+                                                                                         Proposed model            0.0067     0.0821      0.0256
+        SAMUEL (0.37)                                 CACONDE (0.72)                     PatchTST                  0.0087     0.0931      0.0376
+                                S.DO FACÃO
+                                                                                         NBEATSx                   0.0104     0.1019      0.0721
+                                                                                         NBEATS                    0.0104     0.1019      0.0721
+                                                                                         NHITS                     0.0177     0.1332      0.1064
+       N. AVANHANDAVA (0.36)                     SAO MANOEL (0.24)                       TimeMixer                 0.0461     0.2147      0.1030
+                                                                                         TimeXer                   0.0489     0.2211      0.1172
+                                                                                         TimesNet                  0.0494     0.2222      0.1080
+                  CAMARGOS (0.30)        RIO BONITO (0.26)                               GRU                       0.0520     0.2281      0.1116
+                            E. DA CUNHA (0.27)                                           DeepAR                    0.0624     0.2498      0.1775
+                                                                                         VanillaTransformer        0.0663     0.2575      0.1804
+                                                                                         LSTM                      0.0676     0.2599      0.1302
+                                                                                         StemGNN                   0.0698     0.2641      0.1334
+FIGURE 6: Correlation network centered on S. do Facão                                    TCN                       0.0710     0.2665      0.1331
+(orange node). Each green node is a reservoir connected by                               BiTCN                     0.0723     0.2689      0.1962
+                                                                                         TFT                       0.0756     0.2750      0.1343
+retained graph links to S. do Facão; edge thickness is propor-                           TiDE                      0.0825     0.2873      0.1952
+tional to |ρij |. Values in parentheses are saved lag-optimized                          iTransformer              0.0971     0.3116      0.1249
+correlation coefficients.                                                                Autoformer                0.1447     0.3804      0.3219
+                                                                                         FEDformer                 0.1607     0.4009      0.2445
+                                                                                         Informer                  0.2453     0.4953      0.3960
+
+The graph neighborhood characterizes the source reservoir’s
+neighborhood. The target is preprocessed useful volume de-                      D. ABLATION STUDY
+rived from val_volumeutil, with forecast horizon H =                            We assess the contributions of last-observation centering,
+5 and lookback L = 50 retained samples.                                         reversible instance normalization (RevIN), and multiscale
+                                                                                feature extraction (MSConv) on Serra do Facão. Each abla-
+C. FORECASTING PERFORMANCE OF THE PROPOSED                                      tion removes one component while retaining the others. All
+MODEL                                                                           configurations use ten paired seeds, the same 20-epoch train-
+Table 3 reports the proposed model’s forecasting performance                    ing budget and checkpoint-selection rule, and 1,388 common
+on the Serra do Facão useful-volume task, using a 50-sample                     validation origins with disjoint training and validation targets
+lookback and a five-sample horizon. The proposed model                          (L = 50, H = 5 retained samples).
+obtains mean MSE 0.0067, RMSE 0.0821, and MAE 0.0256
+                                                                                TABLE 4: Proposed-model ablations: mean and sample stan-
+across ten separately trained single-model runs. Metrics are
+                                                                                dard deviation of validation MSE over ten separately scored
+averaged across runs using the configuration in Table 2.
+                                                                                runs per configuration.
+   To express the proposed model’s error in useful-volume
+units, we reverse the residual standardization. If σr2 denotes                                 Configuration       Mean MSE       Std. MSE
+the residual variance before standardization, then MSEpp2 =                                    Proposed model        0.0067        0.0005
+σr2 MSEstandardized , where pp denotes percentage points. Us-                                  No MSConv             0.0069        0.0004
+ing σr2 = 24.2372 and the unrounded ten-run mean MSE                                           No RevIN              0.0075        0.0004
+                                                                                               No centering          0.0083        0.0011
+gives 0.1635 pp2 , with a corresponding root-mean-square
+error of 0.4044 pp. The common trend and residual mean can-
+                                                                                   The proposed model achieves the lowest mean MSE among
+cel when predictions and targets are restored using the same
+                                                                                the evaluated configurations (Table 4). Relative to removing
+transformation. These errors refer to the restored smoothed
+                                                                                centering, RevIN, or MSConv, its mean MSE is lower by
+useful-volume target.
+                                                                                19.1%, 10.3%, and 2.8%, respectively. Centering improves
+   The comparison-model scores use five optimization steps                      MSE on all ten paired seeds. These results support the com-
+and 280 nonoverlapping forecast origins (1,400 lead-level                       bined configuration, with the largest measured contribution
+predictions) per model. The proposed model uses 20 epochs,                      from last-observation centering.
+1,388 overlapping validation origins, and ten runs. Table 3                        Paired block-bootstrap analysis accounts for overlapping
+reports these separate evaluation protocols.                                    forecast windows by resampling seeds and consecutive ori-
+                                                                                gins jointly across all five leads. With 2,000 replicates and
+12
+Seman and Stefenon: Causal-Topology Transfer for Reservoir Useful-Volume Forecasting
+
+
+
+                                                                                     may use preceding observed history. The resulting counts are
+                                                                                     4,434 training, 1,119 selection, and 1,399 scoring windows
+
+
+
+
+Validation MSE (saved-array scale)
+                                     0.010                                           per reservoir. Target observations are disjoint between roles.
+                                                                                     Scores use the saved-array scale; the retained timestamp map-
+                                     0.009
+                                                                                     ping remains to be confirmed.
+                                                                                       We use three paired seeds (30100–30102), batch size 512,
+                                                                                     and AdamW with learning rate 0.001 and zero weight decay.
+                                     0.008
+                                                                                     Source pretraining and target training each receive 20 epochs.
+                                                                                     The checkpoint with the lowest selection MSE is scored. All
+                                     0.007                                           sources and scratch models share the same initial weights
+                                                                                     within a seed. For each target, the optimizer is reset and the
+                                     0.006                                           source checkpoint is loaded independently; target minibatch
+                                                                                     and random-number seeds match across strategies. Source
+                                                                                     choice and checkpoint selection precede scoring.
+                                             Proposed     No      No        No
+                                                        MSConv   RevIN   centering
+                                                                                     2) Serra do Facão Results
+FIGURE 7: Matched ablations of the proposed model: vali-                             Table 5 reports mean scoring MSE and sample standard devi-
+dation MSE over ten paired seeds per configuration, with 20                          ation over the three seeds. Graph-source initialization reduces
+training epochs per run. Points show every seed; boxes show                          mean MSE relative to scratch by 10.9% on Água Vermelha,
+quartiles and the median; whiskers extend to the most extreme                        15.0% on Barra Bonita, and 0.7% on Caconde. The respective
+observations within 1.5 interquartile ranges. Errors use the                         paired seed wins are 3/3, 3/3, and 1/3. Source choice matters:
+saved-array scale.                                                                   the graph source has the lowest mean error on Água Vermelha
+                                                                                     and Caconde, whereas the correlation source has the lowest
+                                                                                     mean error on Barra Bonita. The two source rules have the
+block length 72, the 95% interval for the proposed-minus-                            same mean MSE at four-decimal precision on Caconde.
+no-centering MSE difference is [−0.0043, −0.0001]; for pro-                             For dependence-aware uncertainty, we resample paired
+posed minus no-MSConv it is [−0.0010, 0.0004]. Scores use                            seeds and circular blocks of consecutive scoring origins, re-
+the saved-array scale.                                                               taining the five leads jointly. With 2,000 bootstrap draws and
+                                                                                     block lengths 24, 72, and 168, all 95% intervals for graph-
+E. TRANSFER LEARNING ANALYSIS                                                        minus-scratch and graph-minus-correlation MSE in the Serra
+We evaluate two source groups: Serra do Facão to Água                                do Facão group include zero.
+Vermelha, Barra Bonita, and Caconde; and Manso to Juru-                                 Both transfer strategies attain the corresponding scratch
+mirim, Funil, and Capivara. Each group compares scratch                              run’s best selection MSE within the target-training budget
+training, graph-source transfer, and transfer from a target-                         in all nine target–seed pairs: graph transfer first reaches it
+specific correlation-selected source using the proposed fore-                        at epochs 3–12 and correlation transfer at epochs 4–9. All
+caster.                                                                              runs complete 20 target epochs. Mean target-training times
+                                                                                     are 1.51 s for scratch, 1.49 s for graph transfer, and 1.48 s for
+1) Serra do Facão Group and Shared Training Protocol                                 correlation transfer on an NVIDIA GeForce RTX 5090. In-
+For the first group, the graph-designated source follows the                         cluding source pretraining, amortized across the three targets
+maximum weighted out-strength rule in Eq. (26), after re-                            for the shared graph source and charged to the single target for
+taining links with q ≤ 0.01, limiting the global list to 500                         each correlation source, the corresponding per-target means
+links ranked by significance, and requiring |ρ| ≥ 0.12. For the                      are 1.51, 1.99, and 3.38 s. Timing includes training, selection
+correlation alternative, each target selects the source with the                     evaluation and checkpoint copying, and excludes model con-
+largest absolute zero-lag Pearson correlation over the training                      struction.
+prefix. Candidates are the 160 finite, nonconstant, equal-                              Figure 8 compares the fifth-lead trajectories under the
+length series remaining after excluding all three targets; ties                      three initialization strategies. The fixed detail interval shows
+are resolved alphabetically. The selected sources are Marim-                         local differences that are difficult to distinguish over the full
+bondo, Jurumirim, and São Simão, respectively, with absolute                         scoring interval. These rolling forecasts use the observed
+correlations 0.7994, 0.6787, and 0.9920. The Serra do Facão                          lookback at each origin. Table 5 summarizes all five leads
+graph source is selected using only training data and held                           and all three seeds.
+fixed during checkpoint selection and scoring.
+   Each saved series has 7,014 observations. This trans-                             3) Manso Group
+fer experiment partitions observations by saved-array index                          For the second case, Manso and the three highest-weight
+into training (indices 0–4,487), checkpoint selection (4,488–                        children—Jurumirim, Funil, and Capivara—are fixed before
+5,610), and scoring (5,611–7,013). A complete five-step tar-                         forecasting evaluation. Manso is the second-ranked source
+get must lie within its assigned partition; the 50-step lookback                     under the graph score dout + 5sout , where dout is out-degree
+                                                                                                                                                   13
+                                                                                                   Seman and Stefenon: Causal-Topology Transfer for Reservoir Useful-Volume Forecasting
+
+
+
+TABLE 5: Transfer comparison with the proposed model: scoring MSE, mean ± sample standard deviation over three paired
+seeds. Each run scores 1,399 origins and five leads on the saved-array scale. Bold indicates the lowest unrounded mean in each
+row. Graph transfer uses Serra do Facão for all targets.
+
+                                        Target                Correlation-selected source                Scratch                                                   Graph transfer           Correlation transfer
+                                        Água Vermelha         Marimbondo                          0.0149 ± 0.0008                                              0.0133 ± 0.0012              0.0148 ± 0.0025
+                                        Barra Bonita          Jurumirim                           0.0172 ± 0.0039                                              0.0146 ± 0.0011              0.0136 ± 0.0018
+                                        Caconde               São Simão                           0.0161 ± 0.0031                                              0.0160 ± 0.0014              0.0160 ± 0.0016
+
+
+                                                                    Observed            Scratch          Graph transfer                                              Correlation transfer
+                                               Água Vermelha — Full scoring interval                                                                                 Água Vermelha — First 168 scoring origins
+
+
+
+
+Level (saved-array scale)                                                                                                 Level (saved-array scale)
+                             4
+                                                                                                                                                      1.5
+
+                             2
+                                                                                                                                                      1.0
+
+                             0
+                                                                                                                                                      0.5
+                            −2
+                                                                                                                                                      0.0
+
+                                 5600   5800      6000     6200     6400       6600     6800      7000                                                      5625      5650     5675    5700      5725        5750   5775
+                                                          Observation index                                                                                                      Observation index
+                                                 Barra Bonita — Full scoring interval                                                                                 Barra Bonita — First 168 scoring origins
+
+
+
+
+Level (saved-array scale)                                                                                Level (saved-array scale)
+                             2
+
+                                                                                                                                                      0.2
+                             0
+
+                                                                                                                                                      0.0
+                            −2
+
+
+                            −4                                                                                                          −0.2
+
+
+                            −6
+                                 5600   5800      6000     6200     6400       6600     6800      7000                                                      5625      5650     5675    5700      5725        5750   5775
+                                                          Observation index                                                                                                      Observation index
+                                                   Caconde — Full scoring interval                                                                                      Caconde — First 168 scoring origins
+                             4                                                                                                                        0.6
+
+
+
+
+Level (saved-array scale)                                                                                Level (saved-array scale)
+                                                                                                                                                      0.4
+                             2
+
+                                                                                                                                                      0.2
+                             0
+                                                                                                                                                      0.0
+                            −2
+                                                                                                                                        −0.2
+                            −4
+                                                                                                                                        −0.4
+                                 5600   5800      6000     6200     6400       6600     6800      7000                                                      5625      5650     5675    5700      5725        5750   5775
+                                                          Observation index                                                                                                      Observation index
+
+FIGURE 8: Rolling fifth-lead forecasts on the three Serra do Facão-group targets for scratch, graph-source initialization, and
+correlation-source initialization. The first declared paired seed (30100) is shown for all methods. Left: the full scoring interval;
+right: the first 168 scoring origins. Each prediction is aligned to observation index o + 4 for forecast origin o; predictions are
+not averaged across leads or seeds. Curves use the saved-array scale.
+
+
+and sout is weighted out-strength. This ranking retains signif-                                                                                 tocol are identical to those of the first group. Correlation
+icant Granger links with q ≤ 0.01, caps the global edge list                                                                                    selection excludes the three Manso-group targets and uses
+at 500 by significance, and requires absolute lag-optimized                                                                                     the same training-prefix criterion, yielding Furnas, Água Ver-
+correlation at least 0.12. Graph construction and source rank-                                                                                  melha, and Chavantes as the respective sources. These groups
+ing use only training data; the selected source and children                                                                                    share the saved dataset: Jurumirim is a correlation source in
+are held fixed during checkpoint selection and scoring. This                                                                                    the first group, and Água Vermelha is a target there and a
+source rule differs from the maximum-out-strength rule for                                                                                      source here.
+the first group; neither group is selected by its forecasting
+errors.                                                                                                                                           Table 6 reports all three targets. Manso transfer reduces
+                                                                                                                                                mean MSE relative to scratch by 9.3%, 18.3%, and 37.9% on
+  The model, index boundaries, three paired seeds, opti-                                                                                        Jurumirim, Funil, and Capivara, respectively, with 3/3 paired
+mizer, epoch budgets, checkpoint selection, and scoring pro-                                                                                    seed wins for each target. Correlation-selected transfer also
+14
+Seman and Stefenon: Causal-Topology Transfer for Reservoir Useful-Volume Forecasting
+
+
+
+beats scratch in every paired run. It has slightly lower mean                   refer to target fitting, with selection data and source histories
+MSE on Jurumirim and Funil; Manso transfer has lower mean                       held fixed.
+MSE on Capivara.
+   Using the same paired block bootstrap with 2,000                             VI. CONCLUSION
+draws, the 95% graph-minus-scratch MSE intervals at                             The proposed model combines reversible instance normaliza-
+block length 72 are [−1.1963, 0.1919] × 10−4 for Ju-                            tion, spectral multiscale feature extraction, overlapping patch
+rumirim, [−8.6509, −2.0885] × 10−4 for Funil, and                               tokenization, and a Transformer encoder–decoder with last-
+[−7.4610, −0.2449] × 10−4 for Capivara. The intervals ex-                       observation residual forecasting. On the Serra do Facão task,
+clude zero for Funil and Capivara at all three block lengths                    its ten-run mean validation errors are MSE 0.0067, RMSE
+(24, 72, and 168), whereas Jurumirim’s intervals include zero.                  0.0821, and MAE 0.0256. With equal training budgets, paired
+Every graph-minus-correlation interval includes zero. These                     initialization and minibatch seeds, and the same checkpoint-
+per-target exploratory intervals use three seeds and are not                    selection policy, mean MSE is 19.1% lower than that of the
+adjusted for multiple comparisons.                                              no-centering ablation. All ten paired runs improve over the
+   Both transfer strategies reach the corresponding scratch                     no-centering ablation. The proposed model is evaluated as a
+run’s best selection MSE in all nine target–seed pairs: graph                   single forecaster.
+transfer at epochs 4–15 and correlation transfer at epochs 4–                      The centered no-MSConv control obtains mean MSE
+12. Mean target-training times are 1.55, 1.50, and 1.50 s for                   0.0069. The proposed model has 2.8% lower mean MSE, with
+scratch, graph transfer, and correlation transfer. With source                  a paired uncertainty interval that includes zero. The reported
+pretraining amortized within each selector, these means are                     validation scores use the saved-array scale.
+1.55, 2.01, and 3.41 s, respectively. Source pretraining in-                       Graph-source initialization reduces mean scoring MSE rel-
+creases the mean total training time under both transfer strate-                ative to scratch on all six targets in the two evaluated groups.
+gies.                                                                           Reductions range from 0.7–15.0% for the Serra do Facão
+   Figure 9 shows fifth-lead trajectories with the same seed                    group and 9.3–37.9% for the Manso group. Graph-minus-
+and fixed detail interval as the first group. Each point uses                   scratch block-bootstrap intervals exclude zero for Funil and
+the observed lookback at its own forecast origin.                               Capivara and include zero for the other four targets. The
+                                                                                source rule with the lowest mean error depends on the tar-
+4) Reduced Target Training History                                              get; all graph-minus-correlation intervals include zero. Both
+                                                                                transfer strategies reach the scratch selection-score thresh-
+We repeat the three-strategy comparison on all six targets with
+                                                                                old within the target-training budget, but source pretrain-
+three paired seeds, retaining the most recent 10%, 25%, 50%,
+                                                                                ing increases total training cost. These within-dataset results
+75%, or 100% of the 4,488 training observations. Each train-
+                                                                                support source-dependent transfer benefits under the stated
+ing window, including its lookback, lies within the retained
+                                                                                protocol.
+interval. Graph sources remain fixed, correlation sources are
+selected on the retained interval, and source pretraining uses
+the full source training prefix for 20 epochs. The 1,119 se-                    REFERENCES
+lection and 1,399 scoring windows remain unchanged. We                           [1] B. Low-Carbon Power, ‘‘Brazil electricity generation mix 2025 | low-
+                                                                                     carbon power data,’’ 2025. Accessed on February 28, 2026.
+compare 20 target epochs with a sensitivity analysis using                       [2] R. N. Muniz, W. G. Buratto, A. Nied, R. Cardoso, E. C. Finardi, and
+180 target updates and 88,680 example presentations at every                         G. V. Gonzalez, ‘‘Time series forecasting of natural inflow in hydroelectric
+fraction.                                                                            power plants using hyper-tuned temporal fusion transformer with hodrick–
+                                                                                     prescott filter,’’ IET Generation, Transmission & Distribution, vol. 19,
+   With 20 target epochs, the smallest tested history fractions                      no. 1, p. e70087, 2025.
+at which graph transfer’s mean scoring MSE is at most the                        [3] T. S. Mattos, A. S. Ballarin, M. C. Lucas, A. Almagro, and P. T. S. Oliveira,
+full-history scratch mean are 50% for Água Vermelha, Barra                           ‘‘Uneven shifts in flood and drought flows in a Brazilian water supply
+                                                                                     catchment,’’ Journal of Hydrology: Regional Studies, vol. 60, p. 102498,
+Bonita, Funil, and Capivara; 75% for Jurumirim; and 100%                             2025.
+for Caconde. These correspond to observed reductions of                          [4] J. B. S. Raulino, C. S. Silveira, and I. E. Lima Neto, ‘‘Assessment of
+50%, 25%, and 0% in target fitting history, respectively. At                         climate change impacts on hydrology and water quality of large semi-
+                                                                                     arid reservoirs in brazil,’’ Hydrological Sciences Journal, vol. 66, no. 8,
+these fractions, the block-72 paired difference interval is be-                      pp. 1321–1336, 2021.
+low zero for Funil and includes zero for the other five targets.                 [5] W. G. Buratto, R. N. Muniz, A. Nied, C. F. de Oliveira Barros, E. C.
+At 50% history, graph transfer reduces mean MSE relative to                          Finardi, and G. V. Gonzalez, ‘‘Hybrid CF-CNN-BiLSTM hypertuned by
+                                                                                     Bayesian optimization for thermal power generation and decarbonization
+scratch using the same history by 43.9–70.7% across the six                          forecasting,’’ International Journal of Electrical Power & Energy Systems,
+targets.                                                                             vol. 172, p. 111199, 2025.
+   With 180 target updates, the corresponding same-history                       [6] L. O. Seman, S. F. Stefenon, K.-C. Yow, L. dos Santos Coelho, and
+                                                                                     V. C. Mariani, ‘‘Fourier-enhanced sequence-to-sequence latent graph neu-
+MSE reductions at 50% history are 1.3–45.6%. The paired                              ral networks for multi-node spatiotemporal forecasting in a hydroelectric
+95% difference intervals are below zero for Caconde, Funil,                          reservoir,’’ Engineering Applications of Artificial Intelligence, vol. 167,
+and Capivara at all three block lengths (24, 72, and 168).                           p. 113939, 2026.
+                                                                                 [7] Operador Nacional do Sistema Elétrico (ONS), ‘‘Dados hidráulicos por
+Scratch also reaches its full-history mean with reduced his-                         reservatório – base horária.’’ ONS Dados Abertos, 2026. Accessed: 21
+tory on four targets under this budget. The history reductions                       June 2026.
+
+                                                                                                                                                               15
+                                                                                                                      Seman and Stefenon: Causal-Topology Transfer for Reservoir Useful-Volume Forecasting
+
+
+
+TABLE 6: Manso-group transfer comparison: scoring MSE (×10−3 ), mean ± sample standard deviation over three paired
+seeds, each with 1,399 origins and five leads on the saved-array scale. Bold indicates the lowest unrounded mean per row.
+Graph transfer uses Manso for all targets.
+
+                                                              Target          Correlation-selected source               Scratch                                                                  Graph transfer         Correlation transfer
+                                                              Jurumirim       Furnas                                0.3863 ± 0.0661                                                             0.3505 ± 0.0361         0.3479 ± 0.0332
+                                                              Funil           Água Vermelha                         2.6569 ± 0.2018                                                             2.1713 ± 0.1493         2.1625 ± 0.2157
+                                                              Capivara        Chavantes                             0.7733 ± 0.1919                                                             0.4799 ± 0.0589         0.5124 ± 0.1388
+
+
+                                                                                       Observed           Scratch           Graph transfer                                                             Correlation transfer
+                                                                    Jurumirim — Full scoring interval                                                                                                    Jurumirim — First 168 scoring origins
+                                                0.5
+
+
+
+
+Level (saved-array scale)                                                                                                                 Level (saved-array scale)
+                                                                                                                                                                                          0.3
+
+                                                0.0                                                                                                                                       0.2
+
+                                                                                                                                                                                          0.1
+                                −0.5
+
+                                                                                                                                                                                          0.0
+                                −1.0
+                                                                                                                                                                          −0.1
+                                                      5600   5800      6000    6200     6400      6600     6800      7000                                                                       5625    5650      5675    5700      5725       5750   5775
+                                                                              Observation index                                                                                                                     Observation index
+                                                                        Funil — Full scoring interval                                                                                                       Funil — First 168 scoring origins
+                                                 2                                                                                                                                         2
+
+
+
+
+                    Level (saved-array scale)                                                                                                                 Level (saved-array scale)
+                                                 1                                                                                                                                         1
+
+                                                 0                                                                                                                                         0
+
+                                                −1                                                                                                                                        −1
+
+                                                −2                                                                                                                                        −2
+
+                                                      5600   5800      6000    6200     6400      6600     6800      7000                                                                       5625    5650      5675    5700      5725       5750   5775
+                                                                              Observation index                                                                                                                     Observation index
+                                                                       Capivara — Full scoring interval                                                                                                   Capivara — First 168 scoring origins
+
+
+
+
+                    Level (saved-array scale)                                                                                Level (saved-array scale)
+                                                                                                                                                                              1.00
+                                                 1
+                                                                                                                                                                              0.75
+
+                                                 0                                                                                                                            0.50
+
+                                                                                                                                                                              0.25
+                                                −1
+                                                                                                                                                                              0.00
+
+                                                                                                                                                             −0.25
+                                                −2
+                                                      5600   5800      6000    6200     6400      6600     6800      7000                                                                       5625    5650      5675    5700      5725       5750   5775
+                                                                              Observation index                                                                                                                     Observation index
+
+FIGURE 9: Rolling fifth-lead forecasts for Jurumirim, Funil, and Capivara using scratch training, Manso-source transfer, and
+correlation-source transfer. All methods use the first declared paired seed (30100). Left: full scoring interval; right: first 168
+scoring origins. Predictions align to observation index o + 4 for origin o, without averaging across leads or seeds. Axes use
+observation indices and the saved-array scale.
+
+
+ [8] A. Shojaie and E. B. Fox, ‘‘Granger causality: A review and recent ad-                                                                                           instance normalization for accurate time-series forecasting against distri-
+     vances,’’ Annual review of statistics and its application, vol. 9, pp. 289–                                                                                      bution shift,’’ in International Conference on Learning Representations,
+     319, 2022.                                                                                                                                                       (Virtual), pp. 1–25, ICLR, 2022.
+ [9] S. F. Stefenon, J. P. Matos-Carvalho, V. R. Q. Leithardt, and K.-C. Yow,                                                                                    [13] Y. Zhang, R. Wu, S. M. Dascalu, and F. C. Harris, ‘‘Multi-scale transformer
+     ‘‘Cnn-transformer-based model explained by shap and multi-head attention                                                                                         pyramid networks for multivariate time series forecasting,’’ IEEE Access,
+     weights for time series forecasting,’’ Scientific Reports, 2026.                                                                                                 vol. 12, pp. 14731–14741, 2024.
+[10] H. Zhou, S. Zhang, J. Peng, S. Zhang, J. Li, H. Xiong, and W. Zhang,                                                                                        [14] Z. Zhou, G. Lyu, Y. Huang, Z. Wang, Z. Jia, and Z. Yang, ‘‘Sdformer:
+     ‘‘Informer: Beyond efficient transformer for long sequence time-series                                                                                           Transformer with spectral filter and dynamic attention for multivariate
+     forecasting,’’ Proceedings of the AAAI Conference on Artificial Intelli-                                                                                         time series long-term forecasting,’’ in Proceedings of the International
+     gence, vol. 35, no. 12, pp. 11106–11115, 2021.                                                                                                                   Joint Conference on Artificial Intelligence, vol. 33, (Jeju, South Korea),
+[11] Y. Nie, N. H. Nguyen, P. Sinthong, and J. Kalagnanam, ‘‘A time series                                                                                            pp. 5689–5697, 2024.
+     is worth 64 words: Long-term forecasting with transformers,’’ in Interna-                                                                                   [15] X. Wang, T. Zhou, Q. Wen, J. Gao, B. Ding, and R. Jin, ‘‘Card: Channel
+     tional Conference on Learning Representations, (Kigali, Rwanda), pp. 1–                                                                                          aligned robust blend transformer for time series forecasting,’’ in Interna-
+     24, ICLR, 2023.                                                                                                                                                  tional Conference on Learning Representations, vol. 12, (Vienna, Austria),
+[12] T. Kim, J. Kim, Y. Tae, C. Park, J.-H. Choi, and J. Choo, ‘‘Reversible                                                                                           pp. 1–39, ICLR, 2024.
+
+16
+Seman and Stefenon: Causal-Topology Transfer for Reservoir Useful-Volume Forecasting
+
+
+
+[16] X. Xiang, S. Guo, C. Li, and Y. Wang, ‘‘An explainable deep learning model            through transfer learning with data augmentation,’’ Earth’s Future, vol. 13,
+     based on hydrological principles for flood simulation and forecasting,’’              no. 10, p. e2025EF006060, 2025.
+     Hydrology and Earth System Sciences, vol. 29, no. 24, pp. 7217–7239,             [39] Y. Gao and D. Liang, ‘‘Dual-source adaptive-fusion transfer learning for
+     2025.                                                                                 hydrological forecasting in data-scarce catchments,’’ EGU General Assem-
+[17] M. S. Jahangir and J. Quilty, ‘‘Hierarchical deep learning for consis-                bly Conference Abstracts, vol. 1, pp. EGU25–2616, 2025.
+     tent multi-timescale hydrological forecasting,’’ Water Resources Research,       [40] Y. Yao, Y. Zhao, X. Li, D. Feng, C. Shen, C. Liu, X. Kuang, and C. Zheng,
+     vol. 61, no. 7, p. e2024WR038105, 2025.                                               ‘‘Can transfer learning improve hydrological predictions in the alpine
+[18] D. Peteleaza, A. Matei, R. Sorostinean, A. Gellert, B.-C. Zamfirescu,                 regions?,’’ Journal of Hydrology, vol. 625, p. 130038, 2023.
+     U. Fiore, and F. Palmieri, ‘‘Water level forecasting for hydroelectric power     [41] C. Amornbunchornvej, E. Zheleva, and T. Berger-Wolf, ‘‘Variable-lag
+     plants using deep learning,’’ Renewable Energy, p. 124692, 2025.                      granger causality and transfer entropy for time series analysis,’’ ACM
+[19] G. R. A. Modab, ‘‘Attention-driven deep learning models for multivariate              Transactions on Knowledge Discovery from Data, vol. 15, no. 4, pp. 1–
+     time series forecasting of reservoir water levels,’’ Water Science and Tech-          30, 2021.
+     nology, vol. 92, no. 12, p. 1650, 2025.                                          [42] D. Delforge, D. J. Mu noz, J.-S. Moquet, A. Watlet, M. Van Camp,
+[20] A. Ambika, L. Zhang, J. Aurbacher, G. H"ormann, W. Nowak, and                         H. Jourde, O. Francis, F. Holsbeek, A. Poulain, M.-A. Roche, and N. Mazz-
+     B. Zhang, ‘‘Novel deep learning transformer model for short to sub-                   illi, ‘‘Detecting hydrological connectivity using causal inference from time
+     seasonal streamflow forecast,’’ Geophysical Research Letters, vol. 52,                series: synthetic and real karstic case studies,’’ Hydrology and Earth System
+     no. 15, p. e2025GL116707, 2025.                                                       Sciences, vol. 26, no. 8, pp. 2181–2199, 2022.
+[21] B. Z. Demiray, M. Sit, O. Mermer, and I. Demir, ‘‘Enhancing hydrological         [43] M. Ombadi, P. Nguyen, S. Sorooshian, and K.-l. Hsu, ‘‘Evaluation of
+     modeling with transformers: a case study for 24-h streamflow prediction,’’            methods for causal discovery in hydrometeorological systems,’’ Water
+     Water Science and Technology, vol. 89, no. 9, pp. 2326–2340, 2024.                    Resources Research, vol. 56, no. 7, p. e2020WR027251, 2020.
+[22] J. Liu, C. Shen, F. O’Donncha, Y. Song, W. Zhi, H. E. Beck, T. Bindas,           [44] J. Runge, P. Nowack, M. Kretschmer, S. Flaxman, and D. Sejdinovic,
+     D. Feng, K. Lawson, W.-P. Tsai, K. Fang, Y. Feng, M. Clark, J. Lawson,                ‘‘Detecting and quantifying causal associations in large nonlinear time
+     X. Feng, R. Kumar, and K. Lawson, ‘‘From rnns to transformers: bench-                 series datasets,’’ Science Advances, vol. 5, no. 11, p. eaau4996, 2019.
+     marking deep learning architectures for hydrologic prediction,’’ Hydrology       [45] J. Runge, S. Bathiany, E. Bollt, G. Camps-Valls, D. Coumou, E. Deyle,
+     and Earth System Sciences, vol. 29, pp. 6811–6832, 2025.                              C. Glymour, et al., ‘‘Inferring causation from time series in earth system
+[23] Y. Gu, B. Yan, S. Wang, B. Xiang, and X. Li, ‘‘Coupling a physically based            sciences,’’ Nature Reviews Earth & Environment, vol. 1, no. 1, pp. 3–13,
+     hydrological model with a modified transformer for long-sequence runoff               2019.
+     and peak-flow prediction,’’ Sustainability, vol. 17, no. 19, p. 8618, 2025.      [46] C. K. Assaad, E. Devijver, and E. Gaussier, ‘‘Survey and evaluation of
+[24] U. Hussan, H. Wang, J. Peng, H. Jiang, and H. Rasheed, ‘‘Transformer-                 causal discovery methods for time series,’’ Journal of Artificial Intelligence
+     based renewable energy forecasting: A comprehensive review,’’ Renewable               Research, vol. 73, pp. 767–819, 2022.
+     and Sustainable Energy Reviews, vol. 226, p. 116356, 2026.                       [47] P. Miersch et al., ‘‘Evaluating the robustness of pcmci+ for causal discovery
+[25] M. Mansouri, K. Attouri, and S. S. Refaat, ‘‘Multimodal learning tech-                of flood drivers,’’ Artificial Intelligence for the Earth Systems, vol. 4, no. 4,
+     niques for time series forecasting in renewable energy systems: A compre-             pp. 1–20, 2025.
+     hensive survey,’’ IEEE Access, vol. 13, pp. 151970–151992, 2025.                 [48] K. Sharma et al., ‘‘Incorporating causality in energy consumption fore-
+                                                                                           casting,’’ Sustainable Energy, Grids and Networks, vol. 339, pp. 537–572,
+[26] M. Zhu, Q. Zhang, Y. Cheng, F. Gu, and S. Lin, ‘‘Ddt: A dual-masking dual-
+                                                                                           2022.
+     expert transformer for energy time-series forecasting,’’ arXiv:2601.07250,
+                                                                                      [49] F. Fan, R. Paiva, and W. Collischonn, ‘‘Chapter 2 - hydrological forecasting
+     vol. 1, pp. 1–12, 2026.
+                                                                                           practices in brazil,’’ in Flood Forecasting, (Boston), pp. 41–66, Academic
+[27] Y. Cheng, S. Zhang, and H. Li, ‘‘Optimising time series forecasting trans-
+                                                                                           Press, 2016.
+     formers to linear complexity,’’ Energy Internet, vol. 2, no. 4, pp. 275–286,
+                                                                                      [50] A. Kolling Neto, R. C. D. d. Paiva, J. Callegari, W. Collischonn, and
+     2025.
+                                                                                           F. M. Fan, ‘‘Advancing medium-range streamflow forecasting for large
+[28] S. Shan, V. Sreeram, C. Li, W. Dou, K. Wang, K. Zhang, and H. Wei,
+                                                                                           hydropower reservoirs in Brazil by means of continental-scale hydrological
+     ‘‘Investigation of transformer-based models performance on solar irradi-
+                                                                                           modeling,’’ Water, vol. 15, no. 9, p. 1693, 2023.
+     ance forecast: Empirical results and analysis,’’ Journal of Renewable and
+                                                                                      [51] B. Zhang and R. Sennrich, ‘‘Root mean square layer normalization,’’
+     Sustainable Energy, vol. 17, no. 3, 2025.
+                                                                                           Advances in neural information processing systems, vol. 32, pp. 1–14,
+[29] A. Balakrishnan, B. Sanisetty, R. B. Bandaru, et al., ‘‘Stacked hybrid                2019.
+     model for load forecasting: Integrating transformers, ann, and fuzzy logic,’’
+                                                                                      [52] R. Tie, M. Li, C. Zhou, and N. Ding, ‘‘Research on the application of an
+     Scientific Reports, vol. 15, no. 1, pp. 1–24, 2025.
+                                                                                           improved autoformer model integrating cnn-attention-bigru in short-term
+[30] K. Yemets and M. Gregus, ‘‘A transformer-based time series forecasting                power load forecasting,’’ Evolving Systems, vol. 16, no. 3, p. 98, 2025.
+     model with an efficient data preprocessing scheme,’’ Bulletin of Electrical      [53] K. Fan, Y. Peng, and Y. Mo, ‘‘Optimising bearing degradation prediction:
+     Engineering and Informatics, vol. 14, no. 4, pp. 2537–2547, 2025.                     a bayesian vector autoregressive-assisted deepar model approach,’’ Mea-
+[31] M. Meyer, D. Zapata Gonzalez, S. Kaltenpoth, and O. Müller, ‘‘Bench-                  surement Science and Technology, vol. 36, no. 1, p. 016143, 2025.
+     marking time series foundation models for short-term household electricity       [54] K. Hou, X. Zhang, J. Yang, J. Hu, G. Yao, and J. Zhang, ‘‘Short-term
+     load forecasting,’’ IEEE Access, vol. 13, pp. 218141–218153, 2025.                    load forecasting based on multi-frequency sequence feature analysis and
+[32] J. Zhao, F. Chu, L. Xie, Y. Che, Y. Wu, and A. F. Burke, ‘‘A survey                   multi-point modified fedformer,’’ Frontiers in Energy Research, vol. 12,
+     of transformer networks for time series forecasting,’’ Computer Science               p. 1524319, 2025.
+     Review, vol. 60, p. 100883, 2026.                                                [55] J. Wang, Z. Gao, and Y. Ma, ‘‘Prediction model of hydropower generation
+[33] D. Salman, C. Direkoglu, M. Kusaf, and M. Fahrioglu, ‘‘Hybrid deep learn-             and its economic benefits based on eemd-adam-gru fusion model,’’ Water,
+     ing models for time series forecasting of solar power,’’ Neural Computing             vol. 14, no. 23, p. 3896, 2022.
+     and Applications, vol. 36, no. 16, pp. 9095–9112, 2024.                          [56] B. Wang, B. Huang, Q. Zhang, Y. Shi, and H. Men, ‘‘Temporal feature
+[34] Y. Xu, K. Lin, C. Hu, S. Wang, Q. Wu, L. Zhang, and G. Ran, ‘‘Deep                    mixed inverted transformer: An inverted transformer for effective real-
+     transfer learning based on transformer for flood forecasting in data-sparse           time electricity price forecasting,’’ Engineering Applications of Artificial
+     basins,’’ Journal of Hydrology, vol. 625, p. 129956, 2023.                            Intelligence, vol. 167, p. 113778, 2026.
+[35] W. Ouyang, C. Zhang, L. Ye, H. Zhang, Z. Meng, and J. Chu, ‘‘Dive into           [57] S. F. Stefenon and K.-C. Yow, ‘‘Adaptive filter-driven optimized attention-
+     transfer-learning for daily rainfall-runoff modeling in data-limited basins,’’        based cnn-lstm for load forecasting in microgrids,’’ Results in Engineering,
+     Journal of Hydrology, vol. 657, p. 133063, 2025.                                      vol. 28, p. 107470, 2025.
+[36] H. Echternacht, L. Campos, et al., ‘‘Convolutional neural networks with          [58] J. P. M. Carvalho, S. F. Stefenon, K.-C. Yow, R. G. Ovejero, and V. R. Q.
+     transfer learning for natural river flow prediction in ungauged basins,’’             Leithardt, ‘‘N-BEATS neural network applied for insulator fault prediction
+     Scientific Reports, vol. 15, no. 1, p. 23873, 2025.                                   considering EMD methods,’’ in International Conference on Electrical,
+[37] Y. Duan et al., ‘‘A hybrid physics–ai model to improve hydrological fore-             Computer, Communications and Mechatronics Engineering, vol. 5, (Zanz-
+     casts,’’ Artificial Intelligence for the Earth Systems, vol. 2, no. e220023,          ibar, Tanzania), pp. 1–6, IEEE, 2025.
+     pp. 1–17, 2023.                                                                  [59] S. F. Stefenon, L. O. Seman, C. K. Yamaguchi, L. D. S. Coelho, V. C.
+[38] Y. Tang, X. Tang, Z. Zhu, C. Gao, L. Liu, F. Zhao, and S. Zhang, ‘‘Enhanc-            Mariani, J. P. Matos-Carvalho, and V. R. Q. Leithardt, ‘‘Neural hierarchical
+     ing hydrological extremes forecasting capabilities in data-scarce regions             interpolation time series (NHITS) for reservoir level multi-horizon fore-
+
+                                                                                                                                                                         17
+                                                                              Seman and Stefenon: Causal-Topology Transfer for Reservoir Useful-Volume Forecasting
+
+
+
+     casting in hydroelectric power plants,’’ IEEE Access, vol. 13, pp. 54853–
+     54865, 2025.
+[60] P. Lin, X. Zhang, L. Gong, J. Lin, J. Zhang, and S. Cheng, ‘‘Multi-timescale
+     short-term urban water demand forecasting based on an improved patchtst
+     model,’’ Journal of Hydrology, vol. 651, p. 132599, 2025.
+[61] L. S. Aquino, L. O. Seman, V. C. Mariani, L. D. S. Coelho, S. F. Stefenon,
+     and G. V. González, ‘‘Spatiotemporal wind energy forecasting: A compre-
+     hensive survey and a deep equilibrium-based case study with StemGNN,’’
+     IEEE Access, vol. 13, pp. 131461–131482, 2025.
+[62] W. G. Buratto, G. V. Gonzalez, C. K. Yamaguchi, A. Nied, K. Yow, and
+     S. F. Stefenon, ‘‘Optimized wavelet-denoised temporal convolutional net-
+     work for multi-step ahead predictions in power systems,’’ IET Generation,
+     Transmission & Distribution, vol. 20, no. 1, 2026.
+[63] S. F. Stefenon, L. O. Seman, L. S. A. da Silva, V. C. Mariani, and
+     L. dos Santos Coelho, ‘‘Hypertuned temporal fusion transformer for multi-
+     horizon time series forecasting of dam level in hydroelectric power plants,’’
+     International Journal of Electrical Power & Energy Systems, vol. 157,
+     p. 109876, 2024.
+[64] A. Nazir, A. K. Shaikh, A. A. Khan, A. S. Shah, and N. Khalique, ‘‘Enhanc-
+     ing energy consumption forecasting for electric vehicle charging stations
+     with time series dense encoder (tide),’’ e-Prime-Advances in Electrical
+     Engineering, Electronics and Energy, vol. 12, p. 100997, 2025.
+[65] M. Gong, Z. Wu, F. Zhang, M. Sun, J. Huang, Y. Tian, and W. Xu,
+     ‘‘Adaptive multi-scale short term wind power forecasting framework based
+     on timemixer and mix-of-experts,’’ Electric Power Systems Research,
+     vol. 251, p. 112196, 2026.
+[66] J. Gong, Z. Qu, Z. Zhu, and H. Xu, ‘‘Parallel timesnet-bilstm model for
+     ultra-short-term photovoltaic power forecasting using stl decomposition
+     and auto-tuning,’’ Energy, vol. 320, p. 135286, 2025.
+[67] X. Li, T. He, W. Zhu, and Q. Xu, ‘‘He-dtimexer: A short-term electricity
+     price prediction model with exogenous variables,’’ Electric Power Systems
+     Research, vol. 253, p. 112540, 2026.
+[68] S. F. Stefenon, L. O. Seman, J. P. Matos-Carvalho, A. Nied, G. V. Gonza-
+     lez, and K.-C. Yow, ‘‘Optimized harmonic-multiscale kolmogorov–arnold
+     network denoised by ewt for hydroelectric dam useful volume forecast,’’
+     Energy, vol. 356, p. 141214, 2026.
+[69] Serra do Facão Energia S.A., ‘‘Empresa.’’ Accessed: 5 December 2026.
+
+
+
+
+                           LAIO ORIEL SEMAN received the PhD degree in
+                           electrical engineering from the Federal University
+                           of Santa Catarina in 2017. His research interests
+                           include strategies for static and dynamic optimiza-
+                           tion, along with applications in traffic control,
+                           cyber-physical systems, and oil and gas production
+                           systems.
+
+
+
+
+                           STEFANO FRIZZO STEFENON received a Ph.D.
+                           degree in Electrical Engineering from the Uni-
+                           versidade do Estado de Santa Catarina (UDESC),
+                           Brazil, and a second Ph.D. degree in Computer Sci-
+                           ence and Artificial Intelligence from the Università
+                           degli Studi di Udine (UNIUD), Italy. He was a
+                           postdoctoral fellow researcher with the Faculty of
+                           Engineering and Applied Science, University of
+                           Regina (UofR), Saskatchewan, Canada. Currently,
+                           he is a Professor (Adjunct) with the Instituto Su-
+perior de Engenharia de Lisboa (ISEL), Universidade Politécnica de Lisboa,
+Portugal. His research interests include electrical power systems, deep learn-
+ing, computer vision, and time-series forecasting.
+
+
+
+
+18
+

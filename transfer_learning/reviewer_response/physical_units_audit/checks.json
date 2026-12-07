@@ -1,0 +1,20 @@
+{
+  "revin_roundtrip_max_abs_error": 2.7277735625830246e-11,
+  "revin_test": "float64, nonidentity learned affine parameters; input scale restored",
+  "saved_prediction_targets_max_abs_error_vs_pickle": 0.0,
+  "saved_prediction_targets_shape": [
+    1392,
+    5,
+    1
+  ],
+  "prediction_archive": "native_train_check diagnostic run; not the current ten-run aggregate",
+  "saved_series_mean": 0.00025940811610780656,
+  "saved_series_std": 0.9215853810310364,
+  "physical_unit_metrics_computable_from_saved_arrays_alone": false,
+  "missing": [
+    "raw aligned observations and timestamps",
+    "EWT trend",
+    "pre-smoothing residual mean and standard deviation",
+    "original custom_ewt implementation and export provenance"
+  ]
+}

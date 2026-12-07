@@ -1,0 +1,9 @@
+{
+  "reservoir": "S.DO FAC\u00c3O",
+  "normalized_final_mse": 0.00674781543202693,
+  "residual_variance": 24.237183132304267,
+  "physical_mse_pp2": 0.16354803836902554,
+  "physical_rmse_pp": 0.4044107297896849,
+  "baseline_mse_pp2": 0.20224101456689617,
+  "target": "restored smoothed useful volume; not raw observations"
+}

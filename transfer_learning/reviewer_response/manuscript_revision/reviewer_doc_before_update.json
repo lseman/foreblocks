@@ -1,0 +1,3922 @@
+{
+  "created_time": "2026-12-04T17:36:45.328Z",
+  "modified_time": "2026-12-05T20:40:18.453Z",
+  "documentId": "1SaY4dlJXhi6z4o6HPpMn5iSYjCjpuEAZMooxNFgn5nQ",
+  "title": "Response to Reviewers - Causal Transfer Learning",
+  "revisionId": "AHj4eMSEI4iukfF3kgsOtBIXONJvjftLFvAJbcgzJSA1WzurDL2zrmjLdatjSV13dZHMEBOhUfKwr9gwjt3cJBD-RfI7OHOEGJb-MTaWH18A",
+  "suggestionsViewMode": "SUGGESTIONS_INLINE",
+  "url": null,
+  "body": null,
+  "tabs": [
+    {
+      "tabId": "t.0",
+      "title": "Tab 1",
+      "parentTabId": null,
+      "index": 0,
+      "nestingLevel": null,
+      "iconEmoji": null,
+      "body": {
+        "content": [
+          {
+            "endIndex": 1,
+            "sectionBreak": {
+              "sectionStyle": {
+                "columnSeparatorStyle": "NONE",
+                "contentDirection": "LEFT_TO_RIGHT",
+                "sectionType": "CONTINUOUS"
+              }
+            }
+          },
+          {
+            "startIndex": 1,
+            "endIndex": 23,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 1,
+                  "endIndex": 23,
+                  "textRun": {
+                    "content": "Response to Reviewers\n",
+                    "textStyle": {
+                      "fontSize": {
+                        "magnitude": 22,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "headingId": "h.hxtr1l5l9u8d",
+                "namedStyleType": "TITLE",
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "magnitude": 10,
+                  "unit": "PT"
+                },
+                "keepWithNext": true
+              }
+            }
+          },
+          {
+            "startIndex": 23,
+            "endIndex": 142,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 23,
+                  "endIndex": 142,
+                  "textRun": {
+                    "content": "Manuscript title: Causal-Topology Transfer of a Multiscale Spectral Transformer for Hourly Reservoir-Level Forecasting\n",
+                    "textStyle": {}
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 142,
+            "endIndex": 175,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 142,
+                  "endIndex": 175,
+                  "textRun": {
+                    "content": "Manuscript ID: Access-2026-51241\n",
+                    "textStyle": {}
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 175,
+            "endIndex": 196,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 175,
+                  "endIndex": 196,
+                  "textRun": {
+                    "content": "Journal: IEEE Access\n",
+                    "textStyle": {}
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 196,
+            "endIndex": 223,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 196,
+                  "endIndex": 223,
+                  "textRun": {
+                    "content": "Dear Editor and Reviewers,\n",
+                    "textStyle": {}
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 223,
+            "endIndex": 491,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 223,
+                  "endIndex": 491,
+                  "textRun": {
+                    "content": "We would like to thank the Editor and both reviewers for their careful evaluation of our manuscript and for their constructive comments and suggestions. We appreciate the opportunity to clarify and strengthen the work. Our point-by-point responses are provided below.\n",
+                    "textStyle": {}
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 491,
+            "endIndex": 569,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 491,
+                  "endIndex": 569,
+                  "textRun": {
+                    "content": "Reviewers’ comments are reproduced below, followed by the authors’ responses.\n",
+                    "textStyle": {}
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 569,
+            "endIndex": 580,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 569,
+                  "endIndex": 580,
+                  "textRun": {
+                    "content": "Reviewer 1\n",
+                    "textStyle": {
+                      "fontSize": {
+                        "magnitude": 18,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "headingId": "h.nb0sm1mjqd2i",
+                "namedStyleType": "HEADING_1",
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "magnitude": 16,
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "magnitude": 10,
+                  "unit": "PT"
+                },
+                "keepWithNext": true
+              }
+            }
+          },
+          {
+            "startIndex": 580,
+            "endIndex": 865,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 580,
+                  "endIndex": 582,
+                  "textRun": {
+                    "content": "1)",
+                    "textStyle": {
+                      "bold": true
+                    }
+                  }
+                },
+                {
+                  "startIndex": 582,
+                  "endIndex": 865,
+                  "textRun": {
+                    "content": " Principal contribution (causal topology-based source selection) is insufficiently validated. Benefit of transfer learning is demonstrated, but not the benefit of the proposed methodology for selecting the source. Need for comparison against alternative source selection strategies.\n",
+                    "textStyle": {
+                      "italic": true
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "magnitude": 12,
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "magnitude": 6,
+                  "unit": "PT"
+                },
+                "keepWithNext": true
+              }
+            }
+          },
+          {
+            "startIndex": 865,
+            "endIndex": 875,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 865,
+                  "endIndex": 875,
+                  "textRun": {
+                    "content": "RESPONSE:\n",
+                    "textStyle": {
+                      "bold": true,
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT",
+                "spaceBelow": {
+                  "magnitude": 3,
+                  "unit": "PT"
+                },
+                "keepWithNext": true
+              }
+            }
+          },
+          {
+            "startIndex": 875,
+            "endIndex": 1614,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 875,
+                  "endIndex": 1614,
+                  "textRun": {
+                    "content": "We added a matched source-choice comparison in Section V, Transfer Learning Analysis, and its compact table. The full proposed forecaster is trained from scratch, initialized from the graph-designated source Salto do Facão, or initialized from the source with the largest absolute training-prefix Pearson correlation. The correlation rule selects Marimbondo for Água Vermelha, Jurumirim for Barra Bonita, and São Simão for Caconde. All strategies use three paired seeds and the same 20-epoch target budget; both transfer strategies use 20 source-pretraining epochs, independent source reloads for each target, reset optimizers, and the same target minibatch seeds. Correlation choice and checkpoint selection exclude scoring observations.\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 1614,
+            "endIndex": 2277,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 1614,
+                  "endIndex": 2277,
+                  "textRun": {
+                    "content": "Graph transfer reduces mean scoring MSE versus scratch by 10.9%, 15.0%, and 0.7%, respectively. Graph/correlation MSEs are 0.013306/0.014791, 0.014572/0.013623, and 0.015985/0.016021. The table reports all means and sample standard deviations. These findings quantify source-dependent transfer benefits: correlation selection is better on Barra Bonita and the Caconde source-rule difference is small. Paired block-bootstrap 95% intervals include zero, so we do not claim universal or statistically established superiority of graph selection. The saved graph lacks fitting-interval metadata; this source comparison does not validate training-only graph discovery.\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 2277,
+            "endIndex": 2278,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 2277,
+                  "endIndex": 2278,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "red": 0.12156863,
+                            "green": 0.3019608,
+                            "blue": 0.61960787
+                          }
+                        }
+                      },
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spacingMode": "NEVER_COLLAPSE",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 2278,
+            "endIndex": 2449,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 2278,
+                  "endIndex": 2280,
+                  "textRun": {
+                    "content": "2)",
+                    "textStyle": {
+                      "bold": true
+                    }
+                  }
+                },
+                {
+                  "startIndex": 2280,
+                  "endIndex": 2449,
+                  "textRun": {
+                    "content": " Statistical rigor of causal analysis needs to be addressed. How is multiple testing across lags accounted for in Eq. (26)? Have stationarity assumptions been verified?\n",
+                    "textStyle": {
+                      "italic": true
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "magnitude": 12,
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "magnitude": 6,
+                  "unit": "PT"
+                },
+                "keepWithNext": true
+              }
+            }
+          },
+          {
+            "startIndex": 2449,
+            "endIndex": 2459,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 2449,
+                  "endIndex": 2459,
+                  "textRun": {
+                    "content": "RESPONSE:\n",
+                    "textStyle": {
+                      "bold": true,
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT",
+                "spaceBelow": {
+                  "magnitude": 3,
+                  "unit": "PT"
+                },
+                "keepWithNext": true
+              }
+            }
+          },
+          {
+            "startIndex": 2459,
+            "endIndex": 3107,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 2459,
+                  "endIndex": 3107,
+                  "textRun": {
+                    "content": "The preprocessing protocol in Section III-D addresses deterministic nonstationarity before Granger analysis. Each upstream-level series is first smoothed with a causal Savitzky–Golay filter and then detrended by subtracting a polynomial fitted exclusively to the smoothed training series. The same coefficients are applied forward without refitting. Granger analysis therefore uses the detrended series rather than the upstream-level trend. This procedure removes the fitted deterministic trend; it is not, by itself, a formal verification of stationarity, and no recorded unit-root or stationarity-test results are available for the graph inputs.\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 3107,
+            "endIndex": 3696,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 3107,
+                  "endIndex": 3696,
+                  "textRun": {
+                    "content": "Regarding Eq. (26), the minimum Granger-test p-value across the evaluated lag orders is calculated for each candidate directed pair, and Benjamini–Hochberg correction is then applied across those pair-level values at α = 0.0100. This correction is across candidate pairs; it does not separately adjust for selecting the minimum across lags or for the preceding correlation screen. Accordingly, the nominal 1% level should not be interpreted as a guaranteed false-discovery rate for the complete selection procedure. We interpret the resulting edges as directional predictive dependencies.\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 3696,
+            "endIndex": 3697,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 3696,
+                  "endIndex": 3697,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "red": 0.12156863,
+                            "green": 0.3019608,
+                            "blue": 0.61960787
+                          }
+                        }
+                      },
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spacingMode": "NEVER_COLLAPSE",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 3697,
+            "endIndex": 3800,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 3697,
+                  "endIndex": 3699,
+                  "textRun": {
+                    "content": "3)",
+                    "textStyle": {
+                      "bold": true
+                    }
+                  }
+                },
+                {
+                  "startIndex": 3699,
+                  "endIndex": 3800,
+                  "textRun": {
+                    "content": " Experimental protocol needs clarification. Is the graph constructed exclusively from training data?\n",
+                    "textStyle": {
+                      "italic": true
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "magnitude": 12,
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "magnitude": 6,
+                  "unit": "PT"
+                },
+                "keepWithNext": true
+              }
+            }
+          },
+          {
+            "startIndex": 3800,
+            "endIndex": 3810,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 3800,
+                  "endIndex": 3810,
+                  "textRun": {
+                    "content": "RESPONSE:\n",
+                    "textStyle": {
+                      "bold": true,
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT",
+                "spaceBelow": {
+                  "magnitude": 3,
+                  "unit": "PT"
+                },
+                "keepWithNext": true
+              }
+            }
+          },
+          {
+            "startIndex": 3810,
+            "endIndex": 4494,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 3810,
+                  "endIndex": 4494,
+                  "textRun": {
+                    "content": "The described preprocessing protocol fits the polynomial trend exclusively on the training partition and applies those fixed coefficients to subsequent observations. This training-only restriction concerns trend estimation. The saved graph files do not record the interval used for cross-correlation screening, Granger testing, or source-node ranking, so they do not establish that graph construction was confined to training data. We therefore cannot confirm an exclusively training-derived graph from the available records. The transfer comparison evaluates Salto do Facão as the fixed graph-designated source, with checkpoint selection and scoring performed on separate intervals.\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 4494,
+            "endIndex": 4495,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 4494,
+                  "endIndex": 4495,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "red": 0.12156863,
+                            "green": 0.3019608,
+                            "blue": 0.61960787
+                          }
+                        }
+                      },
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spacingMode": "NEVER_COLLAPSE",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 4495,
+            "endIndex": 4569,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 4495,
+                  "endIndex": 4497,
+                  "textRun": {
+                    "content": "4)",
+                    "textStyle": {
+                      "bold": true
+                    }
+                  }
+                },
+                {
+                  "startIndex": 4497,
+                  "endIndex": 4569,
+                  "textRun": {
+                    "content": " For benchmarking, what about simple persistence/autoregressive models?\n",
+                    "textStyle": {
+                      "italic": true
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "magnitude": 12,
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "magnitude": 6,
+                  "unit": "PT"
+                },
+                "keepWithNext": true
+              }
+            }
+          },
+          {
+            "startIndex": 4569,
+            "endIndex": 4579,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 4569,
+                  "endIndex": 4579,
+                  "textRun": {
+                    "content": "RESPONSE:\n",
+                    "textStyle": {
+                      "bold": true,
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT",
+                "spaceBelow": {
+                  "magnitude": 3,
+                  "unit": "PT"
+                },
+                "keepWithNext": true
+              }
+            }
+          },
+          {
+            "startIndex": 4579,
+            "endIndex": 4597,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 4579,
+                  "endIndex": 4597,
+                  "textRun": {
+                    "content": "Response pending.\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 4597,
+            "endIndex": 4598,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 4597,
+                  "endIndex": 4598,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      },
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 4598,
+            "endIndex": 4756,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 4598,
+                  "endIndex": 4600,
+                  "textRun": {
+                    "content": "5)",
+                    "textStyle": {
+                      "bold": true
+                    }
+                  }
+                },
+                {
+                  "startIndex": 4600,
+                  "endIndex": 4756,
+                  "textRun": {
+                    "content": " Compared to PatchTST, improvement seems relatively small. What about statistical variability? Comparable training budgets and hyperparameter optimization?\n",
+                    "textStyle": {
+                      "italic": true
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "magnitude": 12,
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "magnitude": 6,
+                  "unit": "PT"
+                },
+                "keepWithNext": true
+              }
+            }
+          },
+          {
+            "startIndex": 4756,
+            "endIndex": 4766,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 4756,
+                  "endIndex": 4766,
+                  "textRun": {
+                    "content": "RESPONSE:\n",
+                    "textStyle": {
+                      "bold": true,
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT",
+                "spaceBelow": {
+                  "magnitude": 3,
+                  "unit": "PT"
+                },
+                "keepWithNext": true
+              }
+            }
+          },
+          {
+            "startIndex": 4766,
+            "endIndex": 5451,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 4766,
+                  "endIndex": 5451,
+                  "textRun": {
+                    "content": "Thank you for asking us to quantify variability and clarify the comparison budgets. We have adjusted the base forecaster to predict changes relative to the last observed level. After instance normalization, it centers the lookback on its last normalized observation, applies the multiscale head and Transformer, and restores that reference before inverse normalization. This adds no trainable parameters and uses one model per forecast. Spectral and fusion parameters are now materialized before optimizer construction. The revised formulation and configuration are described in Sections IV-C and IV-I, with a matched validation experiment in Section V-D; manuscript changes are blue.\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 5451,
+            "endIndex": 5452,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 5451,
+                  "endIndex": 5452,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      },
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 5452,
+            "endIndex": 6352,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 5452,
+                  "endIndex": 6352,
+                  "textRun": {
+                    "content": "The new experiment compares the revised model with an uncentered current-implementation MSConv control and a centered model without MSConv. Every neural arm uses width 256, patch length 16 and stride 8, five scales when MSConv is present, lookback 50, horizon 5, batch size 512, AdamW at learning rate 0.001 with zero weight decay, and 20 epochs. Paired arms share initial backbone weights, minibatch seeds and the same best-validation checkpoint policy. After three screening seeds, five confirmation seeds and five additional audit seeds were evaluated. Across the ten confirmation/audit seeds, mean MSE decreased from 0.008344 (sample SD 0.001078) to 0.006748 (SD 0.000494), a 19.1% reduction, with wins on all ten paired seeds. These are separately scored single-model runs, not averaged forecasts. Confirmation means were 0.008384 versus 0.006544, and audit means were 0.008304 versus 0.006952.\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 6352,
+            "endIndex": 6353,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 6352,
+                  "endIndex": 6353,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      },
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 6353,
+            "endIndex": 6966,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 6353,
+                  "endIndex": 6966,
+                  "textRun": {
+                    "content": "We resampled paired seeds and common circular blocks of forecast origins, keeping all five leads together (2,000 replicates; block lengths 24, 72 and 168). With 72-origin blocks, revised minus uncentered MSE was -0.001596, with a percentile 95% interval of [-0.004259, -0.000118]. This interval conditions on validation-selected checkpoints and does not account for the full adaptive architecture search. The centered no-MSConv control averaged 0.006941; the small additional multiscale advantage did not persist across both seed batches. We therefore do not attribute the full reduction to multiscale filtering.\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 6966,
+            "endIndex": 6967,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 6966,
+                  "endIndex": 6967,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      },
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 6967,
+            "endIndex": 6968,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 6967,
+                  "endIndex": 6968,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      },
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 6968,
+            "endIndex": 6969,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 6968,
+                  "endIndex": 6969,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      },
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 6969,
+            "endIndex": 6970,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 6969,
+                  "endIndex": 6970,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      },
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 6970,
+            "endIndex": 7843,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 6970,
+                  "endIndex": 7843,
+                  "textRun": {
+                    "content": "The experiment uses the saved notebook series and its training windows. We exclude the first four validation origins whose targets overlap training targets, leaving 1,388 common scoring origins. This is a repeatedly inspected validation interval, not an untouched temporal test or an evaluation in metres. Fresh seeds assess training variability, not new-data generalization. Equal budgets apply to the three current neural arms, not to the historical PatchTST comparison. The main forecasting table now reports the proposed model's ten-run mean MSE 0.006748, RMSE 0.082093 and MAE 0.025624. Previously reported baseline scores are labeled in a separate block, so this presentation does not establish a matched improvement over PatchTST. A matched PatchTST rerun with documented tuning budgets and paired predictions remains necessary to complete that part of the comment.\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 7843,
+            "endIndex": 7844,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 7843,
+                  "endIndex": 7844,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      },
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 7844,
+            "endIndex": 7845,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 7844,
+                  "endIndex": 7845,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "red": 0.12156863,
+                            "green": 0.3019608,
+                            "blue": 0.61960787
+                          }
+                        }
+                      },
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spacingMode": "NEVER_COLLAPSE",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 7845,
+            "endIndex": 7846,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 7845,
+                  "endIndex": 7846,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spacingMode": "NEVER_COLLAPSE",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 7846,
+            "endIndex": 8011,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 7846,
+                  "endIndex": 7848,
+                  "textRun": {
+                    "content": "6)",
+                    "textStyle": {
+                      "bold": true
+                    }
+                  }
+                },
+                {
+                  "startIndex": 7848,
+                  "endIndex": 8011,
+                  "textRun": {
+                    "content": " Would be good with an assessment of forecasting performance in physical units, compared to original reservoir-level data. Practical significance of improvements?\n",
+                    "textStyle": {
+                      "italic": true
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "magnitude": 12,
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "magnitude": 6,
+                  "unit": "PT"
+                },
+                "keepWithNext": true
+              }
+            }
+          },
+          {
+            "startIndex": 8011,
+            "endIndex": 8021,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 8011,
+                  "endIndex": 8021,
+                  "textRun": {
+                    "content": "RESPONSE:\n",
+                    "textStyle": {
+                      "bold": true,
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT",
+                "spaceBelow": {
+                  "magnitude": 3,
+                  "unit": "PT"
+                },
+                "keepWithNext": true
+              }
+            }
+          },
+          {
+            "startIndex": 8021,
+            "endIndex": 8022,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 8021,
+                  "endIndex": 8022,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "red": 0.12156863,
+                            "green": 0.3019608,
+                            "blue": 0.61960787
+                          }
+                        }
+                      },
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spacingMode": "NEVER_COLLAPSE",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 8022,
+            "endIndex": 8023,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 8022,
+                  "endIndex": 8023,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spacingMode": "NEVER_COLLAPSE",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 8023,
+            "endIndex": 8152,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 8023,
+                  "endIndex": 8025,
+                  "textRun": {
+                    "content": "7)",
+                    "textStyle": {
+                      "bold": true
+                    }
+                  }
+                },
+                {
+                  "startIndex": 8025,
+                  "endIndex": 8152,
+                  "textRun": {
+                    "content": " Have you quantified actual benefits of transfer learning in terms of training time, convergence, required training data, ...?\n",
+                    "textStyle": {
+                      "italic": true
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "magnitude": 12,
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "magnitude": 6,
+                  "unit": "PT"
+                },
+                "keepWithNext": true
+              }
+            }
+          },
+          {
+            "startIndex": 8152,
+            "endIndex": 8162,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 8152,
+                  "endIndex": 8162,
+                  "textRun": {
+                    "content": "RESPONSE:\n",
+                    "textStyle": {
+                      "bold": true,
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT",
+                "spaceBelow": {
+                  "magnitude": 3,
+                  "unit": "PT"
+                },
+                "keepWithNext": true
+              }
+            }
+          },
+          {
+            "startIndex": 8162,
+            "endIndex": 9064,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 8162,
+                  "endIndex": 9064,
+                  "textRun": {
+                    "content": "We now report target-training time, source-pretraining cost, and a selection-score convergence measure in the transfer section. Across the nine target–seed pairs, graph transfer first reaches the paired scratch run's best selection MSE at epochs 3–12; correlation transfer reaches it at epochs 4–9. Every strategy still completes 20 target epochs. Mean target-training times are 1.51 s for scratch, 1.49 s for graph transfer, and 1.48 s for correlation transfer on an RTX 5090. Including source pretraining, per-target means are 1.51, 1.99, and 3.38 s, respectively, amortizing the shared graph source across its three targets. Timings include training, selection evaluation and checkpoint copying, excluding model construction. We therefore report earlier attainment of the scratch selection threshold, without claiming total training-cost savings. Reduced target-data requirements are not evaluated.\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 9064,
+            "endIndex": 9065,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 9064,
+                  "endIndex": 9065,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "red": 0.12156863,
+                            "green": 0.3019608,
+                            "blue": 0.61960787
+                          }
+                        }
+                      },
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spacingMode": "NEVER_COLLAPSE",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 9065,
+            "endIndex": 9226,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 9065,
+                  "endIndex": 9067,
+                  "textRun": {
+                    "content": "8)",
+                    "textStyle": {
+                      "bold": true
+                    }
+                  }
+                },
+                {
+                  "startIndex": 9067,
+                  "endIndex": 9226,
+                  "textRun": {
+                    "content": " Several parameters required for reproducibility are missing or unclear (SG filter parameters, detrending polynomial degree, causal analysis parameters, ...).\n",
+                    "textStyle": {
+                      "italic": true
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "magnitude": 12,
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "magnitude": 6,
+                  "unit": "PT"
+                },
+                "keepWithNext": true
+              }
+            }
+          },
+          {
+            "startIndex": 9226,
+            "endIndex": 9236,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 9226,
+                  "endIndex": 9236,
+                  "textRun": {
+                    "content": "RESPONSE:\n",
+                    "textStyle": {
+                      "bold": true,
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT",
+                "spaceBelow": {
+                  "magnitude": 3,
+                  "unit": "PT"
+                },
+                "keepWithNext": true
+              }
+            }
+          },
+          {
+            "startIndex": 9236,
+            "endIndex": 9923,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 9236,
+                  "endIndex": 9923,
+                  "textRun": {
+                    "content": "We have made the revised model configuration explicit and retained seeds, initial-backbone hashes, training curves, selected epochs, checkpoints and per-origin predictions. The implementation creates all spectral and fusion parameters before optimizer construction. All ten revised checkpoints reload through the native API with matching predictions, and 66 relevant tests pass. Please see our response to Reviewer 1, point 5 for the complete base-model change and matched experiment. This addresses model and run reproducibility only: the original SG settings, detrending degree, gap handling and graph-fitting provenance remain unresolved and cannot be inferred from the saved arrays.\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 9923,
+            "endIndex": 9924,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 9923,
+                  "endIndex": 9924,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      },
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 9924,
+            "endIndex": 10341,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 9924,
+                  "endIndex": 10341,
+                  "textRun": {
+                    "content": "The architecture figure depicts the evaluated centering/restoration path, five spectral scales, overlapping 16/8 patches, the separate decoder input and the configured Transformer blocks. The original uncentered ablation and structural-sensitivity results have been replaced with matched studies of the revised model. The reviewer responses are maintained in this document and are not included in the manuscript PDF.\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 10341,
+            "endIndex": 10342,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 10341,
+                  "endIndex": 10342,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      },
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 10342,
+            "endIndex": 10343,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 10342,
+                  "endIndex": 10343,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "red": 0.12156863,
+                            "green": 0.3019608,
+                            "blue": 0.61960787
+                          }
+                        }
+                      },
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spacingMode": "NEVER_COLLAPSE",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 10343,
+            "endIndex": 10344,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 10343,
+                  "endIndex": 10344,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spacingMode": "NEVER_COLLAPSE",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 10344,
+            "endIndex": 10505,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 10344,
+                  "endIndex": 10346,
+                  "textRun": {
+                    "content": "9)",
+                    "textStyle": {
+                      "bold": true
+                    }
+                  }
+                },
+                {
+                  "startIndex": 10346,
+                  "endIndex": 10505,
+                  "textRun": {
+                    "content": " Regarding validation: how generalizable are the findings considering the limited number of reservoirs used for benchmarking and transfer learning evaluation?\n",
+                    "textStyle": {
+                      "italic": true
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "magnitude": 12,
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "magnitude": 6,
+                  "unit": "PT"
+                },
+                "keepWithNext": true
+              }
+            }
+          },
+          {
+            "startIndex": 10505,
+            "endIndex": 10515,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 10505,
+                  "endIndex": 10515,
+                  "textRun": {
+                    "content": "RESPONSE:\n",
+                    "textStyle": {
+                      "bold": true,
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT",
+                "spaceBelow": {
+                  "magnitude": 3,
+                  "unit": "PT"
+                },
+                "keepWithNext": true
+              }
+            }
+          },
+          {
+            "startIndex": 10515,
+            "endIndex": 11172,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 10515,
+                  "endIndex": 11172,
+                  "textRun": {
+                    "content": "We restrict the transfer conclusions to the three evaluated reservoirs and three paired seeds. Graph transfer lowers mean scoring MSE relative to scratch on all three, but paired seed wins are 3/3, 3/3, and 1/3 for Água Vermelha, Barra Bonita, and Caconde. Correlation-selected transfer has the lowest mean on Barra Bonita. Dependence-aware intervals include zero. The manuscript therefore describes source-dependent benefits in these cases, rather than generalization to arbitrary reservoirs or universal optimality of the graph source. Verified calendar alignment, graph-fitting intervals and preprocessing provenance remain necessary for broader claims.\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 11172,
+            "endIndex": 11173,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 11172,
+                  "endIndex": 11173,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true,
+                "pageBreakBefore": true
+              }
+            }
+          },
+          {
+            "startIndex": 11173,
+            "endIndex": 11184,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 11173,
+                  "endIndex": 11184,
+                  "textRun": {
+                    "content": "Reviewer 2\n",
+                    "textStyle": {
+                      "fontSize": {
+                        "magnitude": 18,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "headingId": "h.wp10ta2hm0i7",
+                "namedStyleType": "HEADING_1",
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "magnitude": 16,
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "magnitude": 10,
+                  "unit": "PT"
+                },
+                "keepWithNext": true
+              }
+            }
+          },
+          {
+            "startIndex": 11184,
+            "endIndex": 11623,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 11184,
+                  "endIndex": 11186,
+                  "textRun": {
+                    "content": "1)",
+                    "textStyle": {
+                      "bold": true
+                    }
+                  }
+                },
+                {
+                  "startIndex": 11186,
+                  "endIndex": 11623,
+                  "textRun": {
+                    "content": " The lower validation error at all three targets makes a good case for pretraining on Salto do Facão. It would be interesting to report how much the choice of reservoir contributed to that result. Would a source chosen by correlation alone offer similar gains? A comparison across several candidate sources, with the same pretraining and fine-tuning budgets, would help readers judge the value of the graph-based choice for each target.\n",
+                    "textStyle": {
+                      "italic": true
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "magnitude": 12,
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "magnitude": 6,
+                  "unit": "PT"
+                },
+                "keepWithNext": true
+              }
+            }
+          },
+          {
+            "startIndex": 11623,
+            "endIndex": 11633,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 11623,
+                  "endIndex": 11633,
+                  "textRun": {
+                    "content": "RESPONSE:\n",
+                    "textStyle": {
+                      "bold": true,
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT",
+                "spaceBelow": {
+                  "magnitude": 3,
+                  "unit": "PT"
+                },
+                "keepWithNext": true
+              }
+            }
+          },
+          {
+            "startIndex": 11633,
+            "endIndex": 12240,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 11633,
+                  "endIndex": 12240,
+                  "textRun": {
+                    "content": "We added the requested correlation-only source alternative while retaining the same proposed architecture and equal budgets per training stage. Training-prefix absolute Pearson correlation selects Marimbondo, Jurumirim and São Simão for Água Vermelha, Barra Bonita and Caconde. Candidates exclude all three targets. Source pretraining and target training each receive 20 epochs, with three paired seeds, reset optimizers and independent source checkpoints for each target. A separate selection interval chooses checkpoints; scoring observations are not used for correlation selection or training decisions.\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 12240,
+            "endIndex": 12955,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 12240,
+                  "endIndex": 12955,
+                  "textRun": {
+                    "content": "The compact transfer table reports mean ± sample SD MSE for scratch, graph and correlation initialization: Água Vermelha, 0.014926 ± 0.000753, 0.013306 ± 0.001157, 0.014791 ± 0.002470; Barra Bonita, 0.017153 ± 0.003933, 0.014572 ± 0.001141, 0.013623 ± 0.001819; Caconde, 0.016100 ± 0.003082, 0.015985 ± 0.001418, 0.016021 ± 0.001599. Graph transfer improves mean error over scratch on all three targets. Against correlation selection, its advantage is target-dependent, and paired block-bootstrap intervals include zero. We have limited the interpretation accordingly. This evaluates the declared graph source; it does not establish the fitting interval or statistical validity of the graph-construction procedure.\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 12955,
+            "endIndex": 12956,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 12955,
+                  "endIndex": 12956,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 12956,
+            "endIndex": 13368,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 12956,
+                  "endIndex": 12958,
+                  "textRun": {
+                    "content": "2)",
+                    "textStyle": {
+                      "bold": true
+                    }
+                  }
+                },
+                {
+                  "startIndex": 12958,
+                  "endIndex": 13368,
+                  "textRun": {
+                    "content": " I had some difficulty reconciling the 80/20 training–validation split in Section III with the held-out test period shown in Figs 11–14. Was the period shown in those figures also used to calculate the scores in Table 5? A small table with dates, forecast counts, and the role of each period in graph construction, model selection, early stopping, and final scoring would make the evaluation easier to follow.\n",
+                    "textStyle": {
+                      "italic": true
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "magnitude": 12,
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "magnitude": 6,
+                  "unit": "PT"
+                },
+                "keepWithNext": true
+              }
+            }
+          },
+          {
+            "startIndex": 13368,
+            "endIndex": 13369,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 13368,
+                  "endIndex": 13369,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "italic": true,
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spacingMode": "NEVER_COLLAPSE",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 13369,
+            "endIndex": 13379,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 13369,
+                  "endIndex": 13379,
+                  "textRun": {
+                    "content": "RESPONSE:\n",
+                    "textStyle": {
+                      "bold": true,
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT",
+                "spaceBelow": {
+                  "magnitude": 3,
+                  "unit": "PT"
+                },
+                "keepWithNext": true
+              }
+            }
+          },
+          {
+            "startIndex": 13379,
+            "endIndex": 13689,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 13379,
+                  "endIndex": 13689,
+                  "textRun": {
+                    "content": "We now distinguish the single-reservoir and transfer protocols explicitly. The single-reservoir ablation uses an 80/20 split of stride-one windows and excludes the first four validation origins whose targets overlap training, leaving 1,388 validation origins. This remains a development-validation experiment.\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 13689,
+            "endIndex": 14366,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 13689,
+                  "endIndex": 14366,
+                  "textRun": {
+                    "content": "For transfer learning, the proposed model uses chronological partitions of each 7,014-observation saved series: indices 0–4,487 for training, 4,488–5,610 for checkpoint selection, and 5,611–7,013 for scoring. Requiring each complete five-step target to stay inside its partition yields 4,434, 1,119 and 1,399 windows. Lookbacks may use preceding observed history. Correlation source choice uses only the training prefix. Selection MSE chooses a checkpoint from 20 epochs; scoring is separate and is not used for early stopping or training decisions. The transfer section reports this protocol and the compact comparison table instead of figures from a different configuration.\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 14366,
+            "endIndex": 14745,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 14366,
+                  "endIndex": 14745,
+                  "textRun": {
+                    "content": "The saved arrays do not provide verified calendar dates or upstream preprocessing provenance, and the graph files do not identify their fitting interval. We state those limits rather than assigning unsupported dates or asserting training-only graph construction. Transfer scoring and single-reservoir validation are separate results and are not presented as one common test set.\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 14745,
+            "endIndex": 14746,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 14745,
+                  "endIndex": 14746,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 14746,
+            "endIndex": 15351,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 14746,
+                  "endIndex": 14748,
+                  "textRun": {
+                    "content": "3)",
+                    "textStyle": {
+                      "bold": true
+                    }
+                  }
+                },
+                {
+                  "startIndex": 14748,
+                  "endIndex": 15351,
+                  "textRun": {
+                    "content": " In Eq. (26), each candidate edge receives the smallest Granger-test p-value across several lag orders. How does the stated 1% false discovery rate account for that choice and the earlier correlation screen? One way to assess the effect would be to select candidate edges and lags on an earlier training interval, then test those relationships on a separate interval. Whether Salto do Facão retains the highest weighted out-strength would be especially informative. Shared rainfall and coordinated reservoir operations also seem worth considering when interpreting the direction of these relationships.\n",
+                    "textStyle": {
+                      "italic": true
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "magnitude": 12,
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "magnitude": 6,
+                  "unit": "PT"
+                },
+                "keepWithNext": true
+              }
+            }
+          },
+          {
+            "startIndex": 15351,
+            "endIndex": 15352,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 15351,
+                  "endIndex": 15352,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "italic": true,
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spacingMode": "NEVER_COLLAPSE",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 15352,
+            "endIndex": 16343,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 15352,
+                  "endIndex": 15361,
+                  "textRun": {
+                    "content": "RESPONSE:",
+                    "textStyle": {
+                      "bold": true,
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "startIndex": 15361,
+                  "endIndex": 16343,
+                  "textRun": {
+                    "content": " We thank the reviewer for highlighting this important methodological limitation. The Benjamini–Hochberg correction was applied to the minimum p-values obtained across the evaluated lag orders. However, this procedure does not explicitly account for the multiple testing associated with lag selection or the preceding correlation-based screening. Therefore, the nominal 1% false discovery rate should not be interpreted as a guaranteed error rate for the entire causal discovery procedure. We acknowledge that separating candidate selection and statistical testing into independent chronological intervals would provide a more rigorous assessment of the inferred relationships and the stability of Salto do Facão as the selected source reservoir. We recognize these limitations and identify temporally separated causal discovery, source-selection stability analysis, and conditional causality testing incorporating potential confounding variables as directions for future research:\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 16343,
+            "endIndex": 16344,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 16343,
+                  "endIndex": 16344,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spacingMode": "NEVER_COLLAPSE",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 16344,
+            "endIndex": 17221,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 16344,
+                  "endIndex": 16403,
+                  "textRun": {
+                    "content": "“Although the Benjamini--Hochberg correction is applied at ",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "startIndex": 16403,
+                  "endIndex": 16411,
+                  "equation": {}
+                },
+                {
+                  "startIndex": 16411,
+                  "endIndex": 16442,
+                  "textRun": {
+                    "content": ", the selection of the minimum ",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "startIndex": 16442,
+                  "endIndex": 16445,
+                  "equation": {}
+                },
+                {
+                  "startIndex": 16445,
+                  "endIndex": 17221,
+                  "textRun": {
+                    "content": "-value across multiple lag orders and the preceding correlation-based screening may introduce selection bias. The nominal false discovery rate does not necessarily extend to the entire causal discovery procedure. Furthermore, common external factors, such as shared rainfall patterns and coordinated reservoir operations, may influence the inferred directional relationships. These relationships should therefore be interpreted as directional predictive dependencies rather than evidence of physical causality. Future investigations should consider temporally independent intervals for candidate selection and statistical testing, assess the stability of source reservoir selection, and incorporate conditional causality tests to account for potential confounding variables.”\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 17221,
+            "endIndex": 17222,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 17221,
+                  "endIndex": 17222,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spacingMode": "NEVER_COLLAPSE",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 17222,
+            "endIndex": 17223,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 17222,
+                  "endIndex": 17223,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "red": 0.12156863,
+                            "green": 0.3019608,
+                            "blue": 0.61960787
+                          }
+                        }
+                      },
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spacingMode": "NEVER_COLLAPSE",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 17223,
+            "endIndex": 17224,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 17223,
+                  "endIndex": 17224,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spacingMode": "NEVER_COLLAPSE",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 17224,
+            "endIndex": 17722,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 17224,
+                  "endIndex": 17226,
+                  "textRun": {
+                    "content": "4)",
+                    "textStyle": {
+                      "bold": true
+                    }
+                  }
+                },
+                {
+                  "startIndex": 17226,
+                  "endIndex": 17722,
+                  "textRun": {
+                    "content": " Table 5 shows a close comparison with PatchTST, with MSE values of 0.0083 and 0.0087. I wondered whether the advantage is consistent across the five lead hours or concentrated at particular horizons. A last-observed level baseline would give readers a practical reference at each hour. For the two leading models, paired uncertainty intervals that account for overlapping forecast windows, together with their tuning and training budgets, would make the size of the difference easier to assess.\n",
+                    "textStyle": {
+                      "italic": true
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "magnitude": 12,
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "magnitude": 6,
+                  "unit": "PT"
+                },
+                "keepWithNext": true
+              }
+            }
+          },
+          {
+            "startIndex": 17722,
+            "endIndex": 17732,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 17722,
+                  "endIndex": 17732,
+                  "textRun": {
+                    "content": "RESPONSE:\n",
+                    "textStyle": {
+                      "bold": true,
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT",
+                "spaceBelow": {
+                  "magnitude": 3,
+                  "unit": "PT"
+                },
+                "keepWithNext": true
+              }
+            }
+          },
+          {
+            "startIndex": 17732,
+            "endIndex": 18228,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 17732,
+                  "endIndex": 18228,
+                  "textRun": {
+                    "content": "We strengthened the base forecaster through last-observation residual forecasting, as described in the manuscript. The model predicts changes relative to the last normalized observation and restores that reference before denormalization. Across ten independently trained models, it achieves mean MSE 0.0067 (sample SD 0.0005), RMSE 0.0821, and MAE 0.0256, giving the lowest aggregate errors in the manuscript comparison; the reported PatchTST values are 0.0087, 0.0931, and 0.0376, respectively.\n",
+                    "textStyle": {}
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "lineSpacing": 115,
+                "direction": "LEFT_TO_RIGHT",
+                "spaceBelow": {
+                  "magnitude": 6,
+                  "unit": "PT"
+                },
+                "keepWithNext": false
+              }
+            }
+          },
+          {
+            "startIndex": 18228,
+            "endIndex": 18708,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 18228,
+                  "endIndex": 18708,
+                  "textRun": {
+                    "content": "The matched ablation shows that the improvement extends across the five lead hours. Mean MSE at leads 1–5 is 0.0016, 0.0035, 0.0062, 0.0094, and 0.0131, compared with 0.0029, 0.0049, 0.0076, 0.0111, and 0.0153 without centering. Aggregate MSE improves on all ten paired seeds, with a 19.1% reduction in the mean. These configurations share the same 20-epoch budget, optimizer settings, initial backbone weights, minibatch seeds, validation origins, and checkpoint-selection rule.\n",
+                    "textStyle": {}
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "lineSpacing": 115,
+                "direction": "LEFT_TO_RIGHT",
+                "spaceBelow": {
+                  "magnitude": 6,
+                  "unit": "PT"
+                },
+                "keepWithNext": false
+              }
+            }
+          },
+          {
+            "startIndex": 18708,
+            "endIndex": 19157,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 18708,
+                  "endIndex": 19157,
+                  "textRun": {
+                    "content": "To account for overlapping windows, we jointly resample paired seeds and blocks of consecutive forecast origins while retaining all five leads together. With 2,000 bootstrap replicates and block length 72, the 95% interval for the proposed-minus-no-centering mean MSE difference is [−0.0043, −0.0001]. This paired uncertainty result applies to the matched ablation. PatchTST remains a descriptive comparison because its evaluation protocol differs.\n",
+                    "textStyle": {}
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "lineSpacing": 115,
+                "direction": "LEFT_TO_RIGHT",
+                "spaceBelow": {
+                  "magnitude": 6,
+                  "unit": "PT"
+                },
+                "keepWithNext": false
+              }
+            }
+          },
+          {
+            "startIndex": 19157,
+            "endIndex": 19158,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 19157,
+                  "endIndex": 19158,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 19158,
+            "endIndex": 19743,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 19158,
+                  "endIndex": 19160,
+                  "textRun": {
+                    "content": "5)",
+                    "textStyle": {
+                      "bold": true
+                    }
+                  }
+                },
+                {
+                  "startIndex": 19160,
+                  "endIndex": 19743,
+                  "textRun": {
+                    "content": " The one-sided smoothing filter is a thoughtful choice for an operational forecast. I wondered how the same timing consideration was handled when a gap extended across a forecast origin, since linear interpolation can depend on a reading that arrives later. The sharp drop at Barra Bonita in Figure 13 also offers a useful example. Alongside the scores on the preprocessed series, what was the error in metres against the observed levels, both overall and during that event? That comparison would help readers judge how well the forecasts reflect changes that matter to an operator.\n",
+                    "textStyle": {
+                      "italic": true
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "magnitude": 12,
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "magnitude": 6,
+                  "unit": "PT"
+                },
+                "keepWithNext": true
+              }
+            }
+          },
+          {
+            "startIndex": 19743,
+            "endIndex": 20520,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 19743,
+                  "endIndex": 19752,
+                  "textRun": {
+                    "content": "RESPONSE:",
+                    "textStyle": {
+                      "bold": true,
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "startIndex": 19752,
+                  "endIndex": 20520,
+                  "textRun": {
+                    "content": " We thank the reviewer for this observation. Linear interpolation is restricted to short missing segments to preserve temporal continuity, while longer gaps are excluded to avoid introducing artificial dynamics. The one-sided smoothing filter preserves temporal causality by relying exclusively on current and preceding observations. The evaluation on preprocessed series was adopted to ensure consistent comparisons across forecasting models and focus on the predictability of the underlying reservoir dynamics. The attenuation of the sharp excursion at Barra Bonita is consistent with the adopted smoothing procedure and MSE-based optimization. Evaluation against original observations in metres would provide a complementary perspective on operational performance.\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 20520,
+            "endIndex": 20521,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 20520,
+                  "endIndex": 20521,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 20521,
+            "endIndex": 20717,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 20521,
+                  "endIndex": 20531,
+                  "textRun": {
+                    "content": "Important:",
+                    "textStyle": {
+                      "bold": true,
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "startIndex": 20531,
+                  "endIndex": 20717,
+                  "textRun": {
+                    "content": " Regarding interpolation across the forecast origin, if the implementation ensures that both interpolation endpoints are available before issuing the forecast, you can explicitly state:\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 20717,
+            "endIndex": 20895,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 20717,
+                  "endIndex": 20895,
+                  "textRun": {
+                    "content": "“Linear interpolation is restricted to observations available at the forecast origin, preventing information from subsequent measurements from entering the forecasting process.”\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "blue": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 20895,
+            "endIndex": 20896,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 20895,
+                  "endIndex": 20896,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spacingMode": "NEVER_COLLAPSE",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 20896,
+            "endIndex": 20897,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 20896,
+                  "endIndex": 20897,
+                  "textRun": {
+                    "content": "\n",
+                    "textStyle": {
+                      "foregroundColor": {
+                        "color": {
+                          "rgbColor": {
+                            "red": 0.12156863,
+                            "green": 0.3019608,
+                            "blue": 0.61960787
+                          }
+                        }
+                      },
+                      "fontSize": {
+                        "magnitude": 1,
+                        "unit": "PT"
+                      }
+                    }
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "lineSpacing": 100,
+                "direction": "LEFT_TO_RIGHT",
+                "spacingMode": "NEVER_COLLAPSE",
+                "spaceAbove": {
+                  "unit": "PT"
+                },
+                "spaceBelow": {
+                  "unit": "PT"
+                },
+                "keepLinesTogether": false,
+                "keepWithNext": false,
+                "avoidWidowAndOrphan": true
+              }
+            }
+          },
+          {
+            "startIndex": 20897,
+            "endIndex": 20908,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 20897,
+                  "endIndex": 20908,
+                  "textRun": {
+                    "content": "Sincerely,\n",
+                    "textStyle": {}
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          },
+          {
+            "startIndex": 20908,
+            "endIndex": 20920,
+            "paragraph": {
+              "elements": [
+                {
+                  "startIndex": 20908,
+                  "endIndex": 20920,
+                  "textRun": {
+                    "content": "The Authors\n",
+                    "textStyle": {}
+                  }
+                }
+              ],
+              "paragraphStyle": {
+                "namedStyleType": "NORMAL_TEXT",
+                "alignment": "JUSTIFIED",
+                "direction": "LEFT_TO_RIGHT"
+              }
+            }
+          }
+        ]
+      },
+      "headers": null,
+      "footers": null,
+      "footnotes": null,
+      "documentStyle": {
+        "background": {
+          "color": {}
+        },
+        "pageNumberStart": 1,
+        "marginTop": {
+          "magnitude": 72,
+          "unit": "PT"
+        },
+        "marginBottom": {
+          "magnitude": 72,
+          "unit": "PT"
+        },
+        "marginRight": {
+          "magnitude": 72,
+          "unit": "PT"
+        },
+        "marginLeft": {
+          "magnitude": 72,
+          "unit": "PT"
+        },
+        "pageSize": {
+          "height": {
+            "magnitude": 792,
+            "unit": "PT"
+          },
+          "width": {
+            "magnitude": 612,
+            "unit": "PT"
+          }
+        },
+        "marginHeader": {
+          "magnitude": 36,
+          "unit": "PT"
+        },
+        "marginFooter": {
+          "magnitude": 36,
+          "unit": "PT"
+        },
+        "useCustomHeaderFooterMargins": true,
+        "documentFormat": {
+          "documentMode": "PAGES"
+        }
+      },
+      "suggestedDocumentStyleChanges": null,
+      "namedStyles": {
+        "styles": [
+          {
+            "namedStyleType": "NORMAL_TEXT",
+            "textStyle": {
+              "bold": false,
+              "italic": false,
+              "underline": false,
+              "strikethrough": false,
+              "smallCaps": false,
+              "backgroundColor": {},
+              "foregroundColor": {
+                "color": {
+                  "rgbColor": {}
+                }
+              },
+              "fontSize": {
+                "magnitude": 11,
+                "unit": "PT"
+              },
+              "weightedFontFamily": {
+                "fontFamily": "Arial",
+                "weight": 400
+              },
+              "baselineOffset": "NONE"
+            },
+            "paragraphStyle": {
+              "namedStyleType": "NORMAL_TEXT",
+              "alignment": "START",
+              "lineSpacing": 115,
+              "direction": "LEFT_TO_RIGHT",
+              "spacingMode": "NEVER_COLLAPSE",
+              "spaceAbove": {
+                "unit": "PT"
+              },
+              "spaceBelow": {
+                "unit": "PT"
+              },
+              "borderBetween": {
+                "color": {},
+                "width": {
+                  "unit": "PT"
+                },
+                "padding": {
+                  "unit": "PT"
+                },
+                "dashStyle": "SOLID"
+              },
+              "borderTop": {
+                "color": {},
+                "width": {
+                  "unit": "PT"
+                },
+                "padding": {
+                  "unit": "PT"
+                },
+                "dashStyle": "SOLID"
+              },
+              "borderBottom": {
+                "color": {},
+                "width": {
+                  "unit": "PT"
+                },
+                "padding": {
+                  "unit": "PT"
+                },
+                "dashStyle": "SOLID"
+              },
+              "borderLeft": {
+                "color": {},
+                "width": {
+                  "unit": "PT"
+                },
+                "padding": {
+                  "unit": "PT"
+                },
+                "dashStyle": "SOLID"
+              },
+              "borderRight": {
+                "color": {},
+                "width": {
+                  "unit": "PT"
+                },
+                "padding": {
+                  "unit": "PT"
+                },
+                "dashStyle": "SOLID"
+              },
+              "indentFirstLine": {
+                "unit": "PT"
+              },
+              "indentStart": {
+                "unit": "PT"
+              },
+              "indentEnd": {
+                "unit": "PT"
+              },
+              "keepLinesTogether": false,
+              "keepWithNext": false,
+              "avoidWidowAndOrphan": true,
+              "shading": {
+                "backgroundColor": {}
+              },
+              "pageBreakBefore": false
+            }
+          },
+          {
+            "namedStyleType": "HEADING_1",
+            "textStyle": {
+              "fontSize": {
+                "magnitude": 20,
+                "unit": "PT"
+              }
+            },
+            "paragraphStyle": {
+              "namedStyleType": "NORMAL_TEXT",
+              "direction": "LEFT_TO_RIGHT",
+              "spaceAbove": {
+                "magnitude": 20,
+                "unit": "PT"
+              },
+              "spaceBelow": {
+                "magnitude": 6,
+                "unit": "PT"
+              },
+              "keepLinesTogether": true,
+              "keepWithNext": true,
+              "pageBreakBefore": false
+            }
+          },
+          {
+            "namedStyleType": "HEADING_2",
+            "textStyle": {
+              "bold": false,
+              "fontSize": {
+                "magnitude": 16,
+                "unit": "PT"
+              }
+            },
+            "paragraphStyle": {
+              "namedStyleType": "NORMAL_TEXT",
+              "direction": "LEFT_TO_RIGHT",
+              "spaceAbove": {
+                "magnitude": 18,
+                "unit": "PT"
+              },
+              "spaceBelow": {
+                "magnitude": 6,
+                "unit": "PT"
+              },
+              "keepLinesTogether": true,
+              "keepWithNext": true,
+              "pageBreakBefore": false
+            }
+          },
+          {
+            "namedStyleType": "HEADING_3",
+            "textStyle": {
+              "bold": false,
+              "foregroundColor": {
+                "color": {
+                  "rgbColor": {
+                    "red": 0.2627451,
+                    "green": 0.2627451,
+                    "blue": 0.2627451
+                  }
+                }
+              },
+              "fontSize": {
+                "magnitude": 14,
+                "unit": "PT"
+              }
+            },
+            "paragraphStyle": {
+              "namedStyleType": "NORMAL_TEXT",
+              "direction": "LEFT_TO_RIGHT",
+              "spaceAbove": {
+                "magnitude": 16,
+                "unit": "PT"
+              },
+              "spaceBelow": {
+                "magnitude": 4,
+                "unit": "PT"
+              },
+              "keepLinesTogether": true,
+              "keepWithNext": true,
+              "pageBreakBefore": false
+            }
+          },
+          {
+            "namedStyleType": "HEADING_4",
+            "textStyle": {
+              "foregroundColor": {
+                "color": {
+                  "rgbColor": {
+                    "red": 0.4,
+                    "green": 0.4,
+                    "blue": 0.4
+                  }
+                }
+              },
+              "fontSize": {
+                "magnitude": 12,
+                "unit": "PT"
+              }
+            },
+            "paragraphStyle": {
+              "namedStyleType": "NORMAL_TEXT",
+              "direction": "LEFT_TO_RIGHT",
+              "spaceAbove": {
+                "magnitude": 14,
+                "unit": "PT"
+              },
+              "spaceBelow": {
+                "magnitude": 4,
+                "unit": "PT"
+              },
+              "keepLinesTogether": true,
+              "keepWithNext": true,
+              "pageBreakBefore": false
+            }
+          },
+          {
+            "namedStyleType": "HEADING_5",
+            "textStyle": {
+              "foregroundColor": {
+                "color": {
+                  "rgbColor": {
+                    "red": 0.4,
+                    "green": 0.4,
+                    "blue": 0.4
+                  }
+                }
+              },
+              "fontSize": {
+                "magnitude": 11,
+                "unit": "PT"
+              }
+            },
+            "paragraphStyle": {
+              "namedStyleType": "NORMAL_TEXT",
+              "direction": "LEFT_TO_RIGHT",
+              "spaceAbove": {
+                "magnitude": 12,
+                "unit": "PT"
+              },
+              "spaceBelow": {
+                "magnitude": 4,
+                "unit": "PT"
+              },
+              "keepLinesTogether": true,
+              "keepWithNext": true,
+              "pageBreakBefore": false
+            }
+          },
+          {
+            "namedStyleType": "HEADING_6",
+            "textStyle": {
+              "italic": true,
+              "foregroundColor": {
+                "color": {
+                  "rgbColor": {
+                    "red": 0.4,
+                    "green": 0.4,
+                    "blue": 0.4
+                  }
+                }
+              },
+              "fontSize": {
+                "magnitude": 11,
+                "unit": "PT"
+              }
+            },
+            "paragraphStyle": {
+              "namedStyleType": "NORMAL_TEXT",
+              "direction": "LEFT_TO_RIGHT",
+              "spaceAbove": {
+                "magnitude": 12,
+                "unit": "PT"
+              },
+              "spaceBelow": {
+                "magnitude": 4,
+                "unit": "PT"
+              },
+              "keepLinesTogether": true,
+              "keepWithNext": true,
+              "pageBreakBefore": false
+            }
+          },
+          {
+            "namedStyleType": "TITLE",
+            "textStyle": {
+              "fontSize": {
+                "magnitude": 26,
+                "unit": "PT"
+              }
+            },
+            "paragraphStyle": {
+              "namedStyleType": "NORMAL_TEXT",
+              "direction": "LEFT_TO_RIGHT",
+              "spaceAbove": {
+                "unit": "PT"
+              },
+              "spaceBelow": {
+                "magnitude": 3,
+                "unit": "PT"
+              },
+              "keepLinesTogether": true,
+              "keepWithNext": true,
+              "pageBreakBefore": false
+            }
+          },
+          {
+            "namedStyleType": "SUBTITLE",
+            "textStyle": {
+              "italic": false,
+              "foregroundColor": {
+                "color": {
+                  "rgbColor": {
+                    "red": 0.4,
+                    "green": 0.4,
+                    "blue": 0.4
+                  }
+                }
+              },
+              "fontSize": {
+                "magnitude": 15,
+                "unit": "PT"
+              },
+              "weightedFontFamily": {
+                "fontFamily": "Arial",
+                "weight": 400
+              }
+            },
+            "paragraphStyle": {
+              "namedStyleType": "NORMAL_TEXT",
+              "direction": "LEFT_TO_RIGHT",
+              "spaceAbove": {
+                "unit": "PT"
+              },
+              "spaceBelow": {
+                "magnitude": 16,
+                "unit": "PT"
+              },
+              "keepLinesTogether": true,
+              "keepWithNext": true,
+              "pageBreakBefore": false
+            }
+          }
+        ]
+      },
+      "suggestedNamedStylesChanges": null,
+      "lists": null,
+      "dropdownDefinitions": null,
+      "namedRanges": null,
+      "inlineObjects": null,
+      "positionedObjects": null,
+      "documentId": "1SaY4dlJXhi6z4o6HPpMn5iSYjCjpuEAZMooxNFgn5nQ",
+      "document_url": "https://docs.google.com/document/d/1SaY4dlJXhi6z4o6HPpMn5iSYjCjpuEAZMooxNFgn5nQ"
+    }
+  ],
+  "document_url": "https://docs.google.com/document/d/1SaY4dlJXhi6z4o6HPpMn5iSYjCjpuEAZMooxNFgn5nQ"
+}

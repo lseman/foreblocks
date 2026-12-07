@@ -1,0 +1,41 @@
+Reviewer 1.1
+We added matched comparisons of scratch training, graph-source transfer, and correlation-selected transfer for six targets in Section V, “Transfer Learning Analysis” (Tables 5–6). The results include three-seed means, variability, and paired uncertainty.
+
+Reviewer 1.2
+We clarified the lag search and pair-level Benjamini–Hochberg adjustment in Section IV, “Transfer Learning via Causal Topology.” Sections III–IV specify preprocessing and RevIN. Formal stationarity verification remains pending.
+
+Reviewer 1.3
+We clarified in Section V, “Transfer Learning Analysis,” that graph construction and source ranking use training data only, with source choices held fixed during checkpoint selection and scoring.
+
+Reviewer 1.4
+Response pending.
+
+Reviewer 1.5
+We report the proposed model’s ten-run variability in Section V, “Forecasting Performance of the Proposed Model,” and specify the separate training and scoring protocols used for the comparison models. The matched PatchTST comparison remains pending.
+
+Reviewer 1.6
+We added the conversion to useful-volume units in Section V, “Forecasting Performance of the Proposed Model.” The corresponding RMSE is 0.4044 percentage points against the restored smoothed target.
+
+Reviewer 1.7
+We added convergence results and target-only/source-inclusive training times in Section V, “Transfer Learning Analysis.” The new “Reduced Target Training History” subsection evaluates five history fractions across six targets and reports mean-MSE crossings, paired uncertainty, and results with equal training updates.
+
+Reviewer 1.8
+We specified the SG filter settings in Section III, “Data Split and Preprocessing,” and the model and causal-analysis parameters in Section IV, “Model Configuration” and “Transfer Learning via Causal Topology.”
+
+Reviewer 1.9
+We expanded Section V, “Transfer Learning Analysis,” to six targets in two source groups, with three paired seeds. The conclusions are restricted to these within-dataset source–target groups.
+
+Reviewer 2.1
+We added correlation-selected transfer alongside graph transfer and scratch training in Section V, “Transfer Learning Analysis” (Tables 5–6), using paired seeds and equal epoch budgets. The results report target-dependent source-choice differences and paired uncertainty.
+
+Reviewer 2.2
+We clarified the splits, window counts, and checkpoint-selection/scoring roles in Section III, “Data Split and Preprocessing,” and Section V, “Transfer Learning Analysis.” The transfer figures use the scoring interval; the main forecasting table uses ablation-validation scores.
+
+Reviewer 2.3
+We clarified the correlation screen, lag search, and adjustment across pair-level minimum p-values in Section IV, “Transfer Learning via Causal Topology.” Section V, “Causality Analysis,” describes the links as directed predictive dependencies. The separate-interval and conditional-causality analyses remain pending.
+
+Reviewer 2.4
+We report the proposed model’s ten-run variability and clarify the separate comparison-model training and scoring protocols in Section V, “Forecasting Performance of the Proposed Model.”
+
+Reviewer 2.5
+We corrected the filtering description in Section III, “Data Split and Preprocessing,” to centered SG smoothing. Section V, “Forecasting Performance of the Proposed Model,” reports useful-volume errors in percentage points against the restored smoothed target.

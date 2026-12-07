@@ -1,0 +1,523 @@
+{
+  "created_time": "2026-12-04T17:36:45.328Z",
+  "modified_time": "2026-12-06T16:06:41.181Z",
+  "documentId": "1SaY4dlJXhi6z4o6HPpMn5iSYjCjpuEAZMooxNFgn5nQ",
+  "title": "Response to Reviewers - Causal Transfer Learning",
+  "revisionId": "AHj4eMRphfxDVwdFavWfxEDPTmaDlFylD8iJMjrahQm6pTqN73H79P0LhcKB77eqvexhSx8j37CLXDlmGSbr3fAgby7MOuxO5WMPlDtwDb0X",
+  "tabId": null,
+  "paragraphs": [
+    {
+      "text": "Response to Reviewers",
+      "startIndex": 1,
+      "endIndex": 22,
+      "tabId": "t.0",
+      "namedStyleType": "TITLE",
+      "isListItem": false
+    },
+    {
+      "text": "Manuscript title: Causal-Topology Transfer of a Multiscale Spectral Transformer for Reservoir Useful-Volume Forecasting",
+      "startIndex": 23,
+      "endIndex": 142,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "Manuscript ID: Access-2026-51241",
+      "startIndex": 143,
+      "endIndex": 175,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "Journal: IEEE Access",
+      "startIndex": 176,
+      "endIndex": 196,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "Dear Editor and Reviewers,",
+      "startIndex": 197,
+      "endIndex": 223,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "We would like to thank the Editor and both reviewers for their careful evaluation of our manuscript and for their constructive comments and suggestions. We appreciate the opportunity to clarify and strengthen the work. Our point-by-point responses are provided below.",
+      "startIndex": 224,
+      "endIndex": 491,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "Reviewers’ comments are reproduced below, followed by the authors’ responses.",
+      "startIndex": 492,
+      "endIndex": 569,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "Reviewer 1",
+      "startIndex": 570,
+      "endIndex": 580,
+      "tabId": "t.0",
+      "namedStyleType": "HEADING_1",
+      "isListItem": false
+    },
+    {
+      "text": "1) Principal contribution (causal topology-based source selection) is insufficiently validated. Benefit of transfer learning is demonstrated, but not the benefit of the proposed methodology for selecting the source. Need for comparison against alternative source selection strategies.",
+      "startIndex": 581,
+      "endIndex": 865,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "RESPONSE:",
+      "startIndex": 866,
+      "endIndex": 875,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "We added matched source-choice comparisons in Section V, Transfer Learning Analysis, for six targets in two source groups. The full proposed forecaster is trained from scratch, initialized from Serra do Facão or Manso, or initialized from a target-specific source selected by the largest absolute training-prefix Pearson correlation. Every strategy uses three paired seeds and a 20-epoch target budget; each transfer source also receives 20 pretraining epochs. Source checkpoints are reloaded independently for each target, optimizers are reset, and target minibatch seeds are paired across strategies.",
+      "startIndex": 876,
+      "endIndex": 1478,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "For the Serra do Facão group, graph transfer reduces mean scoring MSE versus scratch by 10.9% on Água Vermelha, 15.0% on Barra Bonita, and 0.7% on Caconde. For the Manso group, reductions are 9.3% on Jurumirim, 18.3% on Funil, and 37.9% on Capivara. The two transfer tables report means and sample standard deviations. The source rule with the lowest mean error varies by target. Graph-minus-scratch block-bootstrap intervals exclude zero for Funil and Capivara and include zero for the other four targets; graph-minus-correlation intervals include zero for all six.",
+      "startIndex": 1479,
+      "endIndex": 2045,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "2) Statistical rigor of causal analysis needs to be addressed. How is multiple testing across lags accounted for in Eq. (26)? Have stationarity assumptions been verified?",
+      "startIndex": 2047,
+      "endIndex": 2217,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "RESPONSE:",
+      "startIndex": 2218,
+      "endIndex": 2227,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "We addressed non-stationarity through data detrending and normalization within the forecasting architecture. The data were detrended before analysis to remove the trend component rather than treating the original reservoir series as stationary. The graph analyzer uses SG window 49, polynomial order 3, and boundary mode interp; cross-correlation lags −300 to 300; top-10 correlated neighbors per reservoir, testing both candidate directions; and Granger lag orders 1–48. The forecasting export uses SG window 48 and polynomial order 3 with default centered filtering.",
+      "startIndex": 2228,
+      "endIndex": 2796,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "The forecasting architecture additionally includes Reversible Instance Normalization (RevIN). For each input window and variable, RevIN subtracts the window mean and divides by its standard deviation, with a learnable affine transformation; the inverse transformation restores predictions to the preprocessed input scale using the same input-window statistics. This addresses changes in level and scale between windows. Last-level residual forecasting further centers the normalized sequence on its final observation and restores that reference before inverse normalization.",
+      "startIndex": 2797,
+      "endIndex": 3371,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "These mechanisms address distinct aspects of non-stationarity: detrending acts on the series used for analysis, whereas RevIN and last-level centering operate within the forecaster. Detrending does not by itself establish covariance stationarity, and RevIN does not validate the stationarity assumptions of the separate Granger analysis. Formal stationarity-test results for the saved graph inputs remain pending.",
+      "startIndex": 3372,
+      "endIndex": 3785,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "For each candidate directed pair, the minimum SSR F-test p-value over lag orders 1–48 is retained, and Benjamini–Hochberg adjustment is applied across these pair-level minima at α = 0.01. The manuscript now states this sequence explicitly. This pair-level adjustment does not separately correct the lag search or correlation screen, so it does not establish a guaranteed 1% false-discovery rate for the complete procedure. The retained links are described as directional predictive dependencies.",
+      "startIndex": 3786,
+      "endIndex": 4281,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "3) Experimental protocol needs clarification. Is the graph constructed exclusively from training data?",
+      "startIndex": 4283,
+      "endIndex": 4385,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "RESPONSE:",
+      "startIndex": 4386,
+      "endIndex": 4395,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "Cross-correlation screening, Granger testing, and source ranking were performed exclusively on the training data to prevent data leakage. Validation and scoring data were excluded from graph construction and graph-based source selection. The transfer experiments treat Serra do Facão and Manso as fixed graph-designated sources. Correlation-source selection also uses the training prefix; model checkpoints are chosen on a separate selection interval and scored on a subsequent interval. We will add this clarification to the manuscript in blue.",
+      "startIndex": 4396,
+      "endIndex": 4941,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "4) For benchmarking, what about simple persistence/autoregressive models?",
+      "startIndex": 4943,
+      "endIndex": 5016,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "RESPONSE:",
+      "startIndex": 5017,
+      "endIndex": 5026,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "Response pending.",
+      "startIndex": 5027,
+      "endIndex": 5044,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "5) Compared to PatchTST, improvement seems relatively small. What about statistical variability? Comparable training budgets and hyperparameter optimization?",
+      "startIndex": 5046,
+      "endIndex": 5203,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "RESPONSE:",
+      "startIndex": 5204,
+      "endIndex": 5213,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "After adjustments described in the manuscript the proposed model’s ten-run mean errors are now MSE 0.0067 (sample SD 0.0005), RMSE 0.0821, and MAE 0.0256. The manuscript now distinguishes its 20-epoch, 1,388-origin validation protocol from the comparison-model.",
+      "startIndex": 5214,
+      "endIndex": 5475,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "The manuscript now distinguishes the comparison protocols. Proposed-model metrics are ten-run means on 1,388 overlapping validation origins after excluding four boundary-overlapping origins. The comparison-model scores use five optimization steps and 280 nonoverlapping five-step origins, giving 1,400 lead-level predictions per model. Consequently, the reported variability and paired interval apply to the matched ablations. The requested matched PatchTST comparison, including its tuning budget and paired predictions, remains pending.",
+      "startIndex": 5480,
+      "endIndex": 6018,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "6) Would be good with an assessment of forecasting performance in physical units, compared to original reservoir-level data. Practical significance of improvements?",
+      "startIndex": 6022,
+      "endIndex": 6186,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "RESPONSE:",
+      "startIndex": 6187,
+      "endIndex": 6196,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "We added a conversion of the proposed model’s final MSE to the useful-volume scale in the Forecasting Performance subsection. Using the residual variance before standardization, MSE in squared percentage points equals the unrounded standardized MSE multiplied by 24.2372. The ten-run mean MSE therefore corresponds to 0.1635 percentage-points², with a corresponding root-mean-square error of 0.4044 percentage points. The common trend and mean cancel when both predictions and targets are restored. These values describe errors against the restored smoothed useful-volume target; comparison against original unsmoothed observations is a separate evaluation.",
+      "startIndex": 6197,
+      "endIndex": 6854,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "7) Have you quantified actual benefits of transfer learning in terms of training time, convergence, required training data, ...?",
+      "startIndex": 6856,
+      "endIndex": 6984,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "RESPONSE:",
+      "startIndex": 6985,
+      "endIndex": 6994,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "The transfer section reports convergence and target-training and source-inclusive times for both groups. For the Serra do Facão group, graph and correlation transfer reach the paired scratch run’s best selection MSE at epochs 3–12 and 4–9. Mean target-training times are 1.51, 1.49, and 1.48 s for scratch, graph transfer, and correlation transfer; source-inclusive per-target means are 1.51, 1.99, and 3.38 s. For the Manso group, threshold epochs are 4–15 and 4–12; corresponding target-only times are 1.55, 1.50, and 1.50 s, and source-inclusive times are 1.55, 2.01, and 3.41 s. All runs complete 20 target epochs. Source cost is amortized within each selector. ",
+      "startIndex": 6995,
+      "endIndex": 7661,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "We added a reduced-history test across all six targets with three paired seeds, comparing scratch, graph transfer, and correlation transfer at 10%, 25%, 50%, 75%, and 100% of the target training history. Each fraction retains the most recent observations before the same training cutoff, with complete input–target windows inside that interval. Selection and scoring remain fixed at 1,119 and 1,399 windows. Graph sources remain fixed; correlation sources are selected using the retained interval. Source pretraining uses the full source training prefix for 20 epochs.",
+      "startIndex": 7663,
+      "endIndex": 8231,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "With equal 20-epoch target budgets, the smallest tested fractions at which graph transfer’s mean scoring MSE is at most the full-history scratch mean are 50% for Água Vermelha, Barra Bonita, Funil, and Capivara; 75% for Jurumirim; and 100% for Caconde. These correspond to observed reductions of 50%, 25%, and 0% in target fitting history, respectively. At these fractions, the block-72 paired difference interval is below zero for Funil and includes zero for the other five targets.",
+      "startIndex": 8233,
+      "endIndex": 8716,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "We also compared 180 target updates with 88,680 example presentations at every fraction. At 50% history, graph transfer reduces mean MSE versus same-history scratch by 1.3–45.6%; paired 95% intervals are below zero for Caconde, Funil, and Capivara at block lengths 24, 72, and 168. Scratch also reaches its full-history mean with reduced history on four targets under this budget. These history reductions refer to target fitting, with selection data and source histories held fixed.",
+      "startIndex": 8718,
+      "endIndex": 9201,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "8) Several parameters required for reproducibility are missing or unclear (SG filter parameters, detrending polynomial degree, causal analysis parameters, ...).",
+      "startIndex": 9203,
+      "endIndex": 9363,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "RESPONSE:",
+      "startIndex": 9364,
+      "endIndex": 9373,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "The manuscript now gives the recorded SG parameters: forecasting window 48, polynomial order 3, centered filtering, and boundary mode interp. The graph analyzer increments its configured window of 48 to 49 and uses the same polynomial order and boundary mode. The unsupported training-fitted polynomial-detrending description has been removed.",
+      "startIndex": 9374,
+      "endIndex": 9717,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "The causal-analysis settings are cross-correlation lags ±300, top-10 neighbors per node with both candidate directions tested, Granger lag orders 1–48 using the SSR F-test, and Benjamini–Hochberg adjustment of the pair-level minimum p-values at α = 0.01. Source selection retains the first 500 q/p-ranked links and requires absolute cross-correlation at least 0.12. The model table and architecture figure also specify the evaluated dimensions and centering/restoration path.",
+      "startIndex": 9719,
+      "endIndex": 10194,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "9) Regarding validation: how generalizable are the findings considering the limited number of reservoirs used for benchmarking and transfer learning evaluation?",
+      "startIndex": 10198,
+      "endIndex": 10358,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "RESPONSE:",
+      "startIndex": 10359,
+      "endIndex": 10368,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "We expanded the transfer evaluation to six targets in two source groups, each with three paired seeds: Serra do Facão to Água Vermelha, Barra Bonita, and Caconde; and Manso to Jurumirim, Funil, and Capivara. Graph transfer reduces mean scoring MSE relative to scratch on all six targets, by 0.7–37.9%. Its source-rule advantage over correlation selection is target-dependent; every graph-minus-correlation interval includes zero. Both groups use the same saved dataset and protocol. The conclusions are limited to these evaluated source–target groups.",
+      "startIndex": 10369,
+      "endIndex": 10920,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "Reviewer 2",
+      "startIndex": 10922,
+      "endIndex": 10932,
+      "tabId": "t.0",
+      "namedStyleType": "HEADING_1",
+      "isListItem": false
+    },
+    {
+      "text": "1) The lower validation error at all three targets makes a good case for pretraining on Salto do Facão. It would be interesting to report how much the choice of reservoir contributed to that result. Would a source chosen by correlation alone offer similar gains? A comparison across several candidate sources, with the same pretraining and fine-tuning budgets, would help readers judge the value of the graph-based choice for each target.",
+      "startIndex": 10933,
+      "endIndex": 11371,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "RESPONSE:",
+      "startIndex": 11372,
+      "endIndex": 11381,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "We added correlation-selected transfer alongside graph-source transfer and scratch training with the same proposed model, three paired seeds, and equal 20-epoch budgets for each source and target stage. For Água Vermelha, Barra Bonita, and Caconde, the correlation rule selects Marimbondo, Jurumirim, and São Simão. For Jurumirim, Funil, and Capivara in the Manso group, it selects Furnas, Água Vermelha, and Chavantes. The rule uses only each target’s training prefix and excludes all three targets in its group from source candidates.",
+      "startIndex": 11382,
+      "endIndex": 11918,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "The transfer tables report mean and sample standard deviation of scoring MSE for all three strategies. Graph transfer reduces mean MSE versus scratch by 10.9%, 15.0%, and 0.7% in the Serra do Facão group and by 9.3%, 18.3%, and 37.9% in the Manso group. Correlation selection has lower mean error on Barra Bonita, Jurumirim, and Funil; graph selection has lower mean error on Água Vermelha, Caconde, and Capivara. All graph-minus-correlation block-bootstrap intervals include zero. These findings quantify source-dependent performance under the common forecasting protocol.",
+      "startIndex": 11919,
+      "endIndex": 12492,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "2) I had some difficulty reconciling the 80/20 training–validation split in Section III with the held-out test period shown in Figs 11–14. Was the period shown in those figures also used to calculate the scores in Table 5? A small table with dates, forecast counts, and the role of each period in graph construction, model selection, early stopping, and final scoring would make the evaluation easier to follow.",
+      "startIndex": 12494,
+      "endIndex": 12905,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "RESPONSE:",
+      "startIndex": 12907,
+      "endIndex": 12916,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "The manuscript now states that the ablation experiment splits 6,960 stride-one windows 80/20, assigning 5,568 windows to training. Four validation origins with overlapping training targets are excluded, leaving 1,388 validation origins. Training target indices span 50–5,621 and validation target indices 5,622–7,013. Lookback 50 and horizon 5 refer to retained samples.",
+      "startIndex": 12917,
+      "endIndex": 13287,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "For both transfer groups, each 7,014-point saved array is partitioned by index: 0–4,487 for training, 4,488–5,610 for checkpoint selection, and 5,611–7,013 for scoring. Requiring complete five-step targets within their assigned partitions yields 4,434 training, 1,119 selection, and 1,399 scoring windows. Lookbacks may use preceding observed history. Correlation-source choice uses the training prefix, and selection MSE chooses the checkpoint from 20 epochs. The forecast figures show the separate transfer-scoring interval; the main forecasting table reports the proposed model’s ablation-validation metrics.",
+      "startIndex": 13288,
+      "endIndex": 13899,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "The comparison-model rows use a different protocol: five optimization steps and 280 nonoverlapping forecast origins. This distinction is now explicit in the manuscript. Graph construction and source ranking used only training data to prevent data leakage. Exact calendar mapping of the retained arrays remains unresolved; the responses therefore identify the verified index boundaries and forecast counts.",
+      "startIndex": 13900,
+      "endIndex": 14305,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "3) In Eq. (26), each candidate edge receives the smallest Granger-test p-value across several lag orders. How does the stated 1% false discovery rate account for that choice and the earlier correlation screen? One way to assess the effect would be to select candidate edges and lags on an earlier training interval, then test those relationships on a separate interval. Whether Salto do Facão retains the highest weighted out-strength would be especially informative. Shared rainfall and coordinated reservoir operations also seem worth considering when interpreting the direction of these relationships.",
+      "startIndex": 14307,
+      "endIndex": 14911,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "RESPONSE: The manuscript now documents top-10 correlation screening, Granger lag orders 1–48, and Benjamini–Hochberg adjustment across each pair’s minimum p-value. The pair-level adjustment does not separately calibrate the preceding lag search or correlation screen. We have corrected the interpretation of the nominal 1% threshold and describe the links as directional predictive dependencies. Testing on a separate selection interval and conditional-causality analyses remain pending.",
+      "startIndex": 14913,
+      "endIndex": 15400,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "The pair-level Benjamini–Hochberg adjustment uses . Each candidate pair supplies its minimum -value across lag orders 1–48. Source ranking follows the retained graph weights; graph construction and source ranking used exclusively training data to prevent data leakage.",
+      "startIndex": 15402,
+      "endIndex": 15681,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "4) Table 5 shows a close comparison with PatchTST, with MSE values of 0.0083 and 0.0087. I wondered whether the advantage is consistent across the five lead hours or concentrated at particular horizons. A last-observed level baseline would give readers a practical reference at each hour. For the two leading models, paired uncertainty intervals that account for overlapping forecast windows, together with their tuning and training budgets, would make the size of the difference easier to assess.",
+      "startIndex": 15685,
+      "endIndex": 16182,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "RESPONSE:",
+      "startIndex": 16183,
+      "endIndex": 16192,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "After adjustments described in the manuscript the proposed model’s ten-run mean errors are now MSE 0.0067 (sample SD 0.0005), RMSE 0.0821, and MAE 0.0256. The manuscript now distinguishes its 20-epoch, 1,388-origin validation protocol from the comparison-model.",
+      "startIndex": 16193,
+      "endIndex": 16454,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "5) The one-sided smoothing filter is a thoughtful choice for an operational forecast. I wondered how the same timing consideration was handled when a gap extended across a forecast origin, since linear interpolation can depend on a reading that arrives later. The sharp drop at Barra Bonita in Figure 13 also offers a useful example. Alongside the scores on the preprocessed series, what was the error in metres against the observed levels, both overall and during that event? That comparison would help readers judge how well the forecasts reflect changes that matter to an operator.",
+      "startIndex": 16455,
+      "endIndex": 17039,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "RESPONSE: We corrected the smoothing description to the recorded centered SG filter, with window 48, polynomial order 3, and boundary mode interp. The target is reservoir useful volume (%). Restoring the final Serra do Facão model’s errors to the useful-volume scale gives MSE 0.1635 percentage-points² and a corresponding RMSE of 0.4044 percentage points. These values refer to the restored smoothed target. They do not measure overall or event-specific error against original Barra Bonita observations; that requested comparison is separate.",
+      "startIndex": 17040,
+      "endIndex": 17583,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "Sincerely,",
+      "startIndex": 17585,
+      "endIndex": 17595,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "The Authors",
+      "startIndex": 17596,
+      "endIndex": 17607,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    }
+  ],
+  "document_url": "https://docs.google.com/document/d/1SaY4dlJXhi6z4o6HPpMn5iSYjCjpuEAZMooxNFgn5nQ"
+}

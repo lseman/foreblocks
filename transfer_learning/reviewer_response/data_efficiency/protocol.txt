@@ -1,0 +1,32 @@
+Reduced target-training-history experiment, fixed before scoring.
+Six existing targets in the Serra do Facao and Manso groups; no target screening.
+Fractions 0.10, 0.25, 0.50, 0.75, 1.00 of the 4488-observation training prefix.
+Use floor(4488*fraction) contiguous observations ending at index 4488 exclusive.
+Every training window, INCLUDING its 50-observation input, fits in that suffix.
+Selection [4488,5611) and scoring [5611,7014) targets remain unchanged.
+Source candidates exclude all three targets in the corresponding group.
+Absolute Pearson correlation is recomputed on the same reduced interval only.
+Graph sources are fixed prior designations, not rediscovered on reduced history.
+Source training uses the full source prefix, 20 epochs, with source-only selection.
+Train every distinct selected source once per seed; reload immutable weights for
+each target fit. Retrain all sources and full-data controls with current code.
+Exact existing proposed model; seeds 30100--30102; AdamW lr .001 weight_decay 0.
+20 selection checks; checkpoint chosen only by minimum selection MSE.
+Primary: 20 target epochs, shuffled batches of up to 512 observations.
+Sensitivity: 180 target updates, 9 per selection check, using the full-data batch
+size sequence (8*512 + 338 examples/check). Smaller datasets cycle independent
+shuffled permutations to fill these batches. This matches both updates and total
+example presentations across fractions. The 100% control is rerun in this arm.
+Pair target RNG seeds across scratch/graph/correlation within each condition.
+Store all scoring predictions, curves, counts, source choices, hashes, timing.
+Report all targets and conditions, including negative results. Use paired seeds
+and circular forecast-origin block bootstrap, retaining five leads jointly.
+Use block lengths 24/72/168, 2000 replicates; primary displayed block length 72.
+Compare reduced-data transfer against scratch at the SAME fraction and scratch
+at 100% within each budget. Descriptive matching means mean scoring MSE <= the
+100%-scratch mean; it is not a formal noninferiority or equivalence conclusion.
+Savings refer only to target fitting history. The fixed 1119-window target
+selection interval is additional data; graph-source discovery cost is not reduced.
+Saved-array scale and preprocessing provenance limitations remain. Scoring period
+was used in prior experiments; this is additional within-dataset evidence.
+Do not edit manuscript or reviewer Google Doc automatically.

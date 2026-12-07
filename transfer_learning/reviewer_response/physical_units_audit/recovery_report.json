@@ -1,0 +1,12 @@
+{
+  "remote_source": "seman@100.102.123.74:/data/dev/foreblocks/working/work2",
+  "hashes": {
+    "dados_hidrologicos_ho_all.pkl": "6d32f6e3dcac87512dc40a3ddc0c0d568ab034d73bcbba599488f2e806b6acd7",
+    "dados_hidrologicos_ho_all.parquet": "0f362e4885ffaa7509554cecfd41dd32348455e829568f497a4f05ed76846f28",
+    "custom_ewt.py": "f74ed017e54a7030ddeaa2a0c39da63c6498cb9201b815ca17ebe4420d5986a3"
+  },
+  "series_checked": 164,
+  "series_matching": 164,
+  "max_abs_error": 8.881784197001252e-14,
+  "caveat": "Historical whole-series transforms; future trend is not origin-available. No physical-unit forecast metrics computed. Raw pickle is an aggregated intermediate; inspect original parquet for raw-observation provenance."
+}

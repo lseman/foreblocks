@@ -1,0 +1,141 @@
+Editorial and scientific-consistency audit
+Scope: current access.tex, included revised_ablation_results.tex, references.bib,
+       manuscript_only.pdf, and selected figure PDF text.
+Date: 2026-12-05
+Mode: read-only inspection; report only. Main agent handles manuscript corrections.
+
+ACTIONABLE FINDINGS
+
+1. Experiment-specific temporal partitions (high)
+The global Temporal split paragraph describes 80% training and 20% validation,
+whereas the transfer analysis explicitly defines distinct training, selection,
+and scoring partitions. Describe the ablation and transfer splits separately.
+
+2. Conflicting notation (high)
+The RevIN subsection defines tilde X as normalized input; the multiscale subsection
+redefines it as centered input U. The inverse RevIN formula uses Z-hat for a
+normalized level forecast, but Output Projection uses Z-hat for the predicted
+residual. Use U for centered input, D-hat for residual, and V-hat for restored
+normalized level throughout. Decoder hidden D also needs contextual distinction.
+
+3. Granger multiple-testing language (high)
+The manuscript defines pair p-values as the minimum across lag-specific tests,
+then applies Benjamini-Hochberg. BH applied to unadjusted selected minima does
+not by itself establish nominal FDR over the lag search. Describe actual pair
+aggregation and BH-adjusted thresholding; avoid an unsupported error-control
+guarantee. Recover any lag-level adjustment from original implementation before
+claiming such a guarantee.
+
+4. Original preprocessing and graph settings unresolved (high)
+No explicit numerical SG smoothing window, SG degree, startup handling,
+polynomial detrending degree, maximum cross-correlation lag, candidate budget K,
+or Granger maximum lag is supplied in the current manuscript. These settings
+must come from original execution evidence, not convenient current defaults.
+The missing-gap rule also omits exactly 24 hours (shorter than 24 versus exceeding
+threshold). Calendar span and preprocessing execution provenance require original
+record verification when associating them with the saved arrays.
+
+5. Outdated contribution count (medium)
+The contribution list says matched three-target comparison while Results and
+Abstract report six targets in two groups. State six targets/two source groups.
+
+6. Predictive versus physical interpretation (high)
+Causality Results uses directed/systemic/causal influence language and asserts
+within-group connections are consistently stronger than cross-group connections
+without a measured group comparison. Prefer predictive Granger links,
+lag-optimized correlation weights, and observed clustered outgoing profiles.
+Keep the source-selection rule explicit rather than inferring physical influence.
+
+7. Complexity expression (medium)
+O(T Lambda^2) is the usual fixed-lag Lambda OLS bound. Independently fitting every
+lag 1..Lambda generally sums O(T sum_l l^2) = O(T Lambda^3). Verify whether the
+implementation reuses decompositions; otherwise state candidate count and
+fixed-lag complexity or omit the unsupported aggregate exponent.
+
+8. MSE objective normalization (medium)
+Source and child objectives divide by number of windows only, while the main
+objective averages over batch, horizon and feature. Divide by H F |D| for a
+consistent MSE definition. The argmin itself is unaffected by this constant.
+
+9. Dataset citation mismatch (medium)
+Introduction cites hepex_brazil for the ONS data/task statement; references.bib
+identifies that reference as a 2016 hydrological-practices blog. Use the existing
+ONS_Hydrological_Data dataset reference for the ONS source assertion.
+
+10. Captions and outline (low)
+Figure 3 caption says only causal topology discovery although the figure includes
+training and transfer. Mention the full discovery/transfer workflow and solid
+workflow versus dashed parameter-transfer arrows. The paper outline promises
+future research directions although that content has been removed.
+
+11. Inherited journal metadata (author decision)
+Received/accepted dates, DOI and the rendered VOLUME 12, 2024 footer appear
+inherited. Verify author/publisher metadata before submission. Rendered figures
+are not clipped; repeated ~505pt page-output overfull warnings appear associated
+with class/header machinery rather than figure placement.
+
+12. Related-work citation support (medium)
+CARD is described using causal attention/random distillation and hydrological
+performance claims inconsistent with its primary ICLR abstract. Main agent has
+independently checked and is correcting this. Prefer the actual channel-aligned
+attention, token-blend and robust-loss contributions. Other methods should use
+primary-source descriptions; remove unqualified state-of-the-art and excel
+wording where the manuscript provides no measured comparison.
+
+CHECKS PASSED
+- No duplicate BibTeX entry keys.
+- Every active citation key resolves to references.bib.
+- No duplicate active LaTeX labels or unresolved active ref/eqref targets after
+  removing the commented evidence-mapping section and expanding included tex.
+- Rendered Figures 2 and 3 fit their pages without clipping.
+- Network figure text lists exactly 12 neighbors; quoted correlations and the
+  0.24--0.72 range match the manuscript.
+
+BOUNDARY
+This audit does not certify original preprocessing execution, calendar alignment,
+source-selection fitting intervals, or experimental rerun equivalence. Those
+require original records. Such unresolved audit items belong in the review
+record rather than being silently converted into affirmative manuscript claims.
+
+SECOND PASS OF EDITED MANUSCRIPT
+Date: 2026-12-05
+
+- Rechecked active labels/ref targets: no duplicates or missing targets.
+- Begin/end environment counts balance after expanding included ablation text.
+- Independently compiled twice under /tmp/manuscript-editorial-check using the
+  existing bibliography; successful 18-page build with no unresolved citations
+  or references.
+- New attention equations and structural-sensitivity table did not trigger
+  content-overflow warnings.
+- Recursive-pooling equation (access.tex line 422 at inspection) overflowed by
+  13.73 pt. Split recurrence from tensor-shape statement.
+- Data-collection paragraph (line 293 at inspection) overflowed by 16.86 pt near
+  inline author-note flow. Give note and subsequent reservoir-task text separate
+  paragraphs; inspect the rendered result.
+- Existing schema identifiers around lines 259--263 overflow by 2--4 pt.
+- Existing title/maketitle 9.27 pt and repeated page-output/header machinery
+  ~505 pt warnings remain; prior figure rendering did not show clipping.
+- Contributions still say causal influence and hydrologically connected systems;
+  align these with revised weighted-out-strength and predictive-dependency text.
+- Define the attention-mask entries (0 allowed; minus infinity masked) explicitly.
+- Use squared Frobenius norm for generic H-by-F matrix targets in source/child
+  losses; with the evaluated F=1, squared 2-norm has the same value.
+
+The main agent was sent each finding; this file records inspection findings,
+not the final correction status.
+
+POST-NOTEBOOK-INTEGRATION PASS
+The author confirmed curt_copy_2.ipynb generated the experiment arrays. The
+revised active data/methods/abstract/ablation text consistently identifies useful
+volume, first-component EWT subtraction, global full-series standardization,
+SG48/3 filtering, excluded clock hours23/00, and L50/H5 retained samples.
+PDF-text inspection of updated Figures1/2/3 found no stale upstream-level,
+training-only polynomial trend, or clock-hour forecast-horizon assertions.
+Remaining small fixes sent to main agent:
+- markboth running headers still say Reservoir-Level Forecasting.
+- Transfer protocol retains generic 'preprocessing provenance are unverified';
+  now distinguish confirmed export path from specifically unresolved exact
+  retained timestamps and unavailable original custom_ewt implementation.
+- Graph analyzer prose orders timestamp intersection before removed hours;
+  source performs removal before intersection (these operations commute).
+Raw schema and related-work references to water levels/hours remain appropriate.

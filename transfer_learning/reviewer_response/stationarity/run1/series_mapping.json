@@ -1,0 +1,5894 @@
+[
+  {
+    "key": "series_0",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "14 DE JULHO"
+  },
+  {
+    "key": "series_1",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "14 DE JULHO"
+  },
+  {
+    "key": "series_2",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "14 DE JULHO"
+  },
+  {
+    "key": "series_3",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "14 DE JULHO"
+  },
+  {
+    "key": "series_4",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "A. VERMELHA"
+  },
+  {
+    "key": "series_5",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "A. VERMELHA"
+  },
+  {
+    "key": "series_6",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "A. VERMELHA"
+  },
+  {
+    "key": "series_7",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "A. VERMELHA"
+  },
+  {
+    "key": "series_8",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "AIMORES"
+  },
+  {
+    "key": "series_9",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "AIMORES"
+  },
+  {
+    "key": "series_10",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "AIMORES"
+  },
+  {
+    "key": "series_11",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "AIMORES"
+  },
+  {
+    "key": "series_12",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "ANTA"
+  },
+  {
+    "key": "series_13",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "ANTA"
+  },
+  {
+    "key": "series_14",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "ANTA"
+  },
+  {
+    "key": "series_15",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "ANTA"
+  },
+  {
+    "key": "series_16",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "APOLONIO SALES"
+  },
+  {
+    "key": "series_17",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "APOLONIO SALES"
+  },
+  {
+    "key": "series_18",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "APOLONIO SALES"
+  },
+  {
+    "key": "series_19",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "APOLONIO SALES"
+  },
+  {
+    "key": "series_20",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "B. BONITA"
+  },
+  {
+    "key": "series_21",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "B. BONITA"
+  },
+  {
+    "key": "series_22",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "B. BONITA"
+  },
+  {
+    "key": "series_23",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "B. BONITA"
+  },
+  {
+    "key": "series_24",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "B.COQUEIROS"
+  },
+  {
+    "key": "series_25",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "B.COQUEIROS"
+  },
+  {
+    "key": "series_26",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "B.COQUEIROS"
+  },
+  {
+    "key": "series_27",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "B.COQUEIROS"
+  },
+  {
+    "key": "series_28",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "BAGUARI"
+  },
+  {
+    "key": "series_29",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "BAGUARI"
+  },
+  {
+    "key": "series_30",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "BAGUARI"
+  },
+  {
+    "key": "series_31",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "BAGUARI"
+  },
+  {
+    "key": "series_32",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "BAIXO IGUACU"
+  },
+  {
+    "key": "series_33",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "BAIXO IGUACU"
+  },
+  {
+    "key": "series_34",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "BAIXO IGUACU"
+  },
+  {
+    "key": "series_35",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "BAIXO IGUACU"
+  },
+  {
+    "key": "series_36",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "BALBINA"
+  },
+  {
+    "key": "series_37",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "BALBINA"
+  },
+  {
+    "key": "series_38",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "BALBINA"
+  },
+  {
+    "key": "series_39",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "BALBINA"
+  },
+  {
+    "key": "series_40",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "BARIRI"
+  },
+  {
+    "key": "series_41",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "BARIRI"
+  },
+  {
+    "key": "series_42",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "BARIRI"
+  },
+  {
+    "key": "series_43",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "BARIRI"
+  },
+  {
+    "key": "series_44",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "BARRA BRAUNA"
+  },
+  {
+    "key": "series_45",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "BARRA BRAUNA"
+  },
+  {
+    "key": "series_46",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "BARRA BRAUNA"
+  },
+  {
+    "key": "series_47",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "BARRA BRAUNA"
+  },
+  {
+    "key": "series_48",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "BARRA GRANDE"
+  },
+  {
+    "key": "series_49",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "BARRA GRANDE"
+  },
+  {
+    "key": "series_50",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "BARRA GRANDE"
+  },
+  {
+    "key": "series_51",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "BARRA GRANDE"
+  },
+  {
+    "key": "series_52",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "BATALHA"
+  },
+  {
+    "key": "series_53",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "BATALHA"
+  },
+  {
+    "key": "series_54",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "BATALHA"
+  },
+  {
+    "key": "series_55",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "BATALHA"
+  },
+  {
+    "key": "series_56",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "BELO MONTE"
+  },
+  {
+    "key": "series_57",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "BELO MONTE"
+  },
+  {
+    "key": "series_58",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "BELO MONTE"
+  },
+  {
+    "key": "series_59",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "BELO MONTE"
+  },
+  {
+    "key": "series_60",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "BLANG"
+  },
+  {
+    "key": "series_61",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "BLANG"
+  },
+  {
+    "key": "series_62",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "BLANG"
+  },
+  {
+    "key": "series_63",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "BLANG"
+  },
+  {
+    "key": "series_64",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "BOA ESPERANÇA"
+  },
+  {
+    "key": "series_65",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "BOA ESPERANÇA"
+  },
+  {
+    "key": "series_66",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "BOA ESPERANÇA"
+  },
+  {
+    "key": "series_67",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "BOA ESPERANÇA"
+  },
+  {
+    "key": "series_68",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "C. DOURADA"
+  },
+  {
+    "key": "series_69",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "C. DOURADA"
+  },
+  {
+    "key": "series_70",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "C. DOURADA"
+  },
+  {
+    "key": "series_71",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "C. DOURADA"
+  },
+  {
+    "key": "series_72",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "C.BRANCO-1"
+  },
+  {
+    "key": "series_73",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "C.BRANCO-1"
+  },
+  {
+    "key": "series_74",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "C.BRANCO-1"
+  },
+  {
+    "key": "series_75",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "C.BRANCO-1"
+  },
+  {
+    "key": "series_76",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "C.BRANCO-2"
+  },
+  {
+    "key": "series_77",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "C.BRANCO-2"
+  },
+  {
+    "key": "series_78",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "C.BRANCO-2"
+  },
+  {
+    "key": "series_79",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "C.BRANCO-2"
+  },
+  {
+    "key": "series_80",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "CACHOEIRA CALDEIRAO"
+  },
+  {
+    "key": "series_81",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CACHOEIRA CALDEIRAO"
+  },
+  {
+    "key": "series_82",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "CACHOEIRA CALDEIRAO"
+  },
+  {
+    "key": "series_83",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CACHOEIRA CALDEIRAO"
+  },
+  {
+    "key": "series_84",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "CACONDE"
+  },
+  {
+    "key": "series_85",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CACONDE"
+  },
+  {
+    "key": "series_86",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "CACONDE"
+  },
+  {
+    "key": "series_87",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CACONDE"
+  },
+  {
+    "key": "series_88",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "CACU"
+  },
+  {
+    "key": "series_89",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CACU"
+  },
+  {
+    "key": "series_90",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "CACU"
+  },
+  {
+    "key": "series_91",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CACU"
+  },
+  {
+    "key": "series_92",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "CAMARGOS"
+  },
+  {
+    "key": "series_93",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CAMARGOS"
+  },
+  {
+    "key": "series_94",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "CAMARGOS"
+  },
+  {
+    "key": "series_95",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CAMARGOS"
+  },
+  {
+    "key": "series_96",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "CAMPOS NOVOS"
+  },
+  {
+    "key": "series_97",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CAMPOS NOVOS"
+  },
+  {
+    "key": "series_98",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "CAMPOS NOVOS"
+  },
+  {
+    "key": "series_99",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CAMPOS NOVOS"
+  },
+  {
+    "key": "series_100",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "CANA BRAVA"
+  },
+  {
+    "key": "series_101",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CANA BRAVA"
+  },
+  {
+    "key": "series_102",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "CANA BRAVA"
+  },
+  {
+    "key": "series_103",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CANA BRAVA"
+  },
+  {
+    "key": "series_104",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "CANASTRA"
+  },
+  {
+    "key": "series_105",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CANASTRA"
+  },
+  {
+    "key": "series_106",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "CANASTRA"
+  },
+  {
+    "key": "series_107",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CANASTRA"
+  },
+  {
+    "key": "series_108",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "CANDONGA"
+  },
+  {
+    "key": "series_109",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CANDONGA"
+  },
+  {
+    "key": "series_110",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "CANDONGA"
+  },
+  {
+    "key": "series_111",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CANDONGA"
+  },
+  {
+    "key": "series_112",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "CANOAS I"
+  },
+  {
+    "key": "series_113",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CANOAS I"
+  },
+  {
+    "key": "series_114",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "CANOAS I"
+  },
+  {
+    "key": "series_115",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CANOAS I"
+  },
+  {
+    "key": "series_116",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "CANOAS II"
+  },
+  {
+    "key": "series_117",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CANOAS II"
+  },
+  {
+    "key": "series_118",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "CANOAS II"
+  },
+  {
+    "key": "series_119",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CANOAS II"
+  },
+  {
+    "key": "series_120",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "CAPIVARA"
+  },
+  {
+    "key": "series_121",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CAPIVARA"
+  },
+  {
+    "key": "series_122",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "CAPIVARA"
+  },
+  {
+    "key": "series_123",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CAPIVARA"
+  },
+  {
+    "key": "series_124",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "CASTRO ALVES"
+  },
+  {
+    "key": "series_125",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CASTRO ALVES"
+  },
+  {
+    "key": "series_126",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "CASTRO ALVES"
+  },
+  {
+    "key": "series_127",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CASTRO ALVES"
+  },
+  {
+    "key": "series_128",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "CHAVANTES"
+  },
+  {
+    "key": "series_129",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CHAVANTES"
+  },
+  {
+    "key": "series_130",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "CHAVANTES"
+  },
+  {
+    "key": "series_131",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CHAVANTES"
+  },
+  {
+    "key": "series_132",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "COARACY NUNES"
+  },
+  {
+    "key": "series_133",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "COARACY NUNES"
+  },
+  {
+    "key": "series_134",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "COARACY NUNES"
+  },
+  {
+    "key": "series_135",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "COARACY NUNES"
+  },
+  {
+    "key": "series_136",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "COLIDER"
+  },
+  {
+    "key": "series_137",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "COLIDER"
+  },
+  {
+    "key": "series_138",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "COLIDER"
+  },
+  {
+    "key": "series_139",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "COLIDER"
+  },
+  {
+    "key": "series_140",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "CORUMBA"
+  },
+  {
+    "key": "series_141",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CORUMBA"
+  },
+  {
+    "key": "series_142",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "CORUMBA"
+  },
+  {
+    "key": "series_143",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CORUMBA"
+  },
+  {
+    "key": "series_144",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "CORUMBA-3"
+  },
+  {
+    "key": "series_145",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CORUMBA-3"
+  },
+  {
+    "key": "series_146",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "CORUMBA-3"
+  },
+  {
+    "key": "series_147",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CORUMBA-3"
+  },
+  {
+    "key": "series_148",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "CORUMBA-4"
+  },
+  {
+    "key": "series_149",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CORUMBA-4"
+  },
+  {
+    "key": "series_150",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "CORUMBA-4"
+  },
+  {
+    "key": "series_151",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CORUMBA-4"
+  },
+  {
+    "key": "series_152",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "CURUA-UNA"
+  },
+  {
+    "key": "series_153",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CURUA-UNA"
+  },
+  {
+    "key": "series_154",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "CURUA-UNA"
+  },
+  {
+    "key": "series_155",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "CURUA-UNA"
+  },
+  {
+    "key": "series_156",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "D. FRANCISCA"
+  },
+  {
+    "key": "series_157",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "D. FRANCISCA"
+  },
+  {
+    "key": "series_158",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "D. FRANCISCA"
+  },
+  {
+    "key": "series_159",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "D. FRANCISCA"
+  },
+  {
+    "key": "series_160",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "DARDANELOS"
+  },
+  {
+    "key": "series_161",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "DARDANELOS"
+  },
+  {
+    "key": "series_162",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "DARDANELOS"
+  },
+  {
+    "key": "series_163",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "DARDANELOS"
+  },
+  {
+    "key": "series_164",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "DIVISA"
+  },
+  {
+    "key": "series_165",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "DIVISA"
+  },
+  {
+    "key": "series_166",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "DIVISA"
+  },
+  {
+    "key": "series_167",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "DIVISA"
+  },
+  {
+    "key": "series_168",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "E. DA CUNHA"
+  },
+  {
+    "key": "series_169",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "E. DA CUNHA"
+  },
+  {
+    "key": "series_170",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "E. DA CUNHA"
+  },
+  {
+    "key": "series_171",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "E. DA CUNHA"
+  },
+  {
+    "key": "series_172",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "EMBORCAÇÃO"
+  },
+  {
+    "key": "series_173",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "EMBORCAÇÃO"
+  },
+  {
+    "key": "series_174",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "EMBORCAÇÃO"
+  },
+  {
+    "key": "series_175",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "EMBORCAÇÃO"
+  },
+  {
+    "key": "series_176",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "ERNESTINA"
+  },
+  {
+    "key": "series_177",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "ERNESTINA"
+  },
+  {
+    "key": "series_178",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "ERNESTINA"
+  },
+  {
+    "key": "series_179",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "ERNESTINA"
+  },
+  {
+    "key": "series_180",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "ESPORA"
+  },
+  {
+    "key": "series_181",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "ESPORA"
+  },
+  {
+    "key": "series_182",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "ESPORA"
+  },
+  {
+    "key": "series_183",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "ESPORA"
+  },
+  {
+    "key": "series_184",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "ESTREITO"
+  },
+  {
+    "key": "series_185",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "ESTREITO"
+  },
+  {
+    "key": "series_186",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "ESTREITO"
+  },
+  {
+    "key": "series_187",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "ESTREITO"
+  },
+  {
+    "key": "series_188",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "FERREIRA GOMES"
+  },
+  {
+    "key": "series_189",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "FERREIRA GOMES"
+  },
+  {
+    "key": "series_190",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "FERREIRA GOMES"
+  },
+  {
+    "key": "series_191",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "FERREIRA GOMES"
+  },
+  {
+    "key": "series_192",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "FOZ CHAPECO"
+  },
+  {
+    "key": "series_193",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "FOZ CHAPECO"
+  },
+  {
+    "key": "series_194",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "FOZ CHAPECO"
+  },
+  {
+    "key": "series_195",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "FOZ CHAPECO"
+  },
+  {
+    "key": "series_196",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "FOZ DO RIO CLARO"
+  },
+  {
+    "key": "series_197",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "FOZ DO RIO CLARO"
+  },
+  {
+    "key": "series_198",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "FOZ DO RIO CLARO"
+  },
+  {
+    "key": "series_199",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "FOZ DO RIO CLARO"
+  },
+  {
+    "key": "series_200",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "FUNDÃO"
+  },
+  {
+    "key": "series_201",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "FUNDÃO"
+  },
+  {
+    "key": "series_202",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "FUNDÃO"
+  },
+  {
+    "key": "series_203",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "FUNDÃO"
+  },
+  {
+    "key": "series_204",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "FUNIL"
+  },
+  {
+    "key": "series_205",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "FUNIL"
+  },
+  {
+    "key": "series_206",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "FUNIL"
+  },
+  {
+    "key": "series_207",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "FUNIL"
+  },
+  {
+    "key": "series_208",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "FUNIL-MG"
+  },
+  {
+    "key": "series_209",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "FUNIL-MG"
+  },
+  {
+    "key": "series_210",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "FUNIL-MG"
+  },
+  {
+    "key": "series_211",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "FUNIL-MG"
+  },
+  {
+    "key": "series_212",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "FURNAS"
+  },
+  {
+    "key": "series_213",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "FURNAS"
+  },
+  {
+    "key": "series_214",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "FURNAS"
+  },
+  {
+    "key": "series_215",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "FURNAS"
+  },
+  {
+    "key": "series_216",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "G. B. MUNHOZ"
+  },
+  {
+    "key": "series_217",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "G. B. MUNHOZ"
+  },
+  {
+    "key": "series_218",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "G. B. MUNHOZ"
+  },
+  {
+    "key": "series_219",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "G. B. MUNHOZ"
+  },
+  {
+    "key": "series_220",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "G. P. SOUZA"
+  },
+  {
+    "key": "series_221",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "G. P. SOUZA"
+  },
+  {
+    "key": "series_222",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "G. P. SOUZA"
+  },
+  {
+    "key": "series_223",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "G. P. SOUZA"
+  },
+  {
+    "key": "series_224",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "GARIBALDI"
+  },
+  {
+    "key": "series_225",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "GARIBALDI"
+  },
+  {
+    "key": "series_226",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "GARIBALDI"
+  },
+  {
+    "key": "series_227",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "GARIBALDI"
+  },
+  {
+    "key": "series_228",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "GOV JAYME CANET JR"
+  },
+  {
+    "key": "series_229",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "GOV JAYME CANET JR"
+  },
+  {
+    "key": "series_230",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "GOV JAYME CANET JR"
+  },
+  {
+    "key": "series_231",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "GOV JAYME CANET JR"
+  },
+  {
+    "key": "series_232",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "GUAPORE"
+  },
+  {
+    "key": "series_233",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "GUAPORE"
+  },
+  {
+    "key": "series_234",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "GUAPORE"
+  },
+  {
+    "key": "series_235",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "GUAPORE"
+  },
+  {
+    "key": "series_236",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "GUILM. AMORIM"
+  },
+  {
+    "key": "series_237",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "GUILM. AMORIM"
+  },
+  {
+    "key": "series_238",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "GUILM. AMORIM"
+  },
+  {
+    "key": "series_239",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "GUILM. AMORIM"
+  },
+  {
+    "key": "series_240",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "I. SOLTEIRA"
+  },
+  {
+    "key": "series_241",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "I. SOLTEIRA"
+  },
+  {
+    "key": "series_242",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "I. SOLTEIRA"
+  },
+  {
+    "key": "series_243",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "I. SOLTEIRA"
+  },
+  {
+    "key": "series_244",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "IBITINGA"
+  },
+  {
+    "key": "series_245",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "IBITINGA"
+  },
+  {
+    "key": "series_246",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "IBITINGA"
+  },
+  {
+    "key": "series_247",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "IBITINGA"
+  },
+  {
+    "key": "series_248",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "IGARAPAVA"
+  },
+  {
+    "key": "series_249",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "IGARAPAVA"
+  },
+  {
+    "key": "series_250",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "IGARAPAVA"
+  },
+  {
+    "key": "series_251",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "IGARAPAVA"
+  },
+  {
+    "key": "series_252",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "ILHA POMBOS"
+  },
+  {
+    "key": "series_253",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "ILHA POMBOS"
+  },
+  {
+    "key": "series_254",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "ILHA POMBOS"
+  },
+  {
+    "key": "series_255",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "ILHA POMBOS"
+  },
+  {
+    "key": "series_256",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "IRAPE"
+  },
+  {
+    "key": "series_257",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "IRAPE"
+  },
+  {
+    "key": "series_258",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "IRAPE"
+  },
+  {
+    "key": "series_259",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "IRAPE"
+  },
+  {
+    "key": "series_260",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "ITAIPU"
+  },
+  {
+    "key": "series_261",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "ITAIPU"
+  },
+  {
+    "key": "series_262",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "ITAIPU"
+  },
+  {
+    "key": "series_263",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "ITAIPU"
+  },
+  {
+    "key": "series_264",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "ITAPEBI"
+  },
+  {
+    "key": "series_265",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "ITAPEBI"
+  },
+  {
+    "key": "series_266",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "ITAPEBI"
+  },
+  {
+    "key": "series_267",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "ITAPEBI"
+  },
+  {
+    "key": "series_268",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "ITAUBA"
+  },
+  {
+    "key": "series_269",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "ITAUBA"
+  },
+  {
+    "key": "series_270",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "ITAUBA"
+  },
+  {
+    "key": "series_271",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "ITAUBA"
+  },
+  {
+    "key": "series_272",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "ITIQUIRA I"
+  },
+  {
+    "key": "series_273",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "ITIQUIRA I"
+  },
+  {
+    "key": "series_274",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "ITIQUIRA I"
+  },
+  {
+    "key": "series_275",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "ITIQUIRA I"
+  },
+  {
+    "key": "series_276",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "ITUMBIARA"
+  },
+  {
+    "key": "series_277",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "ITUMBIARA"
+  },
+  {
+    "key": "series_278",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "ITUMBIARA"
+  },
+  {
+    "key": "series_279",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "ITUMBIARA"
+  },
+  {
+    "key": "series_280",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "ITUTINGA"
+  },
+  {
+    "key": "series_281",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "ITUTINGA"
+  },
+  {
+    "key": "series_282",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "ITUTINGA"
+  },
+  {
+    "key": "series_283",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "ITUTINGA"
+  },
+  {
+    "key": "series_284",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "ITÁ"
+  },
+  {
+    "key": "series_285",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "ITÁ"
+  },
+  {
+    "key": "series_286",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "ITÁ"
+  },
+  {
+    "key": "series_287",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "ITÁ"
+  },
+  {
+    "key": "series_288",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "JACUI"
+  },
+  {
+    "key": "series_289",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "JACUI"
+  },
+  {
+    "key": "series_290",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "JACUI"
+  },
+  {
+    "key": "series_291",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "JACUI"
+  },
+  {
+    "key": "series_292",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "JAGUARA"
+  },
+  {
+    "key": "series_293",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "JAGUARA"
+  },
+  {
+    "key": "series_294",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "JAGUARA"
+  },
+  {
+    "key": "series_295",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "JAGUARA"
+  },
+  {
+    "key": "series_296",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "JAGUARI"
+  },
+  {
+    "key": "series_297",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "JAGUARI"
+  },
+  {
+    "key": "series_298",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "JAGUARI"
+  },
+  {
+    "key": "series_299",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "JAGUARI"
+  },
+  {
+    "key": "series_300",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "JAURU"
+  },
+  {
+    "key": "series_301",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "JAURU"
+  },
+  {
+    "key": "series_302",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "JAURU"
+  },
+  {
+    "key": "series_303",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "JAURU"
+  },
+  {
+    "key": "series_304",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "JIRAU"
+  },
+  {
+    "key": "series_305",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "JIRAU"
+  },
+  {
+    "key": "series_306",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "JIRAU"
+  },
+  {
+    "key": "series_307",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "JIRAU"
+  },
+  {
+    "key": "series_308",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "JORDÃO"
+  },
+  {
+    "key": "series_309",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "JORDÃO"
+  },
+  {
+    "key": "series_310",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "JORDÃO"
+  },
+  {
+    "key": "series_311",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "JORDÃO"
+  },
+  {
+    "key": "series_312",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "JUPIA"
+  },
+  {
+    "key": "series_313",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "JUPIA"
+  },
+  {
+    "key": "series_314",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "JUPIA"
+  },
+  {
+    "key": "series_315",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "JUPIA"
+  },
+  {
+    "key": "series_316",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "JURUENA"
+  },
+  {
+    "key": "series_317",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "JURUENA"
+  },
+  {
+    "key": "series_318",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "JURUENA"
+  },
+  {
+    "key": "series_319",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "JURUENA"
+  },
+  {
+    "key": "series_320",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "JURUMIRIM"
+  },
+  {
+    "key": "series_321",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "JURUMIRIM"
+  },
+  {
+    "key": "series_322",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "JURUMIRIM"
+  },
+  {
+    "key": "series_323",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "JURUMIRIM"
+  },
+  {
+    "key": "series_324",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "L. C. BARRETO"
+  },
+  {
+    "key": "series_325",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "L. C. BARRETO"
+  },
+  {
+    "key": "series_326",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "L. C. BARRETO"
+  },
+  {
+    "key": "series_327",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "L. C. BARRETO"
+  },
+  {
+    "key": "series_328",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "LAJEADO"
+  },
+  {
+    "key": "series_329",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "LAJEADO"
+  },
+  {
+    "key": "series_330",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "LAJEADO"
+  },
+  {
+    "key": "series_331",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "LAJEADO"
+  },
+  {
+    "key": "series_332",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "LAJES"
+  },
+  {
+    "key": "series_333",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "LAJES"
+  },
+  {
+    "key": "series_334",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "LAJES"
+  },
+  {
+    "key": "series_335",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "LAJES"
+  },
+  {
+    "key": "series_336",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "LIMOEIRO"
+  },
+  {
+    "key": "series_337",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "LIMOEIRO"
+  },
+  {
+    "key": "series_338",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "LIMOEIRO"
+  },
+  {
+    "key": "series_339",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "LIMOEIRO"
+  },
+  {
+    "key": "series_340",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "LUIZ GONZAGA"
+  },
+  {
+    "key": "series_341",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "LUIZ GONZAGA"
+  },
+  {
+    "key": "series_342",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "LUIZ GONZAGA"
+  },
+  {
+    "key": "series_343",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "LUIZ GONZAGA"
+  },
+  {
+    "key": "series_344",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "M. MORAES"
+  },
+  {
+    "key": "series_345",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "M. MORAES"
+  },
+  {
+    "key": "series_346",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "M. MORAES"
+  },
+  {
+    "key": "series_347",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "M. MORAES"
+  },
+  {
+    "key": "series_348",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "MACHADINHO"
+  },
+  {
+    "key": "series_349",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "MACHADINHO"
+  },
+  {
+    "key": "series_350",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "MACHADINHO"
+  },
+  {
+    "key": "series_351",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "MACHADINHO"
+  },
+  {
+    "key": "series_352",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "MANSO"
+  },
+  {
+    "key": "series_353",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "MANSO"
+  },
+  {
+    "key": "series_354",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "MANSO"
+  },
+  {
+    "key": "series_355",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "MANSO"
+  },
+  {
+    "key": "series_356",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "MARIMBONDO"
+  },
+  {
+    "key": "series_357",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "MARIMBONDO"
+  },
+  {
+    "key": "series_358",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "MARIMBONDO"
+  },
+  {
+    "key": "series_359",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "MARIMBONDO"
+  },
+  {
+    "key": "series_360",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "MASCARENHAS"
+  },
+  {
+    "key": "series_361",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "MASCARENHAS"
+  },
+  {
+    "key": "series_362",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "MASCARENHAS"
+  },
+  {
+    "key": "series_363",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "MASCARENHAS"
+  },
+  {
+    "key": "series_364",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "MIRANDA"
+  },
+  {
+    "key": "series_365",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "MIRANDA"
+  },
+  {
+    "key": "series_366",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "MIRANDA"
+  },
+  {
+    "key": "series_367",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "MIRANDA"
+  },
+  {
+    "key": "series_368",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "MONJOLINHO"
+  },
+  {
+    "key": "series_369",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "MONJOLINHO"
+  },
+  {
+    "key": "series_370",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "MONJOLINHO"
+  },
+  {
+    "key": "series_371",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "MONJOLINHO"
+  },
+  {
+    "key": "series_372",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "MONTE CLARO"
+  },
+  {
+    "key": "series_373",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "MONTE CLARO"
+  },
+  {
+    "key": "series_374",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "MONTE CLARO"
+  },
+  {
+    "key": "series_375",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "MONTE CLARO"
+  },
+  {
+    "key": "series_376",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "N. AVANHANDAVA"
+  },
+  {
+    "key": "series_377",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "N. AVANHANDAVA"
+  },
+  {
+    "key": "series_378",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "N. AVANHANDAVA"
+  },
+  {
+    "key": "series_379",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "N. AVANHANDAVA"
+  },
+  {
+    "key": "series_380",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "NOVA PONTE"
+  },
+  {
+    "key": "series_381",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "NOVA PONTE"
+  },
+  {
+    "key": "series_382",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "NOVA PONTE"
+  },
+  {
+    "key": "series_383",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "NOVA PONTE"
+  },
+  {
+    "key": "series_384",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "OURINHOS"
+  },
+  {
+    "key": "series_385",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "OURINHOS"
+  },
+  {
+    "key": "series_386",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "OURINHOS"
+  },
+  {
+    "key": "series_387",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "OURINHOS"
+  },
+  {
+    "key": "series_388",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "P. AFONSO 1,2,3"
+  },
+  {
+    "key": "series_389",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "P. AFONSO 1,2,3"
+  },
+  {
+    "key": "series_390",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "P. AFONSO 1,2,3"
+  },
+  {
+    "key": "series_391",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "P. AFONSO 1,2,3"
+  },
+  {
+    "key": "series_392",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "P. AFONSO 4"
+  },
+  {
+    "key": "series_393",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "P. AFONSO 4"
+  },
+  {
+    "key": "series_394",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "P. AFONSO 4"
+  },
+  {
+    "key": "series_395",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "P. AFONSO 4"
+  },
+  {
+    "key": "series_396",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "P. COLOMBIA"
+  },
+  {
+    "key": "series_397",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "P. COLOMBIA"
+  },
+  {
+    "key": "series_398",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "P. COLOMBIA"
+  },
+  {
+    "key": "series_399",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "P. COLOMBIA"
+  },
+  {
+    "key": "series_400",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "PARAIBUNA"
+  },
+  {
+    "key": "series_401",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "PARAIBUNA"
+  },
+  {
+    "key": "series_402",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "PARAIBUNA"
+  },
+  {
+    "key": "series_403",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "PARAIBUNA"
+  },
+  {
+    "key": "series_404",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "PARANAPANEMA"
+  },
+  {
+    "key": "series_405",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "PARANAPANEMA"
+  },
+  {
+    "key": "series_406",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "PARANAPANEMA"
+  },
+  {
+    "key": "series_407",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "PARANAPANEMA"
+  },
+  {
+    "key": "series_408",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "PASSO FUNDO"
+  },
+  {
+    "key": "series_409",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "PASSO FUNDO"
+  },
+  {
+    "key": "series_410",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "PASSO FUNDO"
+  },
+  {
+    "key": "series_411",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "PASSO FUNDO"
+  },
+  {
+    "key": "series_412",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "PASSO REAL"
+  },
+  {
+    "key": "series_413",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "PASSO REAL"
+  },
+  {
+    "key": "series_414",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "PASSO REAL"
+  },
+  {
+    "key": "series_415",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "PASSO REAL"
+  },
+  {
+    "key": "series_416",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "PASSO SAO JOAO"
+  },
+  {
+    "key": "series_417",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "PASSO SAO JOAO"
+  },
+  {
+    "key": "series_418",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "PASSO SAO JOAO"
+  },
+  {
+    "key": "series_419",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "PASSO SAO JOAO"
+  },
+  {
+    "key": "series_420",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "PEDRA DO CAVALO"
+  },
+  {
+    "key": "series_421",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "PEDRA DO CAVALO"
+  },
+  {
+    "key": "series_422",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "PEDRA DO CAVALO"
+  },
+  {
+    "key": "series_423",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "PEDRA DO CAVALO"
+  },
+  {
+    "key": "series_424",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "PEIXE ANGICAL"
+  },
+  {
+    "key": "series_425",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "PEIXE ANGICAL"
+  },
+  {
+    "key": "series_426",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "PEIXE ANGICAL"
+  },
+  {
+    "key": "series_427",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "PEIXE ANGICAL"
+  },
+  {
+    "key": "series_428",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "PEREIRA PASSOS"
+  },
+  {
+    "key": "series_429",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "PEREIRA PASSOS"
+  },
+  {
+    "key": "series_430",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "PEREIRA PASSOS"
+  },
+  {
+    "key": "series_431",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "PEREIRA PASSOS"
+  },
+  {
+    "key": "series_432",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "PICADA"
+  },
+  {
+    "key": "series_433",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "PICADA"
+  },
+  {
+    "key": "series_434",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "PICADA"
+  },
+  {
+    "key": "series_435",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "PICADA"
+  },
+  {
+    "key": "series_436",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "PIMENTAL"
+  },
+  {
+    "key": "series_437",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "PIMENTAL"
+  },
+  {
+    "key": "series_438",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "PIMENTAL"
+  },
+  {
+    "key": "series_439",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "PIMENTAL"
+  },
+  {
+    "key": "series_440",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "PIRAJU"
+  },
+  {
+    "key": "series_441",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "PIRAJU"
+  },
+  {
+    "key": "series_442",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "PIRAJU"
+  },
+  {
+    "key": "series_443",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "PIRAJU"
+  },
+  {
+    "key": "series_444",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "PONTE DE PEDRA"
+  },
+  {
+    "key": "series_445",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "PONTE DE PEDRA"
+  },
+  {
+    "key": "series_446",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "PONTE DE PEDRA"
+  },
+  {
+    "key": "series_447",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "PONTE DE PEDRA"
+  },
+  {
+    "key": "series_448",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "PORTO ESTRELA"
+  },
+  {
+    "key": "series_449",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "PORTO ESTRELA"
+  },
+  {
+    "key": "series_450",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "PORTO ESTRELA"
+  },
+  {
+    "key": "series_451",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "PORTO ESTRELA"
+  },
+  {
+    "key": "series_452",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "PORTO PRIMAVERA"
+  },
+  {
+    "key": "series_453",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "PORTO PRIMAVERA"
+  },
+  {
+    "key": "series_454",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "PORTO PRIMAVERA"
+  },
+  {
+    "key": "series_455",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "PORTO PRIMAVERA"
+  },
+  {
+    "key": "series_456",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "PROMISSÃO"
+  },
+  {
+    "key": "series_457",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "PROMISSÃO"
+  },
+  {
+    "key": "series_458",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "PROMISSÃO"
+  },
+  {
+    "key": "series_459",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "PROMISSÃO"
+  },
+  {
+    "key": "series_460",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "QUEBRA QUEIXO"
+  },
+  {
+    "key": "series_461",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "QUEBRA QUEIXO"
+  },
+  {
+    "key": "series_462",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "QUEBRA QUEIXO"
+  },
+  {
+    "key": "series_463",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "QUEBRA QUEIXO"
+  },
+  {
+    "key": "series_464",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "QUEIMADO"
+  },
+  {
+    "key": "series_465",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "QUEIMADO"
+  },
+  {
+    "key": "series_466",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "QUEIMADO"
+  },
+  {
+    "key": "series_467",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "QUEIMADO"
+  },
+  {
+    "key": "series_468",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "RETIRO BAIXO"
+  },
+  {
+    "key": "series_469",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "RETIRO BAIXO"
+  },
+  {
+    "key": "series_470",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "RETIRO BAIXO"
+  },
+  {
+    "key": "series_471",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "RETIRO BAIXO"
+  },
+  {
+    "key": "series_472",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "RIO BONITO"
+  },
+  {
+    "key": "series_473",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "RIO BONITO"
+  },
+  {
+    "key": "series_474",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "RIO BONITO"
+  },
+  {
+    "key": "series_475",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "RIO BONITO"
+  },
+  {
+    "key": "series_476",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "RONDON II"
+  },
+  {
+    "key": "series_477",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "RONDON II"
+  },
+  {
+    "key": "series_478",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "RONDON II"
+  },
+  {
+    "key": "series_479",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "RONDON II"
+  },
+  {
+    "key": "series_480",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "ROSAL"
+  },
+  {
+    "key": "series_481",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "ROSAL"
+  },
+  {
+    "key": "series_482",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "ROSAL"
+  },
+  {
+    "key": "series_483",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "ROSAL"
+  },
+  {
+    "key": "series_484",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "ROSANA"
+  },
+  {
+    "key": "series_485",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "ROSANA"
+  },
+  {
+    "key": "series_486",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "ROSANA"
+  },
+  {
+    "key": "series_487",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "ROSANA"
+  },
+  {
+    "key": "series_488",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "S.DO FACÃO"
+  },
+  {
+    "key": "series_489",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "S.DO FACÃO"
+  },
+  {
+    "key": "series_490",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "S.DO FACÃO"
+  },
+  {
+    "key": "series_491",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "S.DO FACÃO"
+  },
+  {
+    "key": "series_492",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "S.R.VERDINHO"
+  },
+  {
+    "key": "series_493",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "S.R.VERDINHO"
+  },
+  {
+    "key": "series_494",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "S.R.VERDINHO"
+  },
+  {
+    "key": "series_495",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "S.R.VERDINHO"
+  },
+  {
+    "key": "series_496",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "SA CARVALHO"
+  },
+  {
+    "key": "series_497",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SA CARVALHO"
+  },
+  {
+    "key": "series_498",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "SA CARVALHO"
+  },
+  {
+    "key": "series_499",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SA CARVALHO"
+  },
+  {
+    "key": "series_500",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "SALTO"
+  },
+  {
+    "key": "series_501",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SALTO"
+  },
+  {
+    "key": "series_502",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "SALTO"
+  },
+  {
+    "key": "series_503",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SALTO"
+  },
+  {
+    "key": "series_504",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "SALTO APIACAS"
+  },
+  {
+    "key": "series_505",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SALTO APIACAS"
+  },
+  {
+    "key": "series_506",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "SALTO APIACAS"
+  },
+  {
+    "key": "series_507",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SALTO APIACAS"
+  },
+  {
+    "key": "series_508",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "SALTO CAXIAS"
+  },
+  {
+    "key": "series_509",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SALTO CAXIAS"
+  },
+  {
+    "key": "series_510",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "SALTO CAXIAS"
+  },
+  {
+    "key": "series_511",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SALTO CAXIAS"
+  },
+  {
+    "key": "series_512",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "SALTO GRANDE CM"
+  },
+  {
+    "key": "series_513",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SALTO GRANDE CM"
+  },
+  {
+    "key": "series_514",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "SALTO GRANDE CM"
+  },
+  {
+    "key": "series_515",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SALTO GRANDE CM"
+  },
+  {
+    "key": "series_516",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "SALTO GRANDE CS"
+  },
+  {
+    "key": "series_517",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SALTO GRANDE CS"
+  },
+  {
+    "key": "series_518",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "SALTO GRANDE CS"
+  },
+  {
+    "key": "series_519",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SALTO GRANDE CS"
+  },
+  {
+    "key": "series_520",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "SALTO OSORIO"
+  },
+  {
+    "key": "series_521",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SALTO OSORIO"
+  },
+  {
+    "key": "series_522",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "SALTO OSORIO"
+  },
+  {
+    "key": "series_523",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SALTO OSORIO"
+  },
+  {
+    "key": "series_524",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "SALTO PILAO"
+  },
+  {
+    "key": "series_525",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SALTO PILAO"
+  },
+  {
+    "key": "series_526",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "SALTO PILAO"
+  },
+  {
+    "key": "series_527",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SALTO PILAO"
+  },
+  {
+    "key": "series_528",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "SALTO RS"
+  },
+  {
+    "key": "series_529",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SALTO RS"
+  },
+  {
+    "key": "series_530",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "SALTO RS"
+  },
+  {
+    "key": "series_531",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SALTO RS"
+  },
+  {
+    "key": "series_532",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "SALTO SANTIAGO"
+  },
+  {
+    "key": "series_533",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SALTO SANTIAGO"
+  },
+  {
+    "key": "series_534",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "SALTO SANTIAGO"
+  },
+  {
+    "key": "series_535",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SALTO SANTIAGO"
+  },
+  {
+    "key": "series_536",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "SAMUEL"
+  },
+  {
+    "key": "series_537",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SAMUEL"
+  },
+  {
+    "key": "series_538",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "SAMUEL"
+  },
+  {
+    "key": "series_539",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SAMUEL"
+  },
+  {
+    "key": "series_540",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "SANTA BRANCA"
+  },
+  {
+    "key": "series_541",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SANTA BRANCA"
+  },
+  {
+    "key": "series_542",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "SANTA BRANCA"
+  },
+  {
+    "key": "series_543",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SANTA BRANCA"
+  },
+  {
+    "key": "series_544",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "SANTA CECILIA"
+  },
+  {
+    "key": "series_545",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SANTA CECILIA"
+  },
+  {
+    "key": "series_546",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "SANTA CECILIA"
+  },
+  {
+    "key": "series_547",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SANTA CECILIA"
+  },
+  {
+    "key": "series_548",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "SANTA CLARA-PR"
+  },
+  {
+    "key": "series_549",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SANTA CLARA-PR"
+  },
+  {
+    "key": "series_550",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "SANTA CLARA-PR"
+  },
+  {
+    "key": "series_551",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SANTA CLARA-PR"
+  },
+  {
+    "key": "series_552",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "SANTANA"
+  },
+  {
+    "key": "series_553",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SANTANA"
+  },
+  {
+    "key": "series_554",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "SANTANA"
+  },
+  {
+    "key": "series_555",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SANTANA"
+  },
+  {
+    "key": "series_556",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "SANTO ANTONIO"
+  },
+  {
+    "key": "series_557",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SANTO ANTONIO"
+  },
+  {
+    "key": "series_558",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "SANTO ANTONIO"
+  },
+  {
+    "key": "series_559",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SANTO ANTONIO"
+  },
+  {
+    "key": "series_560",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "SAO DOMINGOS"
+  },
+  {
+    "key": "series_561",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SAO DOMINGOS"
+  },
+  {
+    "key": "series_562",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "SAO DOMINGOS"
+  },
+  {
+    "key": "series_563",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SAO DOMINGOS"
+  },
+  {
+    "key": "series_564",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "SAO JOSE"
+  },
+  {
+    "key": "series_565",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SAO JOSE"
+  },
+  {
+    "key": "series_566",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "SAO JOSE"
+  },
+  {
+    "key": "series_567",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SAO JOSE"
+  },
+  {
+    "key": "series_568",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "SAO MANOEL"
+  },
+  {
+    "key": "series_569",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SAO MANOEL"
+  },
+  {
+    "key": "series_570",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "SAO MANOEL"
+  },
+  {
+    "key": "series_571",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SAO MANOEL"
+  },
+  {
+    "key": "series_572",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "SAO ROQUE"
+  },
+  {
+    "key": "series_573",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SAO ROQUE"
+  },
+  {
+    "key": "series_574",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "SAO ROQUE"
+  },
+  {
+    "key": "series_575",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SAO ROQUE"
+  },
+  {
+    "key": "series_576",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "SAO SALVADOR"
+  },
+  {
+    "key": "series_577",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SAO SALVADOR"
+  },
+  {
+    "key": "series_578",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "SAO SALVADOR"
+  },
+  {
+    "key": "series_579",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SAO SALVADOR"
+  },
+  {
+    "key": "series_580",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "SEGREDO"
+  },
+  {
+    "key": "series_581",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SEGREDO"
+  },
+  {
+    "key": "series_582",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "SEGREDO"
+  },
+  {
+    "key": "series_583",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SEGREDO"
+  },
+  {
+    "key": "series_584",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "SERRA DA MESA"
+  },
+  {
+    "key": "series_585",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SERRA DA MESA"
+  },
+  {
+    "key": "series_586",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "SERRA DA MESA"
+  },
+  {
+    "key": "series_587",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SERRA DA MESA"
+  },
+  {
+    "key": "series_588",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "SIMPLICIO"
+  },
+  {
+    "key": "series_589",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SIMPLICIO"
+  },
+  {
+    "key": "series_590",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "SIMPLICIO"
+  },
+  {
+    "key": "series_591",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SIMPLICIO"
+  },
+  {
+    "key": "series_592",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "SINOP"
+  },
+  {
+    "key": "series_593",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SINOP"
+  },
+  {
+    "key": "series_594",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "SINOP"
+  },
+  {
+    "key": "series_595",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SINOP"
+  },
+  {
+    "key": "series_596",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "SOBRADINHO"
+  },
+  {
+    "key": "series_597",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SOBRADINHO"
+  },
+  {
+    "key": "series_598",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "SOBRADINHO"
+  },
+  {
+    "key": "series_599",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SOBRADINHO"
+  },
+  {
+    "key": "series_600",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "SOBRAGI"
+  },
+  {
+    "key": "series_601",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SOBRAGI"
+  },
+  {
+    "key": "series_602",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "SOBRAGI"
+  },
+  {
+    "key": "series_603",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SOBRAGI"
+  },
+  {
+    "key": "series_604",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "STA.CLARA-MG"
+  },
+  {
+    "key": "series_605",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "STA.CLARA-MG"
+  },
+  {
+    "key": "series_606",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "STA.CLARA-MG"
+  },
+  {
+    "key": "series_607",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "STA.CLARA-MG"
+  },
+  {
+    "key": "series_608",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "STO ANTONIO DO JARI"
+  },
+  {
+    "key": "series_609",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "STO ANTONIO DO JARI"
+  },
+  {
+    "key": "series_610",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "STO ANTONIO DO JARI"
+  },
+  {
+    "key": "series_611",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "STO ANTONIO DO JARI"
+  },
+  {
+    "key": "series_612",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "SUIÇA"
+  },
+  {
+    "key": "series_613",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SUIÇA"
+  },
+  {
+    "key": "series_614",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "SUIÇA"
+  },
+  {
+    "key": "series_615",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SUIÇA"
+  },
+  {
+    "key": "series_616",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "SÃO SIMÃO"
+  },
+  {
+    "key": "series_617",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SÃO SIMÃO"
+  },
+  {
+    "key": "series_618",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "SÃO SIMÃO"
+  },
+  {
+    "key": "series_619",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "SÃO SIMÃO"
+  },
+  {
+    "key": "series_620",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "TAQUARUÇU"
+  },
+  {
+    "key": "series_621",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "TAQUARUÇU"
+  },
+  {
+    "key": "series_622",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "TAQUARUÇU"
+  },
+  {
+    "key": "series_623",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "TAQUARUÇU"
+  },
+  {
+    "key": "series_624",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "TELES PIRES"
+  },
+  {
+    "key": "series_625",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "TELES PIRES"
+  },
+  {
+    "key": "series_626",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "TELES PIRES"
+  },
+  {
+    "key": "series_627",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "TELES PIRES"
+  },
+  {
+    "key": "series_628",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "TOCOS"
+  },
+  {
+    "key": "series_629",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "TOCOS"
+  },
+  {
+    "key": "series_630",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "TOCOS"
+  },
+  {
+    "key": "series_631",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "TOCOS"
+  },
+  {
+    "key": "series_632",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "TRÊS IRMÃOS"
+  },
+  {
+    "key": "series_633",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "TRÊS IRMÃOS"
+  },
+  {
+    "key": "series_634",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "TRÊS IRMÃOS"
+  },
+  {
+    "key": "series_635",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "TRÊS IRMÃOS"
+  },
+  {
+    "key": "series_636",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "TRÊS MARIAS"
+  },
+  {
+    "key": "series_637",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "TRÊS MARIAS"
+  },
+  {
+    "key": "series_638",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "TRÊS MARIAS"
+  },
+  {
+    "key": "series_639",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "TRÊS MARIAS"
+  },
+  {
+    "key": "series_640",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "TUCURUI"
+  },
+  {
+    "key": "series_641",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "TUCURUI"
+  },
+  {
+    "key": "series_642",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "TUCURUI"
+  },
+  {
+    "key": "series_643",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "TUCURUI"
+  },
+  {
+    "key": "series_644",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "VIGARIO"
+  },
+  {
+    "key": "series_645",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "VIGARIO"
+  },
+  {
+    "key": "series_646",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "VOLTA GRANDE"
+  },
+  {
+    "key": "series_647",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "VOLTA GRANDE"
+  },
+  {
+    "key": "series_648",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "VOLTA GRANDE"
+  },
+  {
+    "key": "series_649",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "VOLTA GRANDE"
+  },
+  {
+    "key": "series_650",
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "reservoir": "XINGO"
+  },
+  {
+    "key": "series_651",
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "reservoir": "XINGO"
+  },
+  {
+    "key": "series_652",
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "reservoir": "XINGO"
+  },
+  {
+    "key": "series_653",
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "reservoir": "XINGO"
+  },
+  {
+    "key": "series_654",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "14 DE JULHO"
+  },
+  {
+    "key": "series_655",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "14 DE JULHO"
+  },
+  {
+    "key": "series_656",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "A. VERMELHA"
+  },
+  {
+    "key": "series_657",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "A. VERMELHA"
+  },
+  {
+    "key": "series_658",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "AIMORES"
+  },
+  {
+    "key": "series_659",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "AIMORES"
+  },
+  {
+    "key": "series_660",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "ANTA"
+  },
+  {
+    "key": "series_661",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "ANTA"
+  },
+  {
+    "key": "series_662",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "APOLONIO SALES"
+  },
+  {
+    "key": "series_663",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "APOLONIO SALES"
+  },
+  {
+    "key": "series_664",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "B. BONITA"
+  },
+  {
+    "key": "series_665",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "B. BONITA"
+  },
+  {
+    "key": "series_666",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "B.COQUEIROS"
+  },
+  {
+    "key": "series_667",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "B.COQUEIROS"
+  },
+  {
+    "key": "series_668",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "BAGUARI"
+  },
+  {
+    "key": "series_669",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "BAGUARI"
+  },
+  {
+    "key": "series_670",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "BAIXO IGUACU"
+  },
+  {
+    "key": "series_671",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "BAIXO IGUACU"
+  },
+  {
+    "key": "series_672",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "BALBINA"
+  },
+  {
+    "key": "series_673",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "BALBINA"
+  },
+  {
+    "key": "series_674",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "BARIRI"
+  },
+  {
+    "key": "series_675",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "BARIRI"
+  },
+  {
+    "key": "series_676",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "BARRA BRAUNA"
+  },
+  {
+    "key": "series_677",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "BARRA BRAUNA"
+  },
+  {
+    "key": "series_678",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "BARRA GRANDE"
+  },
+  {
+    "key": "series_679",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "BARRA GRANDE"
+  },
+  {
+    "key": "series_680",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "BATALHA"
+  },
+  {
+    "key": "series_681",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "BATALHA"
+  },
+  {
+    "key": "series_682",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "BELO MONTE"
+  },
+  {
+    "key": "series_683",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "BELO MONTE"
+  },
+  {
+    "key": "series_684",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "BLANG"
+  },
+  {
+    "key": "series_685",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "BLANG"
+  },
+  {
+    "key": "series_686",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "BOA ESPERANÇA"
+  },
+  {
+    "key": "series_687",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "BOA ESPERANÇA"
+  },
+  {
+    "key": "series_688",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "C. DOURADA"
+  },
+  {
+    "key": "series_689",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "C. DOURADA"
+  },
+  {
+    "key": "series_690",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "C.BRANCO-1"
+  },
+  {
+    "key": "series_691",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "C.BRANCO-1"
+  },
+  {
+    "key": "series_692",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "C.BRANCO-2"
+  },
+  {
+    "key": "series_693",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "C.BRANCO-2"
+  },
+  {
+    "key": "series_694",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "CACHOEIRA CALDEIRAO"
+  },
+  {
+    "key": "series_695",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "CACHOEIRA CALDEIRAO"
+  },
+  {
+    "key": "series_696",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "CACONDE"
+  },
+  {
+    "key": "series_697",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "CACONDE"
+  },
+  {
+    "key": "series_698",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "CACU"
+  },
+  {
+    "key": "series_699",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "CACU"
+  },
+  {
+    "key": "series_700",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "CAMARGOS"
+  },
+  {
+    "key": "series_701",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "CAMARGOS"
+  },
+  {
+    "key": "series_702",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "CAMPOS NOVOS"
+  },
+  {
+    "key": "series_703",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "CAMPOS NOVOS"
+  },
+  {
+    "key": "series_704",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "CANA BRAVA"
+  },
+  {
+    "key": "series_705",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "CANA BRAVA"
+  },
+  {
+    "key": "series_706",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "CANASTRA"
+  },
+  {
+    "key": "series_707",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "CANASTRA"
+  },
+  {
+    "key": "series_708",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "CANDONGA"
+  },
+  {
+    "key": "series_709",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "CANDONGA"
+  },
+  {
+    "key": "series_710",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "CANOAS I"
+  },
+  {
+    "key": "series_711",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "CANOAS I"
+  },
+  {
+    "key": "series_712",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "CANOAS II"
+  },
+  {
+    "key": "series_713",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "CANOAS II"
+  },
+  {
+    "key": "series_714",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "CAPIVARA"
+  },
+  {
+    "key": "series_715",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "CAPIVARA"
+  },
+  {
+    "key": "series_716",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "CASTRO ALVES"
+  },
+  {
+    "key": "series_717",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "CASTRO ALVES"
+  },
+  {
+    "key": "series_718",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "CHAVANTES"
+  },
+  {
+    "key": "series_719",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "CHAVANTES"
+  },
+  {
+    "key": "series_720",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "COARACY NUNES"
+  },
+  {
+    "key": "series_721",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "COARACY NUNES"
+  },
+  {
+    "key": "series_722",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "COLIDER"
+  },
+  {
+    "key": "series_723",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "COLIDER"
+  },
+  {
+    "key": "series_724",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "CORUMBA"
+  },
+  {
+    "key": "series_725",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "CORUMBA"
+  },
+  {
+    "key": "series_726",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "CORUMBA-3"
+  },
+  {
+    "key": "series_727",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "CORUMBA-3"
+  },
+  {
+    "key": "series_728",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "CORUMBA-4"
+  },
+  {
+    "key": "series_729",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "CORUMBA-4"
+  },
+  {
+    "key": "series_730",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "CURUA-UNA"
+  },
+  {
+    "key": "series_731",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "CURUA-UNA"
+  },
+  {
+    "key": "series_732",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "D. FRANCISCA"
+  },
+  {
+    "key": "series_733",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "D. FRANCISCA"
+  },
+  {
+    "key": "series_734",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "DARDANELOS"
+  },
+  {
+    "key": "series_735",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "DARDANELOS"
+  },
+  {
+    "key": "series_736",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "DIVISA"
+  },
+  {
+    "key": "series_737",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "DIVISA"
+  },
+  {
+    "key": "series_738",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "E. DA CUNHA"
+  },
+  {
+    "key": "series_739",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "E. DA CUNHA"
+  },
+  {
+    "key": "series_740",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "EMBORCAÇÃO"
+  },
+  {
+    "key": "series_741",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "EMBORCAÇÃO"
+  },
+  {
+    "key": "series_742",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "ERNESTINA"
+  },
+  {
+    "key": "series_743",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "ERNESTINA"
+  },
+  {
+    "key": "series_744",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "ESPORA"
+  },
+  {
+    "key": "series_745",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "ESPORA"
+  },
+  {
+    "key": "series_746",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "ESTREITO"
+  },
+  {
+    "key": "series_747",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "ESTREITO"
+  },
+  {
+    "key": "series_748",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "FERREIRA GOMES"
+  },
+  {
+    "key": "series_749",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "FERREIRA GOMES"
+  },
+  {
+    "key": "series_750",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "FOZ CHAPECO"
+  },
+  {
+    "key": "series_751",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "FOZ CHAPECO"
+  },
+  {
+    "key": "series_752",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "FOZ DO RIO CLARO"
+  },
+  {
+    "key": "series_753",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "FOZ DO RIO CLARO"
+  },
+  {
+    "key": "series_754",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "FUNDÃO"
+  },
+  {
+    "key": "series_755",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "FUNDÃO"
+  },
+  {
+    "key": "series_756",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "FUNIL"
+  },
+  {
+    "key": "series_757",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "FUNIL"
+  },
+  {
+    "key": "series_758",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "FUNIL-MG"
+  },
+  {
+    "key": "series_759",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "FUNIL-MG"
+  },
+  {
+    "key": "series_760",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "FURNAS"
+  },
+  {
+    "key": "series_761",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "FURNAS"
+  },
+  {
+    "key": "series_762",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "G. B. MUNHOZ"
+  },
+  {
+    "key": "series_763",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "G. B. MUNHOZ"
+  },
+  {
+    "key": "series_764",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "G. P. SOUZA"
+  },
+  {
+    "key": "series_765",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "G. P. SOUZA"
+  },
+  {
+    "key": "series_766",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "GARIBALDI"
+  },
+  {
+    "key": "series_767",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "GARIBALDI"
+  },
+  {
+    "key": "series_768",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "GOV JAYME CANET JR"
+  },
+  {
+    "key": "series_769",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "GOV JAYME CANET JR"
+  },
+  {
+    "key": "series_770",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "GUAPORE"
+  },
+  {
+    "key": "series_771",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "GUAPORE"
+  },
+  {
+    "key": "series_772",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "GUILM. AMORIM"
+  },
+  {
+    "key": "series_773",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "GUILM. AMORIM"
+  },
+  {
+    "key": "series_774",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "I. SOLTEIRA"
+  },
+  {
+    "key": "series_775",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "I. SOLTEIRA"
+  },
+  {
+    "key": "series_776",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "IBITINGA"
+  },
+  {
+    "key": "series_777",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "IBITINGA"
+  },
+  {
+    "key": "series_778",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "IGARAPAVA"
+  },
+  {
+    "key": "series_779",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "IGARAPAVA"
+  },
+  {
+    "key": "series_780",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "ILHA POMBOS"
+  },
+  {
+    "key": "series_781",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "ILHA POMBOS"
+  },
+  {
+    "key": "series_782",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "IRAPE"
+  },
+  {
+    "key": "series_783",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "IRAPE"
+  },
+  {
+    "key": "series_784",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "ITAIPU"
+  },
+  {
+    "key": "series_785",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "ITAIPU"
+  },
+  {
+    "key": "series_786",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "ITAPEBI"
+  },
+  {
+    "key": "series_787",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "ITAPEBI"
+  },
+  {
+    "key": "series_788",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "ITAUBA"
+  },
+  {
+    "key": "series_789",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "ITAUBA"
+  },
+  {
+    "key": "series_790",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "ITIQUIRA I"
+  },
+  {
+    "key": "series_791",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "ITIQUIRA I"
+  },
+  {
+    "key": "series_792",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "ITUMBIARA"
+  },
+  {
+    "key": "series_793",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "ITUMBIARA"
+  },
+  {
+    "key": "series_794",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "ITUTINGA"
+  },
+  {
+    "key": "series_795",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "ITUTINGA"
+  },
+  {
+    "key": "series_796",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "ITÁ"
+  },
+  {
+    "key": "series_797",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "ITÁ"
+  },
+  {
+    "key": "series_798",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "JACUI"
+  },
+  {
+    "key": "series_799",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "JACUI"
+  },
+  {
+    "key": "series_800",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "JAGUARA"
+  },
+  {
+    "key": "series_801",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "JAGUARA"
+  },
+  {
+    "key": "series_802",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "JAGUARI"
+  },
+  {
+    "key": "series_803",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "JAGUARI"
+  },
+  {
+    "key": "series_804",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "JAURU"
+  },
+  {
+    "key": "series_805",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "JAURU"
+  },
+  {
+    "key": "series_806",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "JIRAU"
+  },
+  {
+    "key": "series_807",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "JIRAU"
+  },
+  {
+    "key": "series_808",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "JORDÃO"
+  },
+  {
+    "key": "series_809",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "JORDÃO"
+  },
+  {
+    "key": "series_810",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "JUPIA"
+  },
+  {
+    "key": "series_811",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "JUPIA"
+  },
+  {
+    "key": "series_812",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "JURUENA"
+  },
+  {
+    "key": "series_813",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "JURUENA"
+  },
+  {
+    "key": "series_814",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "JURUMIRIM"
+  },
+  {
+    "key": "series_815",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "JURUMIRIM"
+  },
+  {
+    "key": "series_816",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "L. C. BARRETO"
+  },
+  {
+    "key": "series_817",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "L. C. BARRETO"
+  },
+  {
+    "key": "series_818",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "LAJEADO"
+  },
+  {
+    "key": "series_819",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "LAJEADO"
+  },
+  {
+    "key": "series_820",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "LAJES"
+  },
+  {
+    "key": "series_821",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "LAJES"
+  },
+  {
+    "key": "series_822",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "LIMOEIRO"
+  },
+  {
+    "key": "series_823",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "LIMOEIRO"
+  },
+  {
+    "key": "series_824",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "LUIZ GONZAGA"
+  },
+  {
+    "key": "series_825",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "LUIZ GONZAGA"
+  },
+  {
+    "key": "series_826",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "M. MORAES"
+  },
+  {
+    "key": "series_827",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "M. MORAES"
+  },
+  {
+    "key": "series_828",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "MACHADINHO"
+  },
+  {
+    "key": "series_829",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "MACHADINHO"
+  },
+  {
+    "key": "series_830",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "MANSO"
+  },
+  {
+    "key": "series_831",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "MANSO"
+  },
+  {
+    "key": "series_832",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "MARIMBONDO"
+  },
+  {
+    "key": "series_833",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "MARIMBONDO"
+  },
+  {
+    "key": "series_834",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "MASCARENHAS"
+  },
+  {
+    "key": "series_835",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "MASCARENHAS"
+  },
+  {
+    "key": "series_836",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "MIRANDA"
+  },
+  {
+    "key": "series_837",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "MIRANDA"
+  },
+  {
+    "key": "series_838",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "MONJOLINHO"
+  },
+  {
+    "key": "series_839",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "MONJOLINHO"
+  },
+  {
+    "key": "series_840",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "MONTE CLARO"
+  },
+  {
+    "key": "series_841",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "MONTE CLARO"
+  },
+  {
+    "key": "series_842",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "N. AVANHANDAVA"
+  },
+  {
+    "key": "series_843",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "N. AVANHANDAVA"
+  },
+  {
+    "key": "series_844",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "NOVA PONTE"
+  },
+  {
+    "key": "series_845",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "NOVA PONTE"
+  },
+  {
+    "key": "series_846",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "OURINHOS"
+  },
+  {
+    "key": "series_847",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "OURINHOS"
+  },
+  {
+    "key": "series_848",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "P. AFONSO 1,2,3"
+  },
+  {
+    "key": "series_849",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "P. AFONSO 1,2,3"
+  },
+  {
+    "key": "series_850",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "P. AFONSO 4"
+  },
+  {
+    "key": "series_851",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "P. AFONSO 4"
+  },
+  {
+    "key": "series_852",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "P. COLOMBIA"
+  },
+  {
+    "key": "series_853",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "P. COLOMBIA"
+  },
+  {
+    "key": "series_854",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "PARAIBUNA"
+  },
+  {
+    "key": "series_855",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "PARAIBUNA"
+  },
+  {
+    "key": "series_856",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "PARANAPANEMA"
+  },
+  {
+    "key": "series_857",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "PARANAPANEMA"
+  },
+  {
+    "key": "series_858",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "PASSO FUNDO"
+  },
+  {
+    "key": "series_859",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "PASSO FUNDO"
+  },
+  {
+    "key": "series_860",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "PASSO REAL"
+  },
+  {
+    "key": "series_861",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "PASSO REAL"
+  },
+  {
+    "key": "series_862",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "PASSO SAO JOAO"
+  },
+  {
+    "key": "series_863",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "PASSO SAO JOAO"
+  },
+  {
+    "key": "series_864",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "PEDRA DO CAVALO"
+  },
+  {
+    "key": "series_865",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "PEDRA DO CAVALO"
+  },
+  {
+    "key": "series_866",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "PEIXE ANGICAL"
+  },
+  {
+    "key": "series_867",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "PEIXE ANGICAL"
+  },
+  {
+    "key": "series_868",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "PEREIRA PASSOS"
+  },
+  {
+    "key": "series_869",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "PEREIRA PASSOS"
+  },
+  {
+    "key": "series_870",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "PICADA"
+  },
+  {
+    "key": "series_871",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "PICADA"
+  },
+  {
+    "key": "series_872",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "PIMENTAL"
+  },
+  {
+    "key": "series_873",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "PIMENTAL"
+  },
+  {
+    "key": "series_874",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "PIRAJU"
+  },
+  {
+    "key": "series_875",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "PIRAJU"
+  },
+  {
+    "key": "series_876",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "PONTE DE PEDRA"
+  },
+  {
+    "key": "series_877",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "PONTE DE PEDRA"
+  },
+  {
+    "key": "series_878",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "PORTO ESTRELA"
+  },
+  {
+    "key": "series_879",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "PORTO ESTRELA"
+  },
+  {
+    "key": "series_880",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "PORTO PRIMAVERA"
+  },
+  {
+    "key": "series_881",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "PORTO PRIMAVERA"
+  },
+  {
+    "key": "series_882",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "PROMISSÃO"
+  },
+  {
+    "key": "series_883",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "PROMISSÃO"
+  },
+  {
+    "key": "series_884",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "QUEBRA QUEIXO"
+  },
+  {
+    "key": "series_885",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "QUEBRA QUEIXO"
+  },
+  {
+    "key": "series_886",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "QUEIMADO"
+  },
+  {
+    "key": "series_887",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "QUEIMADO"
+  },
+  {
+    "key": "series_888",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "RETIRO BAIXO"
+  },
+  {
+    "key": "series_889",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "RETIRO BAIXO"
+  },
+  {
+    "key": "series_890",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "RIO BONITO"
+  },
+  {
+    "key": "series_891",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "RIO BONITO"
+  },
+  {
+    "key": "series_892",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "RONDON II"
+  },
+  {
+    "key": "series_893",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "RONDON II"
+  },
+  {
+    "key": "series_894",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "ROSAL"
+  },
+  {
+    "key": "series_895",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "ROSAL"
+  },
+  {
+    "key": "series_896",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "ROSANA"
+  },
+  {
+    "key": "series_897",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "ROSANA"
+  },
+  {
+    "key": "series_898",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "S.DO FACÃO"
+  },
+  {
+    "key": "series_899",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "S.DO FACÃO"
+  },
+  {
+    "key": "series_900",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "S.R.VERDINHO"
+  },
+  {
+    "key": "series_901",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "S.R.VERDINHO"
+  },
+  {
+    "key": "series_902",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "SA CARVALHO"
+  },
+  {
+    "key": "series_903",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "SA CARVALHO"
+  },
+  {
+    "key": "series_904",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "SALTO"
+  },
+  {
+    "key": "series_905",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "SALTO"
+  },
+  {
+    "key": "series_906",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "SALTO APIACAS"
+  },
+  {
+    "key": "series_907",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "SALTO APIACAS"
+  },
+  {
+    "key": "series_908",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "SALTO CAXIAS"
+  },
+  {
+    "key": "series_909",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "SALTO CAXIAS"
+  },
+  {
+    "key": "series_910",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "SALTO GRANDE CM"
+  },
+  {
+    "key": "series_911",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "SALTO GRANDE CM"
+  },
+  {
+    "key": "series_912",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "SALTO GRANDE CS"
+  },
+  {
+    "key": "series_913",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "SALTO GRANDE CS"
+  },
+  {
+    "key": "series_914",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "SALTO OSORIO"
+  },
+  {
+    "key": "series_915",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "SALTO OSORIO"
+  },
+  {
+    "key": "series_916",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "SALTO PILAO"
+  },
+  {
+    "key": "series_917",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "SALTO PILAO"
+  },
+  {
+    "key": "series_918",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "SALTO RS"
+  },
+  {
+    "key": "series_919",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "SALTO RS"
+  },
+  {
+    "key": "series_920",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "SALTO SANTIAGO"
+  },
+  {
+    "key": "series_921",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "SALTO SANTIAGO"
+  },
+  {
+    "key": "series_922",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "SAMUEL"
+  },
+  {
+    "key": "series_923",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "SAMUEL"
+  },
+  {
+    "key": "series_924",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "SANTA BRANCA"
+  },
+  {
+    "key": "series_925",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "SANTA BRANCA"
+  },
+  {
+    "key": "series_926",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "SANTA CECILIA"
+  },
+  {
+    "key": "series_927",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "SANTA CECILIA"
+  },
+  {
+    "key": "series_928",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "SANTA CLARA-PR"
+  },
+  {
+    "key": "series_929",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "SANTA CLARA-PR"
+  },
+  {
+    "key": "series_930",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "SANTANA"
+  },
+  {
+    "key": "series_931",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "SANTANA"
+  },
+  {
+    "key": "series_932",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "SANTO ANTONIO"
+  },
+  {
+    "key": "series_933",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "SANTO ANTONIO"
+  },
+  {
+    "key": "series_934",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "SAO DOMINGOS"
+  },
+  {
+    "key": "series_935",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "SAO DOMINGOS"
+  },
+  {
+    "key": "series_936",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "SAO JOSE"
+  },
+  {
+    "key": "series_937",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "SAO JOSE"
+  },
+  {
+    "key": "series_938",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "SAO MANOEL"
+  },
+  {
+    "key": "series_939",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "SAO MANOEL"
+  },
+  {
+    "key": "series_940",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "SAO ROQUE"
+  },
+  {
+    "key": "series_941",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "SAO ROQUE"
+  },
+  {
+    "key": "series_942",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "SAO SALVADOR"
+  },
+  {
+    "key": "series_943",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "SAO SALVADOR"
+  },
+  {
+    "key": "series_944",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "SEGREDO"
+  },
+  {
+    "key": "series_945",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "SEGREDO"
+  },
+  {
+    "key": "series_946",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "SERRA DA MESA"
+  },
+  {
+    "key": "series_947",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "SERRA DA MESA"
+  },
+  {
+    "key": "series_948",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "SIMPLICIO"
+  },
+  {
+    "key": "series_949",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "SIMPLICIO"
+  },
+  {
+    "key": "series_950",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "SINOP"
+  },
+  {
+    "key": "series_951",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "SINOP"
+  },
+  {
+    "key": "series_952",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "SOBRADINHO"
+  },
+  {
+    "key": "series_953",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "SOBRADINHO"
+  },
+  {
+    "key": "series_954",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "SOBRAGI"
+  },
+  {
+    "key": "series_955",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "SOBRAGI"
+  },
+  {
+    "key": "series_956",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "STA.CLARA-MG"
+  },
+  {
+    "key": "series_957",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "STA.CLARA-MG"
+  },
+  {
+    "key": "series_958",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "STO ANTONIO DO JARI"
+  },
+  {
+    "key": "series_959",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "STO ANTONIO DO JARI"
+  },
+  {
+    "key": "series_960",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "SUIÇA"
+  },
+  {
+    "key": "series_961",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "SUIÇA"
+  },
+  {
+    "key": "series_962",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "SÃO SIMÃO"
+  },
+  {
+    "key": "series_963",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "SÃO SIMÃO"
+  },
+  {
+    "key": "series_964",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "TAQUARUÇU"
+  },
+  {
+    "key": "series_965",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "TAQUARUÇU"
+  },
+  {
+    "key": "series_966",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "TELES PIRES"
+  },
+  {
+    "key": "series_967",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "TELES PIRES"
+  },
+  {
+    "key": "series_968",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "TOCOS"
+  },
+  {
+    "key": "series_969",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "TOCOS"
+  },
+  {
+    "key": "series_970",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "TRÊS IRMÃOS"
+  },
+  {
+    "key": "series_971",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "TRÊS IRMÃOS"
+  },
+  {
+    "key": "series_972",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "TRÊS MARIAS"
+  },
+  {
+    "key": "series_973",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "TRÊS MARIAS"
+  },
+  {
+    "key": "series_974",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "TUCURUI"
+  },
+  {
+    "key": "series_975",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "TUCURUI"
+  },
+  {
+    "key": "series_976",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "VIGARIO"
+  },
+  {
+    "key": "series_977",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "VIGARIO"
+  },
+  {
+    "key": "series_978",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "VOLTA GRANDE"
+  },
+  {
+    "key": "series_979",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "VOLTA GRANDE"
+  },
+  {
+    "key": "series_980",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "reservoir": "XINGO"
+  },
+  {
+    "key": "series_981",
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "reservoir": "XINGO"
+  }
+]

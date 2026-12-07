@@ -1,0 +1,19 @@
+--- access_before_data_efficiency.tex
++++ access.tex
+@@ -877,6 +877,16 @@
+ \label{fig:manso-transfer-forecasts}
+ \end{figure*}
+ 
++\subsubsection{Reduced Target Training History}
++
++\begin{revisionblock}
++We repeat the three-strategy comparison on all six targets with three paired seeds, retaining the most recent 10\%, 25\%, 50\%, 75\%, or 100\% of the 4,488 training observations. Each training window, including its lookback, lies within the retained interval. Graph sources remain fixed, correlation sources are selected on the retained interval, and source pretraining uses the full source training prefix for 20 epochs. The 1,119 selection and 1,399 scoring windows remain unchanged. We compare 20 target epochs with a sensitivity analysis using 180 target updates and 88,680 example presentations at every fraction.
++
++With 20 target epochs, the smallest tested history fractions at which graph transfer's mean scoring MSE is at most the full-history scratch mean are 50\% for {\'A}gua Vermelha, Barra Bonita, Funil, and Capivara; 75\% for Jurumirim; and 100\% for Caconde. These correspond to observed reductions of 50\%, 25\%, and 0\% in target fitting history, respectively. At these fractions, the block-72 paired difference interval is below zero for Funil and includes zero for the other five targets. At 50\% history, graph transfer reduces mean MSE relative to scratch using the same history by 43.9--70.7\% across the six targets.
++
++With 180 target updates, the corresponding same-history MSE reductions at 50\% history are 1.3--45.6\%. The paired 95\% difference intervals are below zero for Caconde, Funil, and Capivara at all three block lengths (24, 72, and 168). Scratch also reaches its full-history mean with reduced history on four targets under this budget. The history reductions refer to target fitting, with selection data and source histories held fixed.
++\end{revisionblock}
++
+ \section{Conclusion} \label{sec6}
+ 
+ \begin{revisionblock}

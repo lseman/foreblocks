@@ -1,0 +1,122 @@
+{
+  "status": "complete",
+  "alpha": 0.05,
+  "adf": {
+    "regression": "c",
+    "maxlag": 48,
+    "autolag": "AIC",
+    "null": "unit root"
+  },
+  "kpss": {
+    "regression": "c",
+    "nlags": "auto",
+    "null": "level stationarity",
+    "p_value_limits": "Statsmodels tabulates p in [0.01,0.1]; bounds are retained, not exact extreme p-values."
+  },
+  "interpretation": "Per-series nominal 5% diagnostics. Consistent means ADF rejects unit root and KPSS does not reject level stationarity; not a proof. ADF BH q-values are additional within-scope/stage sensitivity, not a fix for Granger lag search. KPSS p-values are not BH-adjusted because tail bounds are censored.",
+  "scope": "Graph reconstructed directly from chronological notebook analyzer alignment and EWT detrending. Full graph processing is descriptive over its full supplied interval. Graph training-only reconstruction uses first 4488 aligned observations and refits EWT/scaling only there. Forecast arrays preserve the saved sample order; those tests do not establish calendar-time stationarity or stationarity of graph inputs.",
+  "preprocessing": "Remove EWT1D component0, N=5; standardize residual; graph SG49/order3/interp; forecast SG48/order3/interp. No extra differencing. RevIN not applied to these tests.",
+  "scipy": "1.18.1",
+  "statsmodels": "0.15.0",
+  "numpy": "2.5.5",
+  "pandas": "3.1.2",
+  "hashes": {
+    "curt_copy_2.ipynb": "aa4018ac66b3e48f675fc97a6a33381511e8fde646d33b7990d6b6ee7a2d54f9",
+    "reviewer_response/physical_units_audit/recovered_source/dados_hidrologicos_ho_all.pkl": "6d32f6e3dcac87512dc40a3ddc0c0d568ab034d73bcbba599488f2e806b6acd7",
+    "reviewer_response/physical_units_audit/recovered_source/custom_ewt.py": "f74ed017e54a7030ddeaa2a0c39da63c6498cb9201b815ca17ebe4420d5986a3",
+    "time_series_dict.pkl": "2510894dec6a6d7cbcaa577d6073b2044061f65a9d3b76dba13056f0ac528a4f"
+  },
+  "aligned_graph_samples": 6959,
+  "aligned_graph_reservoirs": 168,
+  "graph_dates": [
+    "2025-01-01 02:00:00",
+    "2025-11-28 09:00:00"
+  ],
+  "training_graph_samples": 4488,
+  "training_graph_dates": [
+    "2025-01-01 02:00:00",
+    "2025-08-02 16:00:00"
+  ],
+  "summary": [
+    {
+      "scope": "forecast_saved_order",
+      "stage": "post_ewt",
+      "total": 164,
+      "valid": 164,
+      "failed": 0,
+      "classifications": {
+        "consistent_with_stationarity": 164
+      },
+      "adf_rejects": 164,
+      "kpss_rejects": 0,
+      "consistent_after_adf_bh": 164
+    },
+    {
+      "scope": "forecast_saved_order",
+      "stage": "post_ewt_sg48",
+      "total": 164,
+      "valid": 164,
+      "failed": 0,
+      "classifications": {
+        "consistent_with_stationarity": 162,
+        "inconclusive_neither_rejects": 2
+      },
+      "adf_rejects": 162,
+      "kpss_rejects": 0,
+      "consistent_after_adf_bh": 162
+    },
+    {
+      "scope": "graph_full",
+      "stage": "post_ewt",
+      "total": 168,
+      "valid": 164,
+      "failed": 4,
+      "classifications": {
+        "consistent_with_stationarity": 164
+      },
+      "adf_rejects": 164,
+      "kpss_rejects": 0,
+      "consistent_after_adf_bh": 164
+    },
+    {
+      "scope": "graph_full",
+      "stage": "post_ewt_sg49",
+      "total": 168,
+      "valid": 164,
+      "failed": 4,
+      "classifications": {
+        "consistent_with_stationarity": 164
+      },
+      "adf_rejects": 164,
+      "kpss_rejects": 0,
+      "consistent_after_adf_bh": 164
+    },
+    {
+      "scope": "graph_training",
+      "stage": "post_ewt",
+      "total": 168,
+      "valid": 163,
+      "failed": 5,
+      "classifications": {
+        "consistent_with_stationarity": 163
+      },
+      "adf_rejects": 163,
+      "kpss_rejects": 0,
+      "consistent_after_adf_bh": 163
+    },
+    {
+      "scope": "graph_training",
+      "stage": "post_ewt_sg49",
+      "total": 168,
+      "valid": 163,
+      "failed": 5,
+      "classifications": {
+        "consistent_with_stationarity": 163
+      },
+      "adf_rejects": 163,
+      "kpss_rejects": 0,
+      "consistent_after_adf_bh": 163
+    }
+  ],
+  "test_rows": 1000
+}

@@ -1,0 +1,98 @@
+NUMERICAL MANUSCRIPT AUDIT — 2026-12-05
+Scope: current access.tex and revised_ablation_results.tex versus frozen arrays,
+training records, analysis CSVs, source-selection data, and historical baselines.
+No manuscript changes or training runs were made in this audit.
+
+REPRODUCIBLE CHECK
+/tmp/transfer-paper-repro-env/bin/python reviewer_response/manuscript_revision/outputs/verify_results_audit.py
+This read-only verifier recomputes all90 ablation/sensitivity observations and54
+transfer target runs; reproduces the2 reported ablation intervals and all36
+transfer confidence intervals. It loads only NumPy/pandas and extracts the exact
+bootstrap functions with AST to avoid importing training code.
+Audit also inspected transfer records and independently reran source selection,
+checkpoint selection/initialization hashes, convergence epochs and split alignment.
+
+1. ABLATION RESULTS — VERIFIED
+All90 observations in figures/revised_model_observations.csv recompute from their
+listed NPZ sources. Every scored prediction/target array has shape1388x5x1; all
+configurations have common targets. MSE mean ± sample SD (10 seeds):
+Proposed      0.006747815437 ± 0.000494480204
+No centering  0.008344245896 ± 0.001077971271
+No MSConv     0.006940642167 ± 0.000415336500
+No RevIN      0.007526608969 ± 0.000366862789
+Proposed mean per-run RMSE0.082092771288; MAE0.025623686170.
+Reductions versus no-centering, no-MSConv, no-RevIN:19.1321%,2.7782%,10.3472%.
+Block72,2000-draw paired95% intervals:
+Proposed minus no centering [-0.00425925,-0.00011838]
+Proposed minus no MSConv [-0.00100126,0.00039300]
+All current rounded metrics, percentage reductions and interval endpoints match.
+
+EXACT ABLATION SPLIT — CORRECT DOCUMENTATION REQUIRED
+Input has7014 values. L50/H5 creates6960 windows, split int(.8*6960)=5568 train
+windows and1392 initial validation windows. Zero-based forecast origins:
+training50–5617; union of training target timestamps50–5621.
+Initial validation origins5618–5621 are purged (four boundary-overlapping origins).
+Scored validation origins5622–7009 inclusive =1388; target timestamps5622–7013.
+Independently checked saved NPZ targets against raw sliding windows.
+This is80/20 of windows, NOT80/20 of raw observation indices.
+Source: transfer.ipynb make_loaders_from_1d; anchor_study.py;
+msconv_optimization/identity_study.py Checkpoint; anchor_run1/*.npz.
+
+2. STRUCTURAL SENSITIVITY — VERIFIED BUT OMITTED FROM ACTIVE RESULTS
+All configurations use10 paired seeds/20 epochs; fixed S5/mixer-on is proposed.
+S, mixer off mean, mixer off SD, mixer on mean, mixer on SD
+3,0.006906859,0.000542078,0.006802657,0.000438175
+4,0.006902100,0.000552389,0.006766397,0.000498761
+5,0.006895219,0.000565424,0.006747815,0.000494480
+Manuscript methods mention structural sensitivity, but active result input does
+not include its figure/table. Existing revised_msconv_sensitivity.pdf and
+revised_model_summary.csv are grounded in these90 verified observations.
+Suggested concise descriptive result: mean MSE ranges0.006748–0.006907 across
+three to five scales and mixer settings. Do not infer significance from means.
+
+3. TRANSFER RESULTS — VERIFIED
+Independently recomputed27 scored target runs/group (54 total). Every array is
+1399x5x1. Origins5611–7009 exactly match raw target values at o+[0..4].
+Saved summary mean and sample SD match independently recomputed scores.
+Train/selection/scoring window counts4434/1119/1399 match stated raw boundaries.
+All39 records/group have20-epoch curves; selected epoch equals minimum selection
+MSE; every transferred initial hash matches the corresponding immutable source.
+All36 published transfer bootstrap intervals reproduced numerically.
+All table metrics, percentage reductions, paired wins, interval statements,
+reported timings and convergence ranges agree with saved artifacts.
+Group1 graph MSE reductions:10.8518%,15.0457%,0.71496%; wins3/3,3/3,1/3.
+Group2: Jurumirim9.26432%,Funil18.27634%,Capivara37.94485%; all3/3 wins.
+Threshold epochs: group1 graph3–12/correlation4–9; group2 graph4–15/correlation4–12.
+Training-prefix correlation-source selection independently yields160 candidates:
+Agua Vermelha -> Marimbondo abs rho0.799374724
+Barra Bonita -> Jurumirim0.678732346
+Caconde -> Sao Simao0.992020521
+Jurumirim -> Furnas0.940697158
+Funil -> Agua Vermelha0.669135985
+Capivara -> Chavantes0.847686057
+Sources: compact_transfer and second_transfer/run1/{manifest.json,runs.jsonl,*.npz};
+analysis/{summary.csv,comparisons.csv,timing.csv,convergence.csv,paired_intervals.csv};
+time_series_dict.pkl; msconv_regime_study/analyze.py block_bootstrap.
+
+4. BASELINE COMPARISON — PROVENANCE DISTINCT FROM MATCHED CURRENT EXPERIMENT
+All20 comparator metric rows trace to original saved notebook cell11 output:
+reproduction/cell_11_outputs.txt lines719–738; paper_baseline_reference.json.
+EVERY original row reports N_Points1400. These are individual lead-level forecast
+values, NOT1400 origins: horizon5, default step_size5, n_windows=test_len//5 give
+280 nonoverlapping forecast windows and1400 forecast values.
+Original NeuralForecast invocation max_steps5; proposed current model20 epochs,
+1388 overlapping origins/6940 forecast values and10 separately scored models.
+Current table contains a protocol note but does not specify these differences.
+Keep concrete protocol distinctions; do not imply a matched superiority result.
+Original baseline metadata: start_date2018-01-01/freqD on saved arrays. A subsequent
+NeuralForecast3.4.0 replay produces12/20 original MSEs to four decimals; table is
+traceable to original output, not a fully exact contemporary replay.
+Sources: reproduction/cell_11_source.txt; cell_11_outputs.txt;
+CURRENT_API_REPRODUCTION.txt; baseline_reproduction_comparison.csv;
+historical_code/f990a57/foreblocks/evaluation/benchmark.py run/default step_size.
+
+BOTTOM LINE
+No arithmetic/reporting discrepancy found in current ablation or transfer numbers.
+Concrete documentation corrections: ablation split by windows vs raw samples;
+state baseline280 origins/1400 values and5-step budget separately; include existing
+structural sensitivity evidence if the methods continue to describe its analysis.

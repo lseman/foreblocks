@@ -1,0 +1,27 @@
+Separate-interval graph diagnostic
+
+
+
+Completed on timestamp-sorted archived raw useful-volume observations; this is a separate robustness study, not a rerun of the paper forecasting models.
+
+First differences, no interpolation or centered smoothing, discovery-only scaling. Missing raw observations retained as missing; incomplete lagged regression rows excluded. Lags refer to retained samples, not necessarily clock hours.
+
+Discovery: 2025-01-01 03:00:00 through 2025-05-09 05:00:00. Confirmation raw interval: 2025-05-09 06:00:00 through 2025-08-02 16:00:00. The difference crossing the boundary is excluded; each interval loses 48 further rows to lag construction.
+
+149 eligible series; eligibility is chosen on discovery data only. Top-10-neighbor union supplies 2404 directed candidates. Correlation screening uses +/-300 retained lags. Discovery minimum-F-p lag (1..48) is frozen separately for each direction. One confirmation F-test per candidate; BH applied only to these confirmation p-values at q<=0.01. No confirmation-driven lag search.
+
+724 confirmed directed edges. JUPIA has the highest weighted out-strength. Serra do Facao ranks 83 with one confirmed outgoing edge (weight 0.353030). With the original-style top-500 cap followed by weight>=0.12, 492 edges remain; JUPIA remains first and Serra do Facao has no retained outgoing edges. The alphabetical rank assigned to zero-strength ties is not substantive.
+
+The analysis does not support claiming that Serra do Facao remains the strongest source under this diagnostic. It changes chronology/preprocessing as well as separating graph discovery and confirmation; differences cannot be attributed solely to interval stability.
+
+Pairwise Granger tests do not condition on rainfall, inflows, releases, dispatch, or coordinated reservoir operation. These can produce common drivers or coordinated responses; confirmed links remain directed predictive associations, not identified physical causal effects. Separate intervals do not eliminate confounding.
+
+
+
+Review-ready wording:
+
+We performed an additional chronological, separate-interval graph analysis on raw useful-volume increments. Candidate neighbors and lag orders were selected in the earlier interval and frozen before confirmation testing in the later interval, with Benjamini–Hochberg adjustment across the confirmation tests. Of 2,404 directed candidates from 149 eligible series, 724 links met q<=0.01. Jupia had the highest weighted out-strength; Serra do Facao did not retain the leading rank. This is a separate robustness diagnostic with different preprocessing and does not establish stability of the original source choice. Shared rainfall and coordinated reservoir operations are potential confounders because the pairwise tests do not condition on those variables. We therefore interpret the links as directed predictive dependencies rather than identified physical causal effects.
+
+
+
+Verification: three numerical/missingness/boundary tests passed; confirmation BH values independently recomputed; no duplicate directed pairs. run1 is superseded: run2 additionally excludes the boundary-crossing first difference. Only run2 is reported.

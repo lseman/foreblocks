@@ -1,0 +1,355 @@
+{
+  "status": "complete",
+  "created": "2026-12-06T15:40:02.861261+00:00",
+  "fractions": [
+    0.1,
+    0.25,
+    0.5,
+    0.75,
+    1.0
+  ],
+  "groups": [
+    [
+      "facao",
+      "S.DO FACÃO",
+      [
+        "A. VERMELHA",
+        "B. BONITA",
+        "CACONDE"
+      ]
+    ],
+    [
+      "manso",
+      "MANSO",
+      [
+        "JURUMIRIM",
+        "FUNIL",
+        "CAPIVARA"
+      ]
+    ]
+  ],
+  "seeds": [
+    30100,
+    30101,
+    30102
+  ],
+  "conditions": [
+    {
+      "group": "facao",
+      "graph": "S.DO FACÃO",
+      "target": "A. VERMELHA",
+      "fraction": 0.1,
+      "start": 4040,
+      "end": 4488,
+      "correlation": "SANTO ANTONIO"
+    },
+    {
+      "group": "facao",
+      "graph": "S.DO FACÃO",
+      "target": "B. BONITA",
+      "fraction": 0.1,
+      "start": 4040,
+      "end": 4488,
+      "correlation": "STA.CLARA-MG"
+    },
+    {
+      "group": "facao",
+      "graph": "S.DO FACÃO",
+      "target": "CACONDE",
+      "fraction": 0.1,
+      "start": 4040,
+      "end": 4488,
+      "correlation": "ITUMBIARA"
+    },
+    {
+      "group": "facao",
+      "graph": "S.DO FACÃO",
+      "target": "A. VERMELHA",
+      "fraction": 0.25,
+      "start": 3366,
+      "end": 4488,
+      "correlation": "MARIMBONDO"
+    },
+    {
+      "group": "facao",
+      "graph": "S.DO FACÃO",
+      "target": "B. BONITA",
+      "fraction": 0.25,
+      "start": 3366,
+      "end": 4488,
+      "correlation": "SANTO ANTONIO"
+    },
+    {
+      "group": "facao",
+      "graph": "S.DO FACÃO",
+      "target": "CACONDE",
+      "fraction": 0.25,
+      "start": 3366,
+      "end": 4488,
+      "correlation": "SÃO SIMÃO"
+    },
+    {
+      "group": "facao",
+      "graph": "S.DO FACÃO",
+      "target": "A. VERMELHA",
+      "fraction": 0.5,
+      "start": 2244,
+      "end": 4488,
+      "correlation": "MARIMBONDO"
+    },
+    {
+      "group": "facao",
+      "graph": "S.DO FACÃO",
+      "target": "B. BONITA",
+      "fraction": 0.5,
+      "start": 2244,
+      "end": 4488,
+      "correlation": "PIMENTAL"
+    },
+    {
+      "group": "facao",
+      "graph": "S.DO FACÃO",
+      "target": "CACONDE",
+      "fraction": 0.5,
+      "start": 2244,
+      "end": 4488,
+      "correlation": "SÃO SIMÃO"
+    },
+    {
+      "group": "facao",
+      "graph": "S.DO FACÃO",
+      "target": "A. VERMELHA",
+      "fraction": 0.75,
+      "start": 1122,
+      "end": 4488,
+      "correlation": "MARIMBONDO"
+    },
+    {
+      "group": "facao",
+      "graph": "S.DO FACÃO",
+      "target": "B. BONITA",
+      "fraction": 0.75,
+      "start": 1122,
+      "end": 4488,
+      "correlation": "SANTO ANTONIO"
+    },
+    {
+      "group": "facao",
+      "graph": "S.DO FACÃO",
+      "target": "CACONDE",
+      "fraction": 0.75,
+      "start": 1122,
+      "end": 4488,
+      "correlation": "SÃO SIMÃO"
+    },
+    {
+      "group": "facao",
+      "graph": "S.DO FACÃO",
+      "target": "A. VERMELHA",
+      "fraction": 1.0,
+      "start": 0,
+      "end": 4488,
+      "correlation": "MARIMBONDO"
+    },
+    {
+      "group": "facao",
+      "graph": "S.DO FACÃO",
+      "target": "B. BONITA",
+      "fraction": 1.0,
+      "start": 0,
+      "end": 4488,
+      "correlation": "JURUMIRIM"
+    },
+    {
+      "group": "facao",
+      "graph": "S.DO FACÃO",
+      "target": "CACONDE",
+      "fraction": 1.0,
+      "start": 0,
+      "end": 4488,
+      "correlation": "SÃO SIMÃO"
+    },
+    {
+      "group": "manso",
+      "graph": "MANSO",
+      "target": "JURUMIRIM",
+      "fraction": 0.1,
+      "start": 4040,
+      "end": 4488,
+      "correlation": "ESPORA"
+    },
+    {
+      "group": "manso",
+      "graph": "MANSO",
+      "target": "FUNIL",
+      "fraction": 0.1,
+      "start": 4040,
+      "end": 4488,
+      "correlation": "B. BONITA"
+    },
+    {
+      "group": "manso",
+      "graph": "MANSO",
+      "target": "CAPIVARA",
+      "fraction": 0.1,
+      "start": 4040,
+      "end": 4488,
+      "correlation": "ITAIPU"
+    },
+    {
+      "group": "manso",
+      "graph": "MANSO",
+      "target": "JURUMIRIM",
+      "fraction": 0.25,
+      "start": 3366,
+      "end": 4488,
+      "correlation": "ESPORA"
+    },
+    {
+      "group": "manso",
+      "graph": "MANSO",
+      "target": "FUNIL",
+      "fraction": 0.25,
+      "start": 3366,
+      "end": 4488,
+      "correlation": "MARIMBONDO"
+    },
+    {
+      "group": "manso",
+      "graph": "MANSO",
+      "target": "CAPIVARA",
+      "fraction": 0.25,
+      "start": 3366,
+      "end": 4488,
+      "correlation": "JIRAU"
+    },
+    {
+      "group": "manso",
+      "graph": "MANSO",
+      "target": "JURUMIRIM",
+      "fraction": 0.5,
+      "start": 2244,
+      "end": 4488,
+      "correlation": "ESPORA"
+    },
+    {
+      "group": "manso",
+      "graph": "MANSO",
+      "target": "FUNIL",
+      "fraction": 0.5,
+      "start": 2244,
+      "end": 4488,
+      "correlation": "MARIMBONDO"
+    },
+    {
+      "group": "manso",
+      "graph": "MANSO",
+      "target": "CAPIVARA",
+      "fraction": 0.5,
+      "start": 2244,
+      "end": 4488,
+      "correlation": "JIRAU"
+    },
+    {
+      "group": "manso",
+      "graph": "MANSO",
+      "target": "JURUMIRIM",
+      "fraction": 0.75,
+      "start": 1122,
+      "end": 4488,
+      "correlation": "ESPORA"
+    },
+    {
+      "group": "manso",
+      "graph": "MANSO",
+      "target": "FUNIL",
+      "fraction": 0.75,
+      "start": 1122,
+      "end": 4488,
+      "correlation": "GOV JAYME CANET JR"
+    },
+    {
+      "group": "manso",
+      "graph": "MANSO",
+      "target": "CAPIVARA",
+      "fraction": 0.75,
+      "start": 1122,
+      "end": 4488,
+      "correlation": "CHAVANTES"
+    },
+    {
+      "group": "manso",
+      "graph": "MANSO",
+      "target": "JURUMIRIM",
+      "fraction": 1.0,
+      "start": 0,
+      "end": 4488,
+      "correlation": "FURNAS"
+    },
+    {
+      "group": "manso",
+      "graph": "MANSO",
+      "target": "FUNIL",
+      "fraction": 1.0,
+      "start": 0,
+      "end": 4488,
+      "correlation": "A. VERMELHA"
+    },
+    {
+      "group": "manso",
+      "graph": "MANSO",
+      "target": "CAPIVARA",
+      "fraction": 1.0,
+      "start": 0,
+      "end": 4488,
+      "correlation": "CHAVANTES"
+    }
+  ],
+  "sources": [
+    "A. VERMELHA",
+    "B. BONITA",
+    "CHAVANTES",
+    "ESPORA",
+    "FURNAS",
+    "GOV JAYME CANET JR",
+    "ITAIPU",
+    "ITUMBIARA",
+    "JIRAU",
+    "JURUMIRIM",
+    "MANSO",
+    "MARIMBONDO",
+    "PIMENTAL",
+    "S.DO FACÃO",
+    "SANTO ANTONIO",
+    "STA.CLARA-MG",
+    "SÃO SIMÃO"
+  ],
+  "budgets": [
+    "epochs",
+    "updates"
+  ],
+  "expected_target_fits": 540,
+  "expected_source_fits": 51,
+  "source_sha256": {
+    "/data/dev/foreblocks/transfer_learning/reviewer_response/data_efficiency/run.py": "5e6e2d9a8a3532537b1091c746ad2dda5a7f045678a15c94523e6091837162b6",
+    "/data/dev/foreblocks/transfer_learning/reviewer_response/data_efficiency/protocol.txt": "6ccc7a6171e2348841df0c7d0b19c24c9265f654465b35928d235ca6d357cf49",
+    "/data/dev/foreblocks/transfer_learning/reviewer_response/compact_transfer/run.py": "1636bfe2e290bd34abb43a01f63df41334fb67b18178940fa3140ce9524c2112",
+    "/data/dev/foreblocks/transfer_learning/reviewer_response/single_model_goal/single_model.py": "f82504a8e518e62b106839d5d0d081a0819e620c3d586c108836931ce19ec3f4",
+    "/data/dev/foreblocks/transfer_learning/reviewer_response/reproduction/new_api.py": "56d9ade1b1e049f63c2ade7bc5ecf9618f17d09564278ad70c7f6550c73e1e70",
+    "/data/dev/foreblocks/src/foreblocks/nn/heads/blocks/multiscale_conv_head.py": "b2b1c82f89987e2ee566ff5d6d721b8c28f9694bd547d9dde4e9910ec0334f8c",
+    "/data/dev/foreblocks/src/foreblocks/models/forecasting.py": "54c6e4e4a417b1047a465e4507e3e34714c7e236f8f1c9046e1ca75129425557",
+    "/data/dev/foreblocks/src/foreblocks/nn/transformer/runtime/decoding.py": "ba490ddab4d9b03d6e8da7334c95722693a7cd9caae67c6dc362626edacf4e4d",
+    "/data/dev/foreblocks/src/foreblocks/nn/attention/preparation/masking.py": "a657faccae0a9631248d7fa0692c7ef42460c777cdc2fee6de9ec9ec5f0f8aea"
+  },
+  "data_sha256": "2510894dec6a6d7cbcaa577d6073b2044061f65a9d3b76dba13056f0ac528a4f",
+  "library": "/data/dev/foreblocks/src/foreblocks/__init__.py",
+  "torch_version": "2.14.0+cu130",
+  "device": "NVIDIA GeForce RTX 5090",
+  "preprocessing_provenance_verified": false,
+  "graph_fitting_interval_verified": false,
+  "fixed_selection_windows": 1119,
+  "fixed_scoring_windows": 1399,
+  "source_epochs": 20,
+  "target_selection_checks": 20,
+  "completed": "2026-12-06T15:54:25.761028+00:00"
+}

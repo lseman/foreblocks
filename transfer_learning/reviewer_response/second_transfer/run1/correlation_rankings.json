@@ -1,0 +1,1928 @@
+{
+  "JURUMIRIM": [
+    {
+      "source": "FURNAS",
+      "absolute_correlation": 0.9406971584107972
+    },
+    {
+      "source": "CHAVANTES",
+      "absolute_correlation": 0.9350012642509185
+    },
+    {
+      "source": "CACONDE",
+      "absolute_correlation": 0.9326179225673553
+    },
+    {
+      "source": "PROMISSÃO",
+      "absolute_correlation": 0.9275622743388863
+    },
+    {
+      "source": "ESPORA",
+      "absolute_correlation": 0.9272703743324346
+    },
+    {
+      "source": "ITUMBIARA",
+      "absolute_correlation": 0.9159840217188888
+    },
+    {
+      "source": "SÃO SIMÃO",
+      "absolute_correlation": 0.9150091489713885
+    },
+    {
+      "source": "IRAPE",
+      "absolute_correlation": 0.9141004538230167
+    },
+    {
+      "source": "QUEIMADO",
+      "absolute_correlation": 0.909925532921389
+    },
+    {
+      "source": "RONDON II",
+      "absolute_correlation": 0.907386114532344
+    },
+    {
+      "source": "SOBRADINHO",
+      "absolute_correlation": 0.8934351940258751
+    },
+    {
+      "source": "MANSO",
+      "absolute_correlation": 0.8849575361426826
+    },
+    {
+      "source": "JAGUARI",
+      "absolute_correlation": 0.8719369337023829
+    },
+    {
+      "source": "SAMUEL",
+      "absolute_correlation": 0.8511182364620008
+    },
+    {
+      "source": "S.DO FACÃO",
+      "absolute_correlation": 0.8388978856578853
+    },
+    {
+      "source": "SERRA DA MESA",
+      "absolute_correlation": 0.8362304405251285
+    },
+    {
+      "source": "CORUMBA-3",
+      "absolute_correlation": 0.7612621704226399
+    },
+    {
+      "source": "COLIDER",
+      "absolute_correlation": 0.7558170714824088
+    },
+    {
+      "source": "TRÊS MARIAS",
+      "absolute_correlation": 0.7489549816625428
+    },
+    {
+      "source": "SINOP",
+      "absolute_correlation": 0.7240062735253714
+    },
+    {
+      "source": "BOA ESPERANÇA",
+      "absolute_correlation": 0.7131012452385592
+    },
+    {
+      "source": "MARIMBONDO",
+      "absolute_correlation": 0.7044343498723268
+    },
+    {
+      "source": "BATALHA",
+      "absolute_correlation": 0.6973633849433657
+    },
+    {
+      "source": "ESTREITO",
+      "absolute_correlation": 0.6877433321759083
+    },
+    {
+      "source": "B. BONITA",
+      "absolute_correlation": 0.6787323461235649
+    },
+    {
+      "source": "STO ANTONIO DO JARI",
+      "absolute_correlation": 0.6685985087365383
+    },
+    {
+      "source": "CAMARGOS",
+      "absolute_correlation": 0.6652668893798918
+    },
+    {
+      "source": "JIRAU",
+      "absolute_correlation": 0.6530718779501973
+    },
+    {
+      "source": "PARAIBUNA",
+      "absolute_correlation": 0.590962835471443
+    },
+    {
+      "source": "CORUMBA",
+      "absolute_correlation": 0.5885295478164217
+    },
+    {
+      "source": "A. VERMELHA",
+      "absolute_correlation": 0.5872047392773878
+    },
+    {
+      "source": "SALTO GRANDE CM",
+      "absolute_correlation": 0.570610170750863
+    },
+    {
+      "source": "CORUMBA-4",
+      "absolute_correlation": 0.5660484140526426
+    },
+    {
+      "source": "CURUA-UNA",
+      "absolute_correlation": 0.5595198140266908
+    },
+    {
+      "source": "DIVISA",
+      "absolute_correlation": 0.5549468077587737
+    },
+    {
+      "source": "ROSAL",
+      "absolute_correlation": 0.5102189451079168
+    },
+    {
+      "source": "SANTO ANTONIO",
+      "absolute_correlation": 0.5081206235507824
+    },
+    {
+      "source": "TUCURUI",
+      "absolute_correlation": 0.5006066693991689
+    },
+    {
+      "source": "EMBORCAÇÃO",
+      "absolute_correlation": 0.4879317810991033
+    },
+    {
+      "source": "RIO BONITO",
+      "absolute_correlation": 0.4850845642816717
+    },
+    {
+      "source": "ITAIPU",
+      "absolute_correlation": 0.4843226791617245
+    },
+    {
+      "source": "BLANG",
+      "absolute_correlation": 0.476891598356573
+    },
+    {
+      "source": "NOVA PONTE",
+      "absolute_correlation": 0.4757377089206941
+    },
+    {
+      "source": "VOLTA GRANDE",
+      "absolute_correlation": 0.47458657023632017
+    },
+    {
+      "source": "RETIRO BAIXO",
+      "absolute_correlation": 0.45784882557309153
+    },
+    {
+      "source": "IBITINGA",
+      "absolute_correlation": 0.44990979173393897
+    },
+    {
+      "source": "B.COQUEIROS",
+      "absolute_correlation": 0.437064660260832
+    },
+    {
+      "source": "PASSO FUNDO",
+      "absolute_correlation": 0.4258264794607703
+    },
+    {
+      "source": "SALTO RS",
+      "absolute_correlation": 0.40739153004514544
+    },
+    {
+      "source": "MIRANDA",
+      "absolute_correlation": 0.39706585222385843
+    },
+    {
+      "source": "G. B. MUNHOZ",
+      "absolute_correlation": 0.3904207760742865
+    },
+    {
+      "source": "SAO SALVADOR",
+      "absolute_correlation": 0.38491736518811165
+    },
+    {
+      "source": "CAMPOS NOVOS",
+      "absolute_correlation": 0.3756470492054302
+    },
+    {
+      "source": "BELO MONTE",
+      "absolute_correlation": 0.35786781403246826
+    },
+    {
+      "source": "GOV JAYME CANET JR",
+      "absolute_correlation": 0.3549364771504507
+    },
+    {
+      "source": "P. AFONSO 4",
+      "absolute_correlation": 0.3532380569033281
+    },
+    {
+      "source": "P. COLOMBIA",
+      "absolute_correlation": 0.3461254381705984
+    },
+    {
+      "source": "VIGARIO",
+      "absolute_correlation": 0.34248087958251433
+    },
+    {
+      "source": "PIMENTAL",
+      "absolute_correlation": 0.3407967715984653
+    },
+    {
+      "source": "JACUI",
+      "absolute_correlation": 0.33734755250833715
+    },
+    {
+      "source": "SANTA BRANCA",
+      "absolute_correlation": 0.303017636657568
+    },
+    {
+      "source": "PIRAJU",
+      "absolute_correlation": 0.29415987366341056
+    },
+    {
+      "source": "FERREIRA GOMES",
+      "absolute_correlation": 0.286565774819154
+    },
+    {
+      "source": "ERNESTINA",
+      "absolute_correlation": 0.28128187124742654
+    },
+    {
+      "source": "SOBRAGI",
+      "absolute_correlation": 0.26777493142803666
+    },
+    {
+      "source": "LIMOEIRO",
+      "absolute_correlation": 0.2666973687328191
+    },
+    {
+      "source": "DARDANELOS",
+      "absolute_correlation": 0.26668754417597557
+    },
+    {
+      "source": "C.BRANCO-1",
+      "absolute_correlation": 0.2573416382777083
+    },
+    {
+      "source": "FUNDÃO",
+      "absolute_correlation": 0.2539190595908093
+    },
+    {
+      "source": "SALTO SANTIAGO",
+      "absolute_correlation": 0.2526878056717428
+    },
+    {
+      "source": "G. P. SOUZA",
+      "absolute_correlation": 0.24897032181957968
+    },
+    {
+      "source": "SAO DOMINGOS",
+      "absolute_correlation": 0.24793176802599556
+    },
+    {
+      "source": "PEIXE ANGICAL",
+      "absolute_correlation": 0.24406317358328522
+    },
+    {
+      "source": "TRÊS IRMÃOS",
+      "absolute_correlation": 0.23782941651622488
+    },
+    {
+      "source": "PASSO SAO JOAO",
+      "absolute_correlation": 0.23703086228762116
+    },
+    {
+      "source": "SANTANA",
+      "absolute_correlation": 0.23600003690152788
+    },
+    {
+      "source": "BARRA GRANDE",
+      "absolute_correlation": 0.23222637930223555
+    },
+    {
+      "source": "SIMPLICIO",
+      "absolute_correlation": 0.23065109129906877
+    },
+    {
+      "source": "IGARAPAVA",
+      "absolute_correlation": 0.2296791571757524
+    },
+    {
+      "source": "ILHA POMBOS",
+      "absolute_correlation": 0.225795132814151
+    },
+    {
+      "source": "SA CARVALHO",
+      "absolute_correlation": 0.22064861904007002
+    },
+    {
+      "source": "PEREIRA PASSOS",
+      "absolute_correlation": 0.2204797484717151
+    },
+    {
+      "source": "LAJES",
+      "absolute_correlation": 0.21840593739392042
+    },
+    {
+      "source": "MASCARENHAS",
+      "absolute_correlation": 0.21590416115202024
+    },
+    {
+      "source": "JAGUARA",
+      "absolute_correlation": 0.21429526307700858
+    },
+    {
+      "source": "JURUENA",
+      "absolute_correlation": 0.21024467267028504
+    },
+    {
+      "source": "14 DE JULHO",
+      "absolute_correlation": 0.2092177742274013
+    },
+    {
+      "source": "L. C. BARRETO",
+      "absolute_correlation": 0.2073979475709876
+    },
+    {
+      "source": "PARANAPANEMA",
+      "absolute_correlation": 0.19739752040210892
+    },
+    {
+      "source": "APOLONIO SALES",
+      "absolute_correlation": 0.1944724707691397
+    },
+    {
+      "source": "SALTO CAXIAS",
+      "absolute_correlation": 0.19330169869533123
+    },
+    {
+      "source": "PEDRA DO CAVALO",
+      "absolute_correlation": 0.19275844696713834
+    },
+    {
+      "source": "ROSANA",
+      "absolute_correlation": 0.19020848760343112
+    },
+    {
+      "source": "I. SOLTEIRA",
+      "absolute_correlation": 0.18363263852118392
+    },
+    {
+      "source": "D. FRANCISCA",
+      "absolute_correlation": 0.1831577428688544
+    },
+    {
+      "source": "LUIZ GONZAGA",
+      "absolute_correlation": 0.1823151086526024
+    },
+    {
+      "source": "M. MORAES",
+      "absolute_correlation": 0.18228517828161728
+    },
+    {
+      "source": "LAJEADO",
+      "absolute_correlation": 0.17977359627686593
+    },
+    {
+      "source": "SANTA CECILIA",
+      "absolute_correlation": 0.1791296155017463
+    },
+    {
+      "source": "JORDÃO",
+      "absolute_correlation": 0.17616043855305458
+    },
+    {
+      "source": "FOZ CHAPECO",
+      "absolute_correlation": 0.17212448286493656
+    },
+    {
+      "source": "STA.CLARA-MG",
+      "absolute_correlation": 0.16577570967615285
+    },
+    {
+      "source": "PONTE DE PEDRA",
+      "absolute_correlation": 0.1625288690700487
+    },
+    {
+      "source": "TAQUARUÇU",
+      "absolute_correlation": 0.1620914546490794
+    },
+    {
+      "source": "S.R.VERDINHO",
+      "absolute_correlation": 0.1613972262459604
+    },
+    {
+      "source": "SUIÇA",
+      "absolute_correlation": 0.15991620081607127
+    },
+    {
+      "source": "QUEBRA QUEIXO",
+      "absolute_correlation": 0.15690059138790471
+    },
+    {
+      "source": "CACHOEIRA CALDEIRAO",
+      "absolute_correlation": 0.15318854445626023
+    },
+    {
+      "source": "PORTO ESTRELA",
+      "absolute_correlation": 0.15268931938626262
+    },
+    {
+      "source": "MONJOLINHO",
+      "absolute_correlation": 0.14853934670233973
+    },
+    {
+      "source": "SANTA CLARA-PR",
+      "absolute_correlation": 0.14509172977636414
+    },
+    {
+      "source": "PORTO PRIMAVERA",
+      "absolute_correlation": 0.13777851620829243
+    },
+    {
+      "source": "CANOAS II",
+      "absolute_correlation": 0.13651860103209318
+    },
+    {
+      "source": "SALTO APIACAS",
+      "absolute_correlation": 0.13427027417454865
+    },
+    {
+      "source": "SALTO",
+      "absolute_correlation": 0.12986937306186166
+    },
+    {
+      "source": "CASTRO ALVES",
+      "absolute_correlation": 0.12923656817577606
+    },
+    {
+      "source": "CACU",
+      "absolute_correlation": 0.127233629320981
+    },
+    {
+      "source": "C. DOURADA",
+      "absolute_correlation": 0.1262711599799567
+    },
+    {
+      "source": "ITÁ",
+      "absolute_correlation": 0.12623307018625374
+    },
+    {
+      "source": "SALTO OSORIO",
+      "absolute_correlation": 0.12161135784480134
+    },
+    {
+      "source": "SALTO GRANDE CS",
+      "absolute_correlation": 0.11965768516030531
+    },
+    {
+      "source": "SAO MANOEL",
+      "absolute_correlation": 0.11725957955435076
+    },
+    {
+      "source": "JAURU",
+      "absolute_correlation": 0.11677978221510339
+    },
+    {
+      "source": "SAO ROQUE",
+      "absolute_correlation": 0.11663319917080145
+    },
+    {
+      "source": "BAIXO IGUACU",
+      "absolute_correlation": 0.11611171905589217
+    },
+    {
+      "source": "XINGO",
+      "absolute_correlation": 0.11276500492765688
+    },
+    {
+      "source": "N. AVANHANDAVA",
+      "absolute_correlation": 0.10383905021224382
+    },
+    {
+      "source": "FUNIL-MG",
+      "absolute_correlation": 0.10200190257000447
+    },
+    {
+      "source": "MACHADINHO",
+      "absolute_correlation": 0.10151273159460897
+    },
+    {
+      "source": "TOCOS",
+      "absolute_correlation": 0.10147361889758019
+    },
+    {
+      "source": "PASSO REAL",
+      "absolute_correlation": 0.09711503362949234
+    },
+    {
+      "source": "BARRA BRAUNA",
+      "absolute_correlation": 0.08211906541903884
+    },
+    {
+      "source": "ITUTINGA",
+      "absolute_correlation": 0.07819665275395349
+    },
+    {
+      "source": "OURINHOS",
+      "absolute_correlation": 0.07800584849517553
+    },
+    {
+      "source": "COARACY NUNES",
+      "absolute_correlation": 0.07551421025275762
+    },
+    {
+      "source": "PICADA",
+      "absolute_correlation": 0.07407583078399067
+    },
+    {
+      "source": "AIMORES",
+      "absolute_correlation": 0.07340981903315635
+    },
+    {
+      "source": "SALTO PILAO",
+      "absolute_correlation": 0.0681903800941362
+    },
+    {
+      "source": "SAO JOSE",
+      "absolute_correlation": 0.0635782573797723
+    },
+    {
+      "source": "GUAPORE",
+      "absolute_correlation": 0.059943710266444634
+    },
+    {
+      "source": "ITAPEBI",
+      "absolute_correlation": 0.05983196324382606
+    },
+    {
+      "source": "BARIRI",
+      "absolute_correlation": 0.05166828315805603
+    },
+    {
+      "source": "BALBINA",
+      "absolute_correlation": 0.04966833159407566
+    },
+    {
+      "source": "SEGREDO",
+      "absolute_correlation": 0.04746949599650688
+    },
+    {
+      "source": "CANOAS I",
+      "absolute_correlation": 0.0471201414350438
+    },
+    {
+      "source": "GUILM. AMORIM",
+      "absolute_correlation": 0.04690901563185464
+    },
+    {
+      "source": "MONTE CLARO",
+      "absolute_correlation": 0.04485269891290849
+    },
+    {
+      "source": "ANTA",
+      "absolute_correlation": 0.044351500119933926
+    },
+    {
+      "source": "GARIBALDI",
+      "absolute_correlation": 0.04346789623204723
+    },
+    {
+      "source": "JUPIA",
+      "absolute_correlation": 0.042194147724828844
+    },
+    {
+      "source": "CANA BRAVA",
+      "absolute_correlation": 0.040353982986063096
+    },
+    {
+      "source": "ITAUBA",
+      "absolute_correlation": 0.03894024307337176
+    },
+    {
+      "source": "P. AFONSO 1,2,3",
+      "absolute_correlation": 0.03498137206284415
+    },
+    {
+      "source": "E. DA CUNHA",
+      "absolute_correlation": 0.021308837365046917
+    },
+    {
+      "source": "BAGUARI",
+      "absolute_correlation": 0.017802322676562204
+    },
+    {
+      "source": "ITIQUIRA I",
+      "absolute_correlation": 0.017790974701238183
+    },
+    {
+      "source": "TELES PIRES",
+      "absolute_correlation": 0.01258049235511945
+    },
+    {
+      "source": "C.BRANCO-2",
+      "absolute_correlation": 0.01143788375431977
+    },
+    {
+      "source": "CANASTRA",
+      "absolute_correlation": 0.00999463797200978
+    },
+    {
+      "source": "FOZ DO RIO CLARO",
+      "absolute_correlation": 0.004488977614133518
+    }
+  ],
+  "FUNIL": [
+    {
+      "source": "A. VERMELHA",
+      "absolute_correlation": 0.6691359846308135
+    },
+    {
+      "source": "DIVISA",
+      "absolute_correlation": 0.6252886190630742
+    },
+    {
+      "source": "SALTO RS",
+      "absolute_correlation": 0.6034241209617595
+    },
+    {
+      "source": "BLANG",
+      "absolute_correlation": 0.5702653484006157
+    },
+    {
+      "source": "LUIZ GONZAGA",
+      "absolute_correlation": 0.5630747589527698
+    },
+    {
+      "source": "GOV JAYME CANET JR",
+      "absolute_correlation": 0.5512493689385175
+    },
+    {
+      "source": "ESTREITO",
+      "absolute_correlation": 0.546413972084327
+    },
+    {
+      "source": "MARIMBONDO",
+      "absolute_correlation": 0.542670429766737
+    },
+    {
+      "source": "CAMPOS NOVOS",
+      "absolute_correlation": 0.50796873544555
+    },
+    {
+      "source": "ITAIPU",
+      "absolute_correlation": 0.4931866810323843
+    },
+    {
+      "source": "SAO DOMINGOS",
+      "absolute_correlation": 0.4799485477365156
+    },
+    {
+      "source": "SOBRADINHO",
+      "absolute_correlation": 0.4799460716596526
+    },
+    {
+      "source": "CHAVANTES",
+      "absolute_correlation": 0.46301554848608106
+    },
+    {
+      "source": "G. P. SOUZA",
+      "absolute_correlation": 0.45696438012650836
+    },
+    {
+      "source": "BALBINA",
+      "absolute_correlation": 0.4539938643902655
+    },
+    {
+      "source": "B. BONITA",
+      "absolute_correlation": 0.4487348354354253
+    },
+    {
+      "source": "LAJEADO",
+      "absolute_correlation": 0.4443028659534455
+    },
+    {
+      "source": "PEIXE ANGICAL",
+      "absolute_correlation": 0.43333813723752024
+    },
+    {
+      "source": "IRAPE",
+      "absolute_correlation": 0.4279894594058088
+    },
+    {
+      "source": "SANTO ANTONIO",
+      "absolute_correlation": 0.39866457313202625
+    },
+    {
+      "source": "PIMENTAL",
+      "absolute_correlation": 0.3941672399496673
+    },
+    {
+      "source": "ROSAL",
+      "absolute_correlation": 0.38271942773417794
+    },
+    {
+      "source": "PASSO SAO JOAO",
+      "absolute_correlation": 0.36958508440513765
+    },
+    {
+      "source": "LIMOEIRO",
+      "absolute_correlation": 0.36132768689183414
+    },
+    {
+      "source": "ERNESTINA",
+      "absolute_correlation": 0.3609165835494141
+    },
+    {
+      "source": "CACONDE",
+      "absolute_correlation": 0.35876359449874917
+    },
+    {
+      "source": "14 DE JULHO",
+      "absolute_correlation": 0.35603041495477333
+    },
+    {
+      "source": "PROMISSÃO",
+      "absolute_correlation": 0.35490567863005773
+    },
+    {
+      "source": "PASSO REAL",
+      "absolute_correlation": 0.3365636895774159
+    },
+    {
+      "source": "VIGARIO",
+      "absolute_correlation": 0.32886670994868883
+    },
+    {
+      "source": "PARANAPANEMA",
+      "absolute_correlation": 0.32013037435623765
+    },
+    {
+      "source": "GARIBALDI",
+      "absolute_correlation": 0.30574010335843704
+    },
+    {
+      "source": "CORUMBA-3",
+      "absolute_correlation": 0.30533098127061264
+    },
+    {
+      "source": "STO ANTONIO DO JARI",
+      "absolute_correlation": 0.304865903586411
+    },
+    {
+      "source": "SÃO SIMÃO",
+      "absolute_correlation": 0.3025461777693902
+    },
+    {
+      "source": "S.DO FACÃO",
+      "absolute_correlation": 0.2982077180942469
+    },
+    {
+      "source": "N. AVANHANDAVA",
+      "absolute_correlation": 0.2891903419778971
+    },
+    {
+      "source": "ESPORA",
+      "absolute_correlation": 0.28154797987805047
+    },
+    {
+      "source": "SANTA CLARA-PR",
+      "absolute_correlation": 0.28123113114720605
+    },
+    {
+      "source": "BARRA GRANDE",
+      "absolute_correlation": 0.2807168417358931
+    },
+    {
+      "source": "MONTE CLARO",
+      "absolute_correlation": 0.27829176972760816
+    },
+    {
+      "source": "FURNAS",
+      "absolute_correlation": 0.27308516432019386
+    },
+    {
+      "source": "SALTO CAXIAS",
+      "absolute_correlation": 0.2699082096273768
+    },
+    {
+      "source": "CASTRO ALVES",
+      "absolute_correlation": 0.26872380472145596
+    },
+    {
+      "source": "SOBRAGI",
+      "absolute_correlation": 0.26224221873315223
+    },
+    {
+      "source": "VOLTA GRANDE",
+      "absolute_correlation": 0.25725851275967376
+    },
+    {
+      "source": "M. MORAES",
+      "absolute_correlation": 0.24748457832232804
+    },
+    {
+      "source": "MANSO",
+      "absolute_correlation": 0.24739316808209338
+    },
+    {
+      "source": "G. B. MUNHOZ",
+      "absolute_correlation": 0.2472530035767557
+    },
+    {
+      "source": "ITAPEBI",
+      "absolute_correlation": 0.2455088384987941
+    },
+    {
+      "source": "ROSANA",
+      "absolute_correlation": 0.2448037776041659
+    },
+    {
+      "source": "P. AFONSO 4",
+      "absolute_correlation": 0.24243916531718288
+    },
+    {
+      "source": "BELO MONTE",
+      "absolute_correlation": 0.2350160383682882
+    },
+    {
+      "source": "MONJOLINHO",
+      "absolute_correlation": 0.22782104342722623
+    },
+    {
+      "source": "ITUMBIARA",
+      "absolute_correlation": 0.22174243610296737
+    },
+    {
+      "source": "PICADA",
+      "absolute_correlation": 0.2199460782535662
+    },
+    {
+      "source": "L. C. BARRETO",
+      "absolute_correlation": 0.2174891395959397
+    },
+    {
+      "source": "COLIDER",
+      "absolute_correlation": 0.2145268710192903
+    },
+    {
+      "source": "CORUMBA",
+      "absolute_correlation": 0.21407951761453742
+    },
+    {
+      "source": "AIMORES",
+      "absolute_correlation": 0.21298864603828047
+    },
+    {
+      "source": "ITÁ",
+      "absolute_correlation": 0.21159504145662833
+    },
+    {
+      "source": "JIRAU",
+      "absolute_correlation": 0.2069569335326906
+    },
+    {
+      "source": "B.COQUEIROS",
+      "absolute_correlation": 0.20223401088396908
+    },
+    {
+      "source": "SAO JOSE",
+      "absolute_correlation": 0.19861577478169365
+    },
+    {
+      "source": "QUEIMADO",
+      "absolute_correlation": 0.19681081523702115
+    },
+    {
+      "source": "JUPIA",
+      "absolute_correlation": 0.194538415537637
+    },
+    {
+      "source": "CANOAS I",
+      "absolute_correlation": 0.19319909809970237
+    },
+    {
+      "source": "RONDON II",
+      "absolute_correlation": 0.1906183178705499
+    },
+    {
+      "source": "SALTO OSORIO",
+      "absolute_correlation": 0.18875898396525123
+    },
+    {
+      "source": "SALTO APIACAS",
+      "absolute_correlation": 0.1871662492340817
+    },
+    {
+      "source": "MACHADINHO",
+      "absolute_correlation": 0.1836954863055327
+    },
+    {
+      "source": "SANTANA",
+      "absolute_correlation": 0.1806319299096716
+    },
+    {
+      "source": "PONTE DE PEDRA",
+      "absolute_correlation": 0.17824409323491128
+    },
+    {
+      "source": "SAO ROQUE",
+      "absolute_correlation": 0.17776802597094413
+    },
+    {
+      "source": "JAGUARI",
+      "absolute_correlation": 0.17371327014708587
+    },
+    {
+      "source": "MIRANDA",
+      "absolute_correlation": 0.1695279235809528
+    },
+    {
+      "source": "DARDANELOS",
+      "absolute_correlation": 0.16819394777310145
+    },
+    {
+      "source": "D. FRANCISCA",
+      "absolute_correlation": 0.1677542115133712
+    },
+    {
+      "source": "C. DOURADA",
+      "absolute_correlation": 0.16141279044304238
+    },
+    {
+      "source": "C.BRANCO-1",
+      "absolute_correlation": 0.15914143834113556
+    },
+    {
+      "source": "JACUI",
+      "absolute_correlation": 0.1573742612814776
+    },
+    {
+      "source": "SERRA DA MESA",
+      "absolute_correlation": 0.15693883806966233
+    },
+    {
+      "source": "TRÊS MARIAS",
+      "absolute_correlation": 0.15380066954964594
+    },
+    {
+      "source": "IGARAPAVA",
+      "absolute_correlation": 0.15326939932872724
+    },
+    {
+      "source": "SIMPLICIO",
+      "absolute_correlation": 0.14951105896803754
+    },
+    {
+      "source": "STA.CLARA-MG",
+      "absolute_correlation": 0.14817571033573043
+    },
+    {
+      "source": "FOZ DO RIO CLARO",
+      "absolute_correlation": 0.1477447585666819
+    },
+    {
+      "source": "TRÊS IRMÃOS",
+      "absolute_correlation": 0.14510668556488587
+    },
+    {
+      "source": "S.R.VERDINHO",
+      "absolute_correlation": 0.14038883181225226
+    },
+    {
+      "source": "CACU",
+      "absolute_correlation": 0.1379238130981238
+    },
+    {
+      "source": "PORTO PRIMAVERA",
+      "absolute_correlation": 0.1332861201135431
+    },
+    {
+      "source": "ITIQUIRA I",
+      "absolute_correlation": 0.13106025874023716
+    },
+    {
+      "source": "IBITINGA",
+      "absolute_correlation": 0.12743799456593063
+    },
+    {
+      "source": "SAMUEL",
+      "absolute_correlation": 0.12395290356678107
+    },
+    {
+      "source": "FUNDÃO",
+      "absolute_correlation": 0.11956322629199112
+    },
+    {
+      "source": "P. COLOMBIA",
+      "absolute_correlation": 0.11563547889700596
+    },
+    {
+      "source": "SALTO GRANDE CS",
+      "absolute_correlation": 0.11538793798832048
+    },
+    {
+      "source": "CAMARGOS",
+      "absolute_correlation": 0.11535391393536663
+    },
+    {
+      "source": "CANASTRA",
+      "absolute_correlation": 0.10948489701524626
+    },
+    {
+      "source": "BARRA BRAUNA",
+      "absolute_correlation": 0.1090855025502567
+    },
+    {
+      "source": "SANTA CECILIA",
+      "absolute_correlation": 0.10678653220298169
+    },
+    {
+      "source": "PASSO FUNDO",
+      "absolute_correlation": 0.10490789989405652
+    },
+    {
+      "source": "LAJES",
+      "absolute_correlation": 0.10478100503937617
+    },
+    {
+      "source": "QUEBRA QUEIXO",
+      "absolute_correlation": 0.10453328687454372
+    },
+    {
+      "source": "CANA BRAVA",
+      "absolute_correlation": 0.10230041187285768
+    },
+    {
+      "source": "SEGREDO",
+      "absolute_correlation": 0.10218076060577151
+    },
+    {
+      "source": "SALTO GRANDE CM",
+      "absolute_correlation": 0.10152384502469697
+    },
+    {
+      "source": "CORUMBA-4",
+      "absolute_correlation": 0.10076148135437035
+    },
+    {
+      "source": "SANTA BRANCA",
+      "absolute_correlation": 0.09988603525138123
+    },
+    {
+      "source": "SALTO SANTIAGO",
+      "absolute_correlation": 0.09616171705444933
+    },
+    {
+      "source": "SALTO PILAO",
+      "absolute_correlation": 0.09603306814566397
+    },
+    {
+      "source": "BOA ESPERANÇA",
+      "absolute_correlation": 0.09532726803454968
+    },
+    {
+      "source": "ILHA POMBOS",
+      "absolute_correlation": 0.09484881368089232
+    },
+    {
+      "source": "SUIÇA",
+      "absolute_correlation": 0.09431845225166881
+    },
+    {
+      "source": "RIO BONITO",
+      "absolute_correlation": 0.09262275139887174
+    },
+    {
+      "source": "C.BRANCO-2",
+      "absolute_correlation": 0.09261745559343239
+    },
+    {
+      "source": "RETIRO BAIXO",
+      "absolute_correlation": 0.09165647558665904
+    },
+    {
+      "source": "JAURU",
+      "absolute_correlation": 0.08552593221893638
+    },
+    {
+      "source": "BATALHA",
+      "absolute_correlation": 0.08338538329950851
+    },
+    {
+      "source": "CANOAS II",
+      "absolute_correlation": 0.08182928401380568
+    },
+    {
+      "source": "GUILM. AMORIM",
+      "absolute_correlation": 0.08157957990914913
+    },
+    {
+      "source": "BARIRI",
+      "absolute_correlation": 0.0801681447678466
+    },
+    {
+      "source": "BAGUARI",
+      "absolute_correlation": 0.07898789802064708
+    },
+    {
+      "source": "PEREIRA PASSOS",
+      "absolute_correlation": 0.07888877254687301
+    },
+    {
+      "source": "SALTO",
+      "absolute_correlation": 0.07758112387972883
+    },
+    {
+      "source": "FUNIL-MG",
+      "absolute_correlation": 0.07260088513697167
+    },
+    {
+      "source": "ITUTINGA",
+      "absolute_correlation": 0.06581226594859159
+    },
+    {
+      "source": "APOLONIO SALES",
+      "absolute_correlation": 0.062217235008668326
+    },
+    {
+      "source": "PARAIBUNA",
+      "absolute_correlation": 0.05841532676327324
+    },
+    {
+      "source": "PIRAJU",
+      "absolute_correlation": 0.0577422848705239
+    },
+    {
+      "source": "TUCURUI",
+      "absolute_correlation": 0.05525514098043033
+    },
+    {
+      "source": "TELES PIRES",
+      "absolute_correlation": 0.053615245121752954
+    },
+    {
+      "source": "I. SOLTEIRA",
+      "absolute_correlation": 0.04923220535367611
+    },
+    {
+      "source": "MASCARENHAS",
+      "absolute_correlation": 0.04756917394157604
+    },
+    {
+      "source": "FOZ CHAPECO",
+      "absolute_correlation": 0.047469029716924946
+    },
+    {
+      "source": "ANTA",
+      "absolute_correlation": 0.04521334264756546
+    },
+    {
+      "source": "ITAUBA",
+      "absolute_correlation": 0.0444126868175331
+    },
+    {
+      "source": "P. AFONSO 1,2,3",
+      "absolute_correlation": 0.04276723683508012
+    },
+    {
+      "source": "FERREIRA GOMES",
+      "absolute_correlation": 0.04040477707524132
+    },
+    {
+      "source": "GUAPORE",
+      "absolute_correlation": 0.037057689777318784
+    },
+    {
+      "source": "TOCOS",
+      "absolute_correlation": 0.03450240219291089
+    },
+    {
+      "source": "SA CARVALHO",
+      "absolute_correlation": 0.03157445264669926
+    },
+    {
+      "source": "COARACY NUNES",
+      "absolute_correlation": 0.030897091822046602
+    },
+    {
+      "source": "SAO SALVADOR",
+      "absolute_correlation": 0.03022396872577046
+    },
+    {
+      "source": "PORTO ESTRELA",
+      "absolute_correlation": 0.029972144133450243
+    },
+    {
+      "source": "E. DA CUNHA",
+      "absolute_correlation": 0.02847024018364184
+    },
+    {
+      "source": "SAO MANOEL",
+      "absolute_correlation": 0.027640944588247934
+    },
+    {
+      "source": "TAQUARUÇU",
+      "absolute_correlation": 0.026674885093633374
+    },
+    {
+      "source": "JORDÃO",
+      "absolute_correlation": 0.026235717042946572
+    },
+    {
+      "source": "XINGO",
+      "absolute_correlation": 0.0245824055283369
+    },
+    {
+      "source": "JURUENA",
+      "absolute_correlation": 0.019966595956840166
+    },
+    {
+      "source": "OURINHOS",
+      "absolute_correlation": 0.017979928739981436
+    },
+    {
+      "source": "SINOP",
+      "absolute_correlation": 0.01724533438266429
+    },
+    {
+      "source": "PEDRA DO CAVALO",
+      "absolute_correlation": 0.016534353153625427
+    },
+    {
+      "source": "BAIXO IGUACU",
+      "absolute_correlation": 0.014055906842979932
+    },
+    {
+      "source": "EMBORCAÇÃO",
+      "absolute_correlation": 0.012423064443405575
+    },
+    {
+      "source": "JAGUARA",
+      "absolute_correlation": 0.003301898354984075
+    },
+    {
+      "source": "NOVA PONTE",
+      "absolute_correlation": 0.0016666143179150622
+    },
+    {
+      "source": "CACHOEIRA CALDEIRAO",
+      "absolute_correlation": 0.001587324145520667
+    },
+    {
+      "source": "CURUA-UNA",
+      "absolute_correlation": 0.0009793386969068492
+    }
+  ],
+  "CAPIVARA": [
+    {
+      "source": "CHAVANTES",
+      "absolute_correlation": 0.8476860571144693
+    },
+    {
+      "source": "PROMISSÃO",
+      "absolute_correlation": 0.8189144069042641
+    },
+    {
+      "source": "CACONDE",
+      "absolute_correlation": 0.7869959468355225
+    },
+    {
+      "source": "SÃO SIMÃO",
+      "absolute_correlation": 0.7652700621214623
+    },
+    {
+      "source": "DIVISA",
+      "absolute_correlation": 0.7593011475283173
+    },
+    {
+      "source": "SOBRADINHO",
+      "absolute_correlation": 0.7568327341679684
+    },
+    {
+      "source": "JIRAU",
+      "absolute_correlation": 0.7323940511518579
+    },
+    {
+      "source": "IRAPE",
+      "absolute_correlation": 0.7178861642980515
+    },
+    {
+      "source": "MARIMBONDO",
+      "absolute_correlation": 0.713356563410336
+    },
+    {
+      "source": "ESPORA",
+      "absolute_correlation": 0.710538429980258
+    },
+    {
+      "source": "ITUMBIARA",
+      "absolute_correlation": 0.709502895023973
+    },
+    {
+      "source": "JAGUARI",
+      "absolute_correlation": 0.6950488909936342
+    },
+    {
+      "source": "A. VERMELHA",
+      "absolute_correlation": 0.6936090159376098
+    },
+    {
+      "source": "BLANG",
+      "absolute_correlation": 0.6847429023456967
+    },
+    {
+      "source": "SANTO ANTONIO",
+      "absolute_correlation": 0.6836193442591049
+    },
+    {
+      "source": "ESTREITO",
+      "absolute_correlation": 0.6706529870343909
+    },
+    {
+      "source": "FURNAS",
+      "absolute_correlation": 0.6674239186703995
+    },
+    {
+      "source": "COLIDER",
+      "absolute_correlation": 0.6563303115794771
+    },
+    {
+      "source": "SALTO RS",
+      "absolute_correlation": 0.6374962133703393
+    },
+    {
+      "source": "B. BONITA",
+      "absolute_correlation": 0.632979542731341
+    },
+    {
+      "source": "RONDON II",
+      "absolute_correlation": 0.6270353379858853
+    },
+    {
+      "source": "LUIZ GONZAGA",
+      "absolute_correlation": 0.6118810659010615
+    },
+    {
+      "source": "MANSO",
+      "absolute_correlation": 0.6118371835933956
+    },
+    {
+      "source": "GOV JAYME CANET JR",
+      "absolute_correlation": 0.5994295364434352
+    },
+    {
+      "source": "QUEIMADO",
+      "absolute_correlation": 0.5978021788710384
+    },
+    {
+      "source": "CORUMBA-3",
+      "absolute_correlation": 0.5888215932879783
+    },
+    {
+      "source": "SAMUEL",
+      "absolute_correlation": 0.5850321959440904
+    },
+    {
+      "source": "S.DO FACÃO",
+      "absolute_correlation": 0.5490126614705616
+    },
+    {
+      "source": "SERRA DA MESA",
+      "absolute_correlation": 0.5447132114097779
+    },
+    {
+      "source": "SALTO GRANDE CM",
+      "absolute_correlation": 0.5380039799367217
+    },
+    {
+      "source": "TRÊS MARIAS",
+      "absolute_correlation": 0.5324514350310868
+    },
+    {
+      "source": "PIMENTAL",
+      "absolute_correlation": 0.5282925737072923
+    },
+    {
+      "source": "VIGARIO",
+      "absolute_correlation": 0.5144565822940974
+    },
+    {
+      "source": "JACUI",
+      "absolute_correlation": 0.5079293755688435
+    },
+    {
+      "source": "STO ANTONIO DO JARI",
+      "absolute_correlation": 0.49834971231357855
+    },
+    {
+      "source": "RIO BONITO",
+      "absolute_correlation": 0.4962555061184349
+    },
+    {
+      "source": "ITAIPU",
+      "absolute_correlation": 0.48341970924799754
+    },
+    {
+      "source": "P. COLOMBIA",
+      "absolute_correlation": 0.4741117883737812
+    },
+    {
+      "source": "VOLTA GRANDE",
+      "absolute_correlation": 0.471270927865047
+    },
+    {
+      "source": "IBITINGA",
+      "absolute_correlation": 0.4535615736563546
+    },
+    {
+      "source": "L. C. BARRETO",
+      "absolute_correlation": 0.446782766048527
+    },
+    {
+      "source": "PASSO SAO JOAO",
+      "absolute_correlation": 0.4298659359425409
+    },
+    {
+      "source": "CAMPOS NOVOS",
+      "absolute_correlation": 0.4264859817460692
+    },
+    {
+      "source": "CORUMBA",
+      "absolute_correlation": 0.4260421369444532
+    },
+    {
+      "source": "G. B. MUNHOZ",
+      "absolute_correlation": 0.4176606766998659
+    },
+    {
+      "source": "B.COQUEIROS",
+      "absolute_correlation": 0.40800514910008395
+    },
+    {
+      "source": "RETIRO BAIXO",
+      "absolute_correlation": 0.4055360497747147
+    },
+    {
+      "source": "PASSO FUNDO",
+      "absolute_correlation": 0.3902294398438591
+    },
+    {
+      "source": "LIMOEIRO",
+      "absolute_correlation": 0.3893043901125944
+    },
+    {
+      "source": "ROSAL",
+      "absolute_correlation": 0.38866589485418906
+    },
+    {
+      "source": "BATALHA",
+      "absolute_correlation": 0.3878580662625855
+    },
+    {
+      "source": "ERNESTINA",
+      "absolute_correlation": 0.38670735866239603
+    },
+    {
+      "source": "MASCARENHAS",
+      "absolute_correlation": 0.38158757635615875
+    },
+    {
+      "source": "14 DE JULHO",
+      "absolute_correlation": 0.3683788036093282
+    },
+    {
+      "source": "FERREIRA GOMES",
+      "absolute_correlation": 0.3613699008254595
+    },
+    {
+      "source": "SINOP",
+      "absolute_correlation": 0.36130983838169034
+    },
+    {
+      "source": "BALBINA",
+      "absolute_correlation": 0.3548864938197022
+    },
+    {
+      "source": "BELO MONTE",
+      "absolute_correlation": 0.3538820141604083
+    },
+    {
+      "source": "BARRA GRANDE",
+      "absolute_correlation": 0.34858965237534256
+    },
+    {
+      "source": "SAO DOMINGOS",
+      "absolute_correlation": 0.34274686982552666
+    },
+    {
+      "source": "PARAIBUNA",
+      "absolute_correlation": 0.3379800606936976
+    },
+    {
+      "source": "SAO SALVADOR",
+      "absolute_correlation": 0.33606530054717343
+    },
+    {
+      "source": "BOA ESPERANÇA",
+      "absolute_correlation": 0.32634593420101987
+    },
+    {
+      "source": "C.BRANCO-1",
+      "absolute_correlation": 0.3237441908233852
+    },
+    {
+      "source": "MIRANDA",
+      "absolute_correlation": 0.321922494591706
+    },
+    {
+      "source": "ITÁ",
+      "absolute_correlation": 0.3061412982163718
+    },
+    {
+      "source": "CAMARGOS",
+      "absolute_correlation": 0.29828037584093053
+    },
+    {
+      "source": "PARANAPANEMA",
+      "absolute_correlation": 0.29276427382056397
+    },
+    {
+      "source": "P. AFONSO 4",
+      "absolute_correlation": 0.2874515387925522
+    },
+    {
+      "source": "MONJOLINHO",
+      "absolute_correlation": 0.2835961735533881
+    },
+    {
+      "source": "PIRAJU",
+      "absolute_correlation": 0.28131900476758603
+    },
+    {
+      "source": "LAJEADO",
+      "absolute_correlation": 0.2809981542594385
+    },
+    {
+      "source": "CORUMBA-4",
+      "absolute_correlation": 0.2807801478970537
+    },
+    {
+      "source": "PASSO REAL",
+      "absolute_correlation": 0.2746409437936595
+    },
+    {
+      "source": "PONTE DE PEDRA",
+      "absolute_correlation": 0.27195420686851635
+    },
+    {
+      "source": "PORTO PRIMAVERA",
+      "absolute_correlation": 0.270208496404553
+    },
+    {
+      "source": "FUNDÃO",
+      "absolute_correlation": 0.2510646051577144
+    },
+    {
+      "source": "CACU",
+      "absolute_correlation": 0.249930029854165
+    },
+    {
+      "source": "SANTA CLARA-PR",
+      "absolute_correlation": 0.2491365159715683
+    },
+    {
+      "source": "SALTO CAXIAS",
+      "absolute_correlation": 0.24541709146662496
+    },
+    {
+      "source": "CURUA-UNA",
+      "absolute_correlation": 0.235077499514017
+    },
+    {
+      "source": "IGARAPAVA",
+      "absolute_correlation": 0.23238657717632033
+    },
+    {
+      "source": "D. FRANCISCA",
+      "absolute_correlation": 0.23238032750134202
+    },
+    {
+      "source": "PEIXE ANGICAL",
+      "absolute_correlation": 0.23189995923522758
+    },
+    {
+      "source": "MONTE CLARO",
+      "absolute_correlation": 0.23039089927954
+    },
+    {
+      "source": "CASTRO ALVES",
+      "absolute_correlation": 0.23038675908292097
+    },
+    {
+      "source": "SOBRAGI",
+      "absolute_correlation": 0.22930468929168116
+    },
+    {
+      "source": "SALTO APIACAS",
+      "absolute_correlation": 0.2257013261713892
+    },
+    {
+      "source": "JORDÃO",
+      "absolute_correlation": 0.22551535488110733
+    },
+    {
+      "source": "GARIBALDI",
+      "absolute_correlation": 0.22170531985651568
+    },
+    {
+      "source": "SAO ROQUE",
+      "absolute_correlation": 0.20840314039802285
+    },
+    {
+      "source": "DARDANELOS",
+      "absolute_correlation": 0.20408682805603803
+    },
+    {
+      "source": "CANA BRAVA",
+      "absolute_correlation": 0.19630033584478063
+    },
+    {
+      "source": "ITIQUIRA I",
+      "absolute_correlation": 0.19526291556764586
+    },
+    {
+      "source": "JAGUARA",
+      "absolute_correlation": 0.19367221327696596
+    },
+    {
+      "source": "QUEBRA QUEIXO",
+      "absolute_correlation": 0.1876083269030248
+    },
+    {
+      "source": "SALTO GRANDE CS",
+      "absolute_correlation": 0.17729886211316223
+    },
+    {
+      "source": "JUPIA",
+      "absolute_correlation": 0.16903549570746493
+    },
+    {
+      "source": "MACHADINHO",
+      "absolute_correlation": 0.1677445502889018
+    },
+    {
+      "source": "CANOAS I",
+      "absolute_correlation": 0.16653151023359258
+    },
+    {
+      "source": "TUCURUI",
+      "absolute_correlation": 0.1629317162718866
+    },
+    {
+      "source": "FUNIL-MG",
+      "absolute_correlation": 0.1616050689744535
+    },
+    {
+      "source": "STA.CLARA-MG",
+      "absolute_correlation": 0.16020895477808839
+    },
+    {
+      "source": "G. P. SOUZA",
+      "absolute_correlation": 0.1588997573992525
+    },
+    {
+      "source": "JURUENA",
+      "absolute_correlation": 0.1578016510989216
+    },
+    {
+      "source": "CACHOEIRA CALDEIRAO",
+      "absolute_correlation": 0.15423790784155444
+    },
+    {
+      "source": "ITAPEBI",
+      "absolute_correlation": 0.1535041402050761
+    },
+    {
+      "source": "SEGREDO",
+      "absolute_correlation": 0.15295057773990325
+    },
+    {
+      "source": "SALTO",
+      "absolute_correlation": 0.14620040998708475
+    },
+    {
+      "source": "M. MORAES",
+      "absolute_correlation": 0.14530900654448567
+    },
+    {
+      "source": "SALTO OSORIO",
+      "absolute_correlation": 0.13947881494067707
+    },
+    {
+      "source": "ITUTINGA",
+      "absolute_correlation": 0.13167101266001924
+    },
+    {
+      "source": "BAGUARI",
+      "absolute_correlation": 0.13132743319481646
+    },
+    {
+      "source": "SALTO SANTIAGO",
+      "absolute_correlation": 0.13002025080919674
+    },
+    {
+      "source": "NOVA PONTE",
+      "absolute_correlation": 0.12639496851092655
+    },
+    {
+      "source": "PEDRA DO CAVALO",
+      "absolute_correlation": 0.12489000406763169
+    },
+    {
+      "source": "BARIRI",
+      "absolute_correlation": 0.12244690090889811
+    },
+    {
+      "source": "SIMPLICIO",
+      "absolute_correlation": 0.11929491663660328
+    },
+    {
+      "source": "APOLONIO SALES",
+      "absolute_correlation": 0.11698791880069306
+    },
+    {
+      "source": "S.R.VERDINHO",
+      "absolute_correlation": 0.11412833382234895
+    },
+    {
+      "source": "FOZ CHAPECO",
+      "absolute_correlation": 0.11305802259448285
+    },
+    {
+      "source": "SALTO PILAO",
+      "absolute_correlation": 0.1035772768122834
+    },
+    {
+      "source": "SANTA BRANCA",
+      "absolute_correlation": 0.09478382527379926
+    },
+    {
+      "source": "CANOAS II",
+      "absolute_correlation": 0.08776275829709031
+    },
+    {
+      "source": "TAQUARUÇU",
+      "absolute_correlation": 0.08655537908349656
+    },
+    {
+      "source": "XINGO",
+      "absolute_correlation": 0.07250379828229558
+    },
+    {
+      "source": "ITAUBA",
+      "absolute_correlation": 0.07205974991639454
+    },
+    {
+      "source": "BARRA BRAUNA",
+      "absolute_correlation": 0.06475861673959347
+    },
+    {
+      "source": "ANTA",
+      "absolute_correlation": 0.062034643336595384
+    },
+    {
+      "source": "C.BRANCO-2",
+      "absolute_correlation": 0.061788738870441215
+    },
+    {
+      "source": "ROSANA",
+      "absolute_correlation": 0.05901882314667618
+    },
+    {
+      "source": "PICADA",
+      "absolute_correlation": 0.05643642253225142
+    },
+    {
+      "source": "SAO MANOEL",
+      "absolute_correlation": 0.050003868220417885
+    },
+    {
+      "source": "AIMORES",
+      "absolute_correlation": 0.04950182554651943
+    },
+    {
+      "source": "C. DOURADA",
+      "absolute_correlation": 0.04900331564364833
+    },
+    {
+      "source": "N. AVANHANDAVA",
+      "absolute_correlation": 0.04890981258901121
+    },
+    {
+      "source": "FOZ DO RIO CLARO",
+      "absolute_correlation": 0.04429079373111971
+    },
+    {
+      "source": "TELES PIRES",
+      "absolute_correlation": 0.0429798470671647
+    },
+    {
+      "source": "E. DA CUNHA",
+      "absolute_correlation": 0.041763036421725935
+    },
+    {
+      "source": "COARACY NUNES",
+      "absolute_correlation": 0.04013335825813699
+    },
+    {
+      "source": "TRÊS IRMÃOS",
+      "absolute_correlation": 0.036615942507463015
+    },
+    {
+      "source": "CANASTRA",
+      "absolute_correlation": 0.034663639285297865
+    },
+    {
+      "source": "JAURU",
+      "absolute_correlation": 0.03397587846965529
+    },
+    {
+      "source": "EMBORCAÇÃO",
+      "absolute_correlation": 0.033842749867025936
+    },
+    {
+      "source": "GUILM. AMORIM",
+      "absolute_correlation": 0.030150386159353514
+    },
+    {
+      "source": "SUIÇA",
+      "absolute_correlation": 0.029196083909430976
+    },
+    {
+      "source": "SANTANA",
+      "absolute_correlation": 0.02887093633545741
+    },
+    {
+      "source": "OURINHOS",
+      "absolute_correlation": 0.028644478719403482
+    },
+    {
+      "source": "ILHA POMBOS",
+      "absolute_correlation": 0.027548599668239963
+    },
+    {
+      "source": "PEREIRA PASSOS",
+      "absolute_correlation": 0.027373391681463178
+    },
+    {
+      "source": "SAO JOSE",
+      "absolute_correlation": 0.02309252237182438
+    },
+    {
+      "source": "TOCOS",
+      "absolute_correlation": 0.02122391567546571
+    },
+    {
+      "source": "LAJES",
+      "absolute_correlation": 0.017306125373919436
+    },
+    {
+      "source": "GUAPORE",
+      "absolute_correlation": 0.012939846908952382
+    },
+    {
+      "source": "PORTO ESTRELA",
+      "absolute_correlation": 0.011973493383257688
+    },
+    {
+      "source": "P. AFONSO 1,2,3",
+      "absolute_correlation": 0.007467098234220437
+    },
+    {
+      "source": "SA CARVALHO",
+      "absolute_correlation": 0.0064279011790102656
+    },
+    {
+      "source": "SANTA CECILIA",
+      "absolute_correlation": 0.006291741927667784
+    },
+    {
+      "source": "BAIXO IGUACU",
+      "absolute_correlation": 0.003573910905949327
+    },
+    {
+      "source": "I. SOLTEIRA",
+      "absolute_correlation": 0.003185573941948048
+    }
+  ]
+}

@@ -1,0 +1,434 @@
+This is pdfTeX, Version 3.141592653-2.6-1.40.29 (TeX Live 2026/Arch Linux) (preloaded format=pdflatex)
+ restricted \write18 enabled.
+entering extended mode
+(./access.tex
+LaTeX2e <2025-11-01>
+L3 programming layer <2026-01-19>
+(./ieeeaccess.cls (./IEEEtran.cls
+Document Class: IEEEtran 2015/08/26 V1.8b by Michael Shell
+-- See the "IEEEtran_HOWTO" manual for usage information.
+-- http://www.michaelshell.org/tex/ieeetran/
+(/usr/share/texmf-dist/tex/latex/psnfss/ot1ptm.fd)
+-- Using 8.5in x 11in (letter) paper.
+-- Using PDF output.
+-- This is a 10 point document.
+) (/usr/share/texmf-dist/tex/generic/iftex/ifpdf.sty
+(/usr/share/texmf-dist/tex/generic/iftex/iftex.sty))
+(/usr/share/texmf-dist/tex/latex/xkeyval/xkeyval.sty
+(/usr/share/texmf-dist/tex/generic/xkeyval/xkeyval.tex
+(/usr/share/texmf-dist/tex/generic/xkeyval/xkvutils.tex
+(/usr/share/texmf-dist/tex/generic/xkeyval/keyval.tex)))){/home/seman/.texlive/
+texmf-var/fonts/map/pdftex/updmap/pdftex.map}{t1-times.map}{t1-formata.map}{t1-
+giovannistd.map} (/usr/share/texmf-dist/tex/latex/graphics/color.sty
+(/usr/share/texmf-dist/tex/latex/graphics-cfg/color.cfg)
+(/usr/share/texmf-dist/tex/latex/graphics-def/pdftex.def)
+(/usr/share/texmf-dist/tex/latex/graphics/mathcolor.ltx)) (./spotcolor.sty
+(/usr/share/texmf-dist/tex/latex/graphics/graphics.sty
+(/usr/share/texmf-dist/tex/latex/graphics/trig.sty)
+(/usr/share/texmf-dist/tex/latex/graphics-cfg/graphics.cfg))))
+(/usr/share/texmf-dist/tex/latex/cite/cite.sty)
+(/usr/share/texmf-dist/tex/latex/amsmath/amsmath.sty
+For additional information on amsmath, use the `?' option.
+(/usr/share/texmf-dist/tex/latex/amsmath/amstext.sty
+(/usr/share/texmf-dist/tex/latex/amsmath/amsgen.sty))
+(/usr/share/texmf-dist/tex/latex/amsmath/amsbsy.sty)
+(/usr/share/texmf-dist/tex/latex/amsmath/amsopn.sty))
+(/usr/share/texmf-dist/tex/latex/amsfonts/amssymb.sty
+(/usr/share/texmf-dist/tex/latex/amsfonts/amsfonts.sty))
+(/usr/share/texmf-dist/tex/latex/graphics/graphicx.sty)
+(/usr/share/texmf-dist/tex/latex/base/textcomp.sty)
+(/usr/share/texmf-dist/tex/latex/booktabs/booktabs.sty)
+(/usr/share/texmf-dist/tex/latex/ragged2e/ragged2e.sty)
+(/usr/share/texmf-dist/tex/latex/caption/caption.sty
+(/usr/share/texmf-dist/tex/latex/caption/caption3.sty)
+
+Package caption Warning: Unknown document class (or package),
+(caption)                standard defaults will be used.
+See the caption package documentation for explanation.
+
+) (/usr/share/texmf-dist/tex/latex/multirow/multirow.sty)
+(/usr/share/texmf-dist/tex/latex/listings/listings.sty
+(/usr/share/texmf-dist/tex/latex/listings/lstpatch.sty)
+(/usr/share/texmf-dist/tex/latex/listings/lstmisc.sty)
+(/usr/share/texmf-dist/tex/latex/listings/listings.cfg))
+==> First Aid for listings.sty no longer applied!
+    Expected:
+        2024/09/23 1.10c (Carsten Heinz)
+    but found:
+        2025/11/14 1.11b (Carsten Heinz)
+    so I'm assuming it got fixed.
+(/usr/share/texmf-dist/tex/latex/hyperref/hyperref.sty
+(/usr/share/texmf-dist/tex/latex/kvsetkeys/kvsetkeys.sty)
+(/usr/share/texmf-dist/tex/generic/kvdefinekeys/kvdefinekeys.sty)
+(/usr/share/texmf-dist/tex/generic/pdfescape/pdfescape.sty
+(/usr/share/texmf-dist/tex/generic/ltxcmds/ltxcmds.sty)
+(/usr/share/texmf-dist/tex/generic/pdftexcmds/pdftexcmds.sty
+(/usr/share/texmf-dist/tex/generic/infwarerr/infwarerr.sty)))
+(/usr/share/texmf-dist/tex/latex/hycolor/hycolor.sty)
+(/usr/share/texmf-dist/tex/latex/hyperref/nameref.sty
+(/usr/share/texmf-dist/tex/latex/refcount/refcount.sty)
+(/usr/share/texmf-dist/tex/generic/gettitlestring/gettitlestring.sty
+(/usr/share/texmf-dist/tex/latex/kvoptions/kvoptions.sty)))
+(/usr/share/texmf-dist/tex/latex/etoolbox/etoolbox.sty)
+(/usr/share/texmf-dist/tex/generic/stringenc/stringenc.sty)
+(/usr/share/texmf-dist/tex/latex/hyperref/pd1enc.def)
+(/usr/share/texmf-dist/tex/generic/intcalc/intcalc.sty)
+(/usr/share/texmf-dist/tex/latex/hyperref/puenc.def)
+(/usr/share/texmf-dist/tex/latex/url/url.sty)
+(/usr/share/texmf-dist/tex/generic/bitset/bitset.sty
+(/usr/share/texmf-dist/tex/generic/bigintcalc/bigintcalc.sty)))
+(/usr/share/texmf-dist/tex/latex/hyperref/hpdftex.def
+(/usr/share/texmf-dist/tex/latex/rerunfilecheck/rerunfilecheck.sty
+(/usr/share/texmf-dist/tex/generic/uniquecounter/uniquecounter.sty)))
+(/usr/share/texmf-dist/tex/latex/comment/comment.sty
+Excluding comment 'comment') (/usr/share/texmf-dist/tex/latex/base/inputenc.sty
+) (/usr/share/texmf-dist/tex/latex/threeparttable/threeparttable.sty)
+(/usr/share/texmf-dist/tex/latex/caption/subcaption.sty)
+(/usr/share/texmf-dist/tex/latex/tools/bm.sty)
+(/usr/share/texmf-dist/tex/latex/l3backend/l3backend-pdftex.def)
+(/data/dev/foreblocks/transfer_learning/reviewer_response/manuscript_revision/m
+anuscript_only.aux)
+-- Lines per column: 56 (exact).
+(/usr/share/texmf-dist/tex/latex/psnfss/t1ptm.fd) (./t1times.fd)
+(/usr/share/texmf-dist/tex/context/base/mkii/supp-pdf.mkii
+[Loading MPS to PDF converter (version 2006.09.02).]
+) (/usr/share/texmf-dist/tex/latex/epstopdf-pkg/epstopdf-base.sty
+(/usr/share/texmf-dist/tex/latex/latexconfig/epstopdf-sys.cfg))
+(/data/dev/foreblocks/transfer_learning/reviewer_response/manuscript_revision/m
+anuscript_only.out)
+(/data/dev/foreblocks/transfer_learning/reviewer_response/manuscript_revision/m
+anuscript_only.out) (/usr/share/texmf-dist/tex/latex/amsfonts/umsa.fd)
+(/usr/share/texmf-dist/tex/latex/amsfonts/umsb.fd)
+Overfull \hbox (9.2679pt too wide) in paragraph at lines 100--100
+[]  
+
+Overfull \hbox (9.2679pt too wide) in paragraph at lines 100--100
+[]  
+
+Underfull \vbox (badness 10000) has occurred while \output is active
+(/usr/share/texmf-dist/tex/latex/psnfss/t1pcr.fd)
+
+LaTeX Font Warning: Font shape `T1/pcr/n/n' undefined
+(Font)              using `T1/pcr/m/n' instead on input line 111.
+
+
+Underfull \vbox (badness 10000) has occurred while \output is active
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[1 <./logo.png> <./orcid.jpg> <./bullet.png>]
+Underfull \hbox (badness 10000) in paragraph at lines 121--122
+[]\T1/times/n/n/10 A matched six-target com-par-i-son in two source
+
+Underfull \hbox (badness 4303) in paragraph at lines 128--129
+\T1/times/n/n/10 Transformer ar-chi-tec-tures model tem-po-ral de-pen-den-cies
+
+Underfull \hbox (badness 10000) in paragraph at lines 128--129
+\T1/times/n/n/10 [[][]10[][]] ad-dresses ef-fi-ciency chal-lenges in long-seque
+nce
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[2{/usr/share/texmf-dist/fonts/enc/dvips/base/8r.enc} <./notaglinelogo.png>]
+Underfull \hbox (badness 3128) in paragraph at lines 153--154
+[]\T1/times/n/n/10 Specific to Brazil, hy-dro-log-i-cal fore-cast-ing prac-tice
+s,
+
+Underfull \hbox (badness 1565) in paragraph at lines 153--154
+\T1/times/n/n/10 pre-sented in [[][]49[][]], re-view cur-rent ap-pli-ca-tions, 
+in-clud-ing
+Excluding 'comment' comment.
+Underfull \hbox (badness 1902) in paragraph at lines 246--247
+\T1/times/n/n/10 Each ob-ser-va-tion cor-re-sponds to a sin-gle reservoir-hour
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[3]
+Overfull \hbox (3.55972pt too wide) in paragraph at lines 258--259
+[]\T1/times/b/n/10 Transferred flow \T1/times/n/n/10 (\T1/pcr/n/n/10 val_vazaot
+ransferida\T1/times/n/n/10 , m$[]$/s):
+
+Underfull \hbox (badness 1629) in paragraph at lines 261--262
+[]\T1/times/n/n/10 Categorical keys iden-tify each ob-ser-va-tion: sub-sys-tem
+
+Overfull \hbox (2.47299pt too wide) in paragraph at lines 261--262
+\T1/times/n/n/10 iden-ti-fier (\T1/pcr/n/n/10 id_subsistema\T1/times/n/n/10 ), 
+sub-sys-tem name (\T1/pcr/n/n/10 nom_sub-
+
+Overfull \hbox (2.14294pt too wide) in paragraph at lines 261--262
+\T1/times/n/n/10 name (\T1/pcr/n/n/10 nom_bacia\T1/times/n/n/10 ), reser-voir i
+den-ti-fier (\T1/pcr/n/n/10 id_reservato-
+
+Underfull \hbox (badness 5260) in paragraph at lines 265--265
+[]\T1/times/n/n/10 TABLE 1: |Sum-mary of dataset schema (\T1/times/m/it/10 ONS 
+Da-dos
+
+Underfull \hbox (badness 2165) in paragraph at lines 317--318
+\T1/times/n/n/10 The method-ol-ogy com-bines the pre-pro-cess-ing de-scribed
+
+Underfull \hbox (badness 6493) in paragraph at lines 317--318
+\T1/times/n/n/10 in Sec-tion [][][][][], a mul-ti-scale Trans-former fore-caste
+r,
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[4]
+Underfull \hbox (badness 3417) in paragraph at lines 353--355
+\T1/times/n/n/10 where $[] \OMS/cmsy/m/n/10 2 \U/msb/m/n/10 R[]$ \T1/times/n/n/
+10 de-notes the re-stored instance-
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `\@ifnextchar' on input line 358.
+
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[5 <./figures/data_treatment_pipeline-2.pdf>]
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[6 <./figures/transformer_arch_v4.pdf>]
+Underfull \hbox (badness 2020) in paragraph at lines 439--441
+\T1/times/n/n/10 where $[]$ de-notes four-head scaled dot-product self-
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[7]
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[8]
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[9 <./figures/methodology_flowchart_v2.pdf>]
+Please use mathbf in math mode instead of bf.
+Please use mathbf in math mode instead of bf.
+Please use mathbf in math mode instead of bf.
+Please use mathbf in math mode instead of bf.
+Please use mathbf in math mode instead of bf.
+Please use mathbf in math mode instead of bf.
+Please use mathbf in math mode instead of bf.
+Please use mathbf in math mode instead of bf.
+Please use mathbf in math mode instead of bf.
+Please use mathbf in math mode instead of bf.
+Please use mathbf in math mode instead of bf.
+Please use mathbf in math mode instead of bf.
+Please use mathbf in math mode instead of bf.
+Please use mathbf in math mode instead of bf.
+Please use mathbf in math mode instead of bf.
+Please use mathbf in math mode instead of bf.
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[10]
+Underfull \hbox (badness 1515) in paragraph at lines 685--686
+\T1/times/n/n/10 re-tained pair-level sum-maries with Benjamini--Hochberg-
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[11 <./Enlarged/causality_heatmap_bottom_colorbar.pdf> <./Enlarged/causality_he
+atmap_clustered_bottom_colorbar.pdf>]
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `\@ifnextchar' on input line 738.
+
+(./revised_ablation_results.tex
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `\@ifnextchar' on input line 3.
+
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[12 <./figures/network_S_DO_FACAO.pdf>])
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[13 <./figures/revised_ablation_boxplot.pdf>]
+Underfull \vbox (badness 10000) has occurred while \output is active
+Underfull \vbox (badness 10000) has occurred while \output is active
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[14 <./figures/compact_transfer_forecasts.pdf>]
+Underfull \hbox (badness 5756) in paragraph at lines 866--867
+[]\T1/times/n/n/10 Using the same paired block boot-strap with 2,000
+
+Underfull \hbox (badness 4441) in paragraph at lines 866--867
+\T1/times/n/n/10 draws, the 95% graph-minus-scratch MSE in-ter-vals at
+
+Underfull \hbox (badness 2401) in paragraph at lines 866--867
+\T1/times/n/n/10 block length 72 are $\OT1/cmr/m/n/10 [\OMS/cmsy/m/n/10 ^^@\OT1
+/cmr/m/n/10 1\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 1963\OML/cmm/m/it/10 ; \OT1/cmr/
+m/n/10 0\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 1919] \OMS/cmsy/m/n/10 ^^B \OT1/cmr/m
+/n/10 10[]$ \T1/times/n/n/10 for Ju-
+
+Underfull \hbox (badness 10000) in paragraph at lines 866--867
+\T1/times/n/n/10 ru-mirim, $\OT1/cmr/m/n/10 [\OMS/cmsy/m/n/10 ^^@\OT1/cmr/m/n/1
+0 8\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 6509\OML/cmm/m/it/10 ; \OMS/cmsy/m/n/10 ^^
+@\OT1/cmr/m/n/10 2\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 0885] \OMS/cmsy/m/n/10 ^^B 
+\OT1/cmr/m/n/10 10[]$ \T1/times/n/n/10 for Fu-nil, and
+
+Underfull \hbox (badness 1824) in paragraph at lines 885--886
+[]\T1/times/n/n/10 The cen-tered no-MSConv con-trol ob-tains mean MSE
+
+(/data/dev/foreblocks/transfer_learning/reviewer_response/manuscript_revision/m
+anuscript_only.bbl
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[15]
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[16 <./figures/manso_transfer_forecasts.pdf>])
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[17]
+
+Package hyperref Warning: The anchor of a bookmark and its parent's must not
+(hyperref)                be the same. Added a new anchor on input line 901.
+
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Overfull \hbox (505.12177pt too wide) has occurred while \output is active
+[]
+
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]
+[18 <./figures/foto_laio.jpg> <./figures/Stefano Frizzo Stefenon.png>]
+(/data/dev/foreblocks/transfer_learning/reviewer_response/manuscript_revision/m
+anuscript_only.aux)
+
+LaTeX Font Warning: Some font shapes were not available, defaults substituted.
+
+ )
+(see the transcript file for additional information)
+pdfTeX warning (dest): name{section*.16} has been referenced but does not exist
+, replaced by a fixed one
+
+</usr/share/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx10.pfb></usr/share/te
+xmf-dist/fonts/type1/public/amsfonts/cm/cmbx7.pfb></usr/share/texmf-dist/fonts/
+type1/public/amsfonts/cm/cmbx9.pfb></usr/share/texmf-dist/fonts/type1/public/am
+sfonts/cm/cmex10.pfb></usr/share/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi
+10.pfb></usr/share/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi5.pfb></usr/sh
+are/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi7.pfb></usr/share/texmf-dist/
+fonts/type1/public/amsfonts/cm/cmmi9.pfb></usr/share/texmf-dist/fonts/type1/pub
+lic/amsfonts/cm/cmr10.pfb></usr/share/texmf-dist/fonts/type1/public/amsfonts/cm
+/cmr5.pfb></usr/share/texmf-dist/fonts/type1/public/amsfonts/cm/cmr6.pfb></usr/
+share/texmf-dist/fonts/type1/public/amsfonts/cm/cmr7.pfb></usr/share/texmf-dist
+/fonts/type1/public/amsfonts/cm/cmr8.pfb></usr/share/texmf-dist/fonts/type1/pub
+lic/amsfonts/cm/cmr9.pfb></usr/share/texmf-dist/fonts/type1/public/amsfonts/cm/
+cmsy10.pfb></usr/share/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy5.pfb></us
+r/share/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy6.pfb></usr/share/texmf-d
+ist/fonts/type1/public/amsfonts/cm/cmsy7.pfb></usr/share/texmf-dist/fonts/type1
+/public/amsfonts/cm/cmsy8.pfb></usr/share/texmf-dist/fonts/type1/public/amsfont
+s/cm/cmsy9.pfb></usr/share/texmf-dist/fonts/type1/public/amsfonts/symbols/msbm1
+0.pfb></usr/share/texmf-dist/fonts/type1/public/amsfonts/symbols/msbm7.pfb><./t
+1-formata-bold.pfb><./t1-formata-condmedium.pfb><./t1-formata-italic.pfb><./t1-
+formata-medium.pfb><./t1-formata-mediumitalic.pfb><./t1-formata-regular.pfb><./
+t1-times-bold.pfb><./t1-times-italic.pfb><./t1-times.pfb></home/seman/texmf/fon
+ts/type1/urw/courier/ucrr8a.pfb>
+Output written on /data/dev/foreblocks/transfer_learning/reviewer_response/manu
+script_revision/manuscript_only.pdf (18 pages, 1876372 bytes).
+Transcript written on /data/dev/foreblocks/transfer_learning/reviewer_response/
+manuscript_revision/manuscript_only.log.

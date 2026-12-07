@@ -1,0 +1,66 @@
+NORMALIZATION AND PHYSICAL-UNIT AUDIT
+
+Evidence
+- curt_copy_2.ipynb cell 8 reads dados_hidrologicos_ho_all.pkl,
+  selects val_volumeutil, drops clock hours 23 and 00, removes EWT component 0,
+  standardizes the residual over the complete supplied series, then applies
+  scipy.signal.savgol_filter(window_length=48, polyorder=3).
+- Cell 9 saves only the resulting reservoir arrays in time_series_dict.pkl.
+  It does not save timestamps, trends, or pre-smoothing residual mean/std.
+- This is source evidence, not a numerical reproduction of the export: the raw
+  file and custom_ewt implementation were not found in the searched local paths.
+- The polynomial detrend in cell 6 is a separate exploratory cell. Cell 8's
+  export uses EWT detrending, not that polynomial fit.
+- single_model_goal/single_model.py uses RevIN followed by the anchored head,
+  both configured with combine='invert'. The composer reverses serial states
+  at output. RevIN uses the input window mean and sqrt(variance + epsilon),
+  reverses its learned affine transform, and restores the input window scale.
+- Numerical checks round-trip the actual standalone RevIN implementation with
+  nonidentity affine parameters and match a diagnostic prediction archive's
+  targets exactly to validation windows from time_series_dict.pkl. See checks.json.
+
+Transformation chain and units
+Let v_t be original useful volume (%), e_t the removed EWT trend, and
+mu_r, sigma_r the mean and standard deviation of r_t = v_t - e_t.
+The saved array is s_t = SG((v_t - e_t - mu_r) / sigma_r).
+RevIN inversion restores s-scale predictions, not v-scale observations.
+To express a prediction on a restored level scale requires
+vhat_t = ehat_t + mu_r + sigma_r * shat_t.
+The trend at future targets must be forecast or extrapolated using information
+available at each forecast origin. Adding a trend extracted using future
+observations would only produce a retrospective reconstruction.
+Smoothing removes information; inverse scaling and trend restoration alone do
+not recover original observations exactly. Raw errors require comparison with
+aligned original observations, including the smoothing discrepancy.
+
+Use RMSE and MAE in useful-volume percentage points and MSE in squared
+percentage points. The manuscript schema identifies val_volumeutil as %.
+Metre errors require a water-level target or an independently justified
+reservoir-specific volume-to-elevation relation; neither is supplied here.
+Do not multiply current scores by 100 or by the saved array's standard deviation.
+For the SAME affine-transformed target, RMSE/MAE multiply by sigma_r and MSE by
+sigma_r squared. Those conversions alone do not yield errors against raw data.
+
+Leakage and provenance
+The available export cell computes EWT and residual mean/std before any split
+and applies centered smoothing. This can use future data. It does not establish
+that these are the exact historical export operations, but it prevents claiming
+verified training-only preprocessing from this notebook. This is distinct from
+the author's confirmation that graph fitting uses training data only.
+
+Next evidence required
+Recover the exact original data snapshot, timestamps, export implementation,
+and per-reservoir transform state. Reproduce and match saved arrays before
+joining predictions to raw observations. Define the Barra Bonita event by time,
+then compute aggregate and event RMSE/MAE on the same forecast origins/leads.
+For an operational claim, refit all transforms on training/past data and rerun
+forecasting with origin-available trend restoration and causal gap handling.
+
+Suggested reviewer wording (not inserted into the Google Doc)
+The forecast target is reservoir useful volume, expressed in percent, rather
+than upstream water level in metres. RevIN inversion restores predictions to
+the preprocessed input scale; it does not reverse the earlier detrending,
+standardization, or smoothing. The reported scores therefore remain on the
+saved preprocessed scale. Comparison with original useful-volume observations
+requires the original aligned records and preprocessing transform state;
+aggregate and event-specific errors in percentage points remain pending.

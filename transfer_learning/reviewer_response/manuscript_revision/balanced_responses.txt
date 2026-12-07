@@ -1,0 +1,41 @@
+Reviewer 1.1
+We added a matched comparison of scratch training, graph-source transfer, and correlation-selected transfer for six targets in Section V, “Transfer Learning Analysis” (Tables 5–6). All strategies use three paired seeds and equal target-training budgets. Graph transfer reduces mean MSE relative to scratch by 0.7–37.9%, while the source rule with the lowest mean error varies by target. The accompanying paired intervals distinguish these mean differences: graph-minus-correlation intervals include zero for all six targets.
+
+Reviewer 1.2
+We clarified in Section IV, “Transfer Learning via Causal Topology,” that the minimum Granger-test p-value is retained across lag orders 1–48 and Benjamini–Hochberg adjustment is applied across those pair-level minima. This distinguishes the pair-level adjustment from the preceding lag search. Sections III–IV also specify the preprocessing and RevIN operations used to address changes in level and scale. Formal stationarity verification remains pending.
+
+Reviewer 1.3
+We clarified in Section V, “Transfer Learning Analysis,” that graph construction and source ranking use training data only. The graph-designated sources are then held fixed during checkpoint selection and scoring. Correlation-source selection likewise uses the training prefix, while model checkpoints are selected on a separate interval and evaluated on the subsequent scoring interval. The revised protocol identifies the role of each partition.
+
+Reviewer 1.4
+Response pending.
+
+Reviewer 1.5
+We expanded Section V, “Forecasting Performance of the Proposed Model,” to report ten-run variability: mean MSE is 0.0067, with sample standard deviation 0.0005. The manuscript also states the training budgets and scoring protocols for the proposed and comparison models separately. The “Ablation Study” provides paired uncertainty for component comparisons under a common protocol. The matched PatchTST comparison remains pending.
+
+Reviewer 1.6
+We added a conversion from standardized error to useful-volume units in Section V, “Forecasting Performance of the Proposed Model.” Using the residual variance before standardization gives MSE 0.1635 percentage-points² and corresponding RMSE 0.4044 percentage points. This expresses the reported forecasting error on the reservoir useful-volume scale, against the restored smoothed target used in the experiment.
+
+Reviewer 1.7
+Section V, “Transfer Learning Analysis,” now reports convergence and both target-only and source-inclusive training times. Graph transfer reaches the paired scratch run’s best selection MSE within 3–15 epochs across the two groups; source-inclusive timing accounts for pretraining. The new “Reduced Target Training History” subsection tests five history fractions with three paired seeds. With 20 target epochs, graph transfer matches the full-history scratch mean using 50% history on four targets, 75% on Jurumirim, and 100% on Caconde. Paired uncertainty and an equal-update sensitivity analysis accompany these observed mean-error crossings; selection data and source histories remain fixed.
+
+Reviewer 1.8
+We added the recorded preprocessing settings in Section III, “Data Split and Preprocessing”: forecasting uses SG window 48, polynomial order 3, and centered filtering with boundary mode interp. Section IV, “Transfer Learning via Causal Topology,” specifies the graph analyzer’s window 49, correlation screening, Granger lag search, and source-selection thresholds. “Model Configuration” gives the architecture dimensions and training settings needed to reproduce the forecasting experiments.
+
+Reviewer 1.9
+We expanded Section V, “Transfer Learning Analysis,” from one source group to two: Serra do Facão and Manso, with three targets per group and three paired seeds per target. Tables 5–6 report every target’s mean error and variability, with paired uncertainty in the accompanying text. This adds evidence across six targets while keeping the conclusions restricted to the evaluated within-dataset source–target groups.
+
+Reviewer 2.1
+We added correlation-selected transfer alongside graph-source transfer and scratch training in Section V, “Transfer Learning Analysis” (Tables 5–6). Source and target stages each use 20 epochs, with three paired seeds. Correlation selection has lower mean error on Barra Bonita, Jurumirim, and Funil; graph selection has lower mean error on Água Vermelha, Caconde, and Capivara. All graph-minus-correlation intervals include zero. The revised results therefore show both the target-dependent mean differences and their uncertainty.
+
+Reviewer 2.2
+We clarified the evaluation roles in Section III, “Data Split and Preprocessing,” and Section V, “Transfer Learning Analysis.” The ablation uses an 80/20 window split with boundary-overlapping targets removed. Transfer uses separate training, checkpoint-selection, and scoring intervals, containing 4,434, 1,119, and 1,399 windows, respectively. The transfer figures depict the scoring interval, whereas the main forecasting table reports the proposed model’s ablation-validation results. These distinctions are now explicit in the manuscript.
+
+Reviewer 2.3
+We clarified the correlation screen, lag search, and pair-level adjustment in Section IV, “Transfer Learning via Causal Topology.” Benjamini–Hochberg adjustment is applied to the minimum p-value retained for each pair; it does not separately correct the preceding lag search or correlation screen. Section V, “Causality Analysis,” interprets the links as directed predictive dependencies. The proposed separate-interval validation and conditional-causality analyses remain pending.
+
+Reviewer 2.4
+Section V, “Forecasting Performance of the Proposed Model,” now reports the proposed model’s ten-run mean MSE of 0.0067 and sample standard deviation of 0.0005, together with the distinct training and scoring protocols used for the comparison models. The “Ablation Study” reports paired block-bootstrap uncertainty for component comparisons while retaining all five leads jointly. The matched PatchTST and persistence comparison remains pending.
+
+Reviewer 2.5
+We corrected Section III, “Data Split and Preprocessing,” to describe the recorded centered SG filter, with window 48 and polynomial order 3. We also clarified that the forecast variable is useful volume (%). Section V, “Forecasting Performance of the Proposed Model,” converts the reported errors to this scale, yielding RMSE 0.4044 percentage points. This conversion refers to Serra do Facão’s restored smoothed target.

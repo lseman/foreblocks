@@ -1,0 +1,62 @@
+{
+  "status": "complete",
+  "created": "2026-12-05T19:41:53.518678+00:00",
+  "targets": [
+    "A. VERMELHA",
+    "B. BONITA",
+    "CACONDE"
+  ],
+  "graph_source": "S.DO FACÃO",
+  "correlation_sources": {
+    "A. VERMELHA": "MARIMBONDO",
+    "B. BONITA": "JURUMIRIM",
+    "CACONDE": "SÃO SIMÃO"
+  },
+  "seeds": [
+    30100,
+    30101,
+    30102
+  ],
+  "sources": [
+    "JURUMIRIM",
+    "MARIMBONDO",
+    "S.DO FACÃO",
+    "SÃO SIMÃO"
+  ],
+  "epochs_source": 20,
+  "epochs_target": 20,
+  "batch_size": 512,
+  "raw_boundaries": [
+    4488,
+    5611,
+    7014
+  ],
+  "model": "Exact proposed native anchored MSConv",
+  "source_selection_prefix_end": 4488,
+  "graph_fitting_interval_verified": false,
+  "calendar_alignment_verified": false,
+  "preprocessing_provenance_verified": false,
+  "scale": "saved-array scale",
+  "teacher_forcing": false,
+  "ensemble": false,
+  "inference_history": 50,
+  "horizon": 5,
+  "library": "/data/dev/foreblocks/src/foreblocks/__init__.py",
+  "torch_version": "2.14.0+cu130",
+  "device": "NVIDIA GeForce RTX 5090",
+  "data_sha256": "2510894dec6a6d7cbcaa577d6073b2044061f65a9d3b76dba13056f0ac528a4f",
+  "split_counts": {
+    "train": 4434,
+    "selection": 1119,
+    "scoring": 1399
+  },
+  "source_sha256": {
+    "/data/dev/foreblocks/transfer_learning/reviewer_response/compact_transfer/run.py": "1636bfe2e290bd34abb43a01f63df41334fb67b18178940fa3140ce9524c2112",
+    "/data/dev/foreblocks/transfer_learning/reviewer_response/compact_transfer/autoresearch.md": "861b3eab1dad4aea789f199cec89f81b50b8ece6082e294ff2308834438df143",
+    "/data/dev/foreblocks/transfer_learning/reviewer_response/single_model_goal/single_model.py": "f82504a8e518e62b106839d5d0d081a0819e620c3d586c108836931ce19ec3f4",
+    "/data/dev/foreblocks/transfer_learning/reviewer_response/reproduction/new_api.py": "56d9ade1b1e049f63c2ade7bc5ecf9618f17d09564278ad70c7f6550c73e1e70",
+    "/data/dev/foreblocks/src/foreblocks/nn/heads/blocks/multiscale_conv_head.py": "b2b1c82f89987e2ee566ff5d6d721b8c28f9694bd547d9dde4e9910ec0334f8c",
+    "/data/dev/foreblocks/src/foreblocks/models/forecasting.py": "54c6e4e4a417b1047a465e4507e3e34714c7e236f8f1c9046e1ca75129425557"
+  },
+  "completed": "2026-12-05T19:43:04.820903+00:00"
+}

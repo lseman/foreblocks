@@ -1,0 +1,14 @@
+{
+  "status": "passed",
+  "checkpoints": 39,
+  "checks": [
+    "data hash",
+    "complete paired arms",
+    "independent window alignment",
+    "checkpoint hashes",
+    "prediction reload",
+    "selection MSE reload",
+    "best selection epoch",
+    "source initialization hashes"
+  ]
+}

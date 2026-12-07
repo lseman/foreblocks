@@ -1,0 +1,28 @@
+                            mse   mse_std       mae      rmse  target_seconds  total_seconds  selected_epoch  runs
+target    arm                                                                                                     
+CAPIVARA  correlation  0.000512  0.000139  0.012315  0.022505        1.481874       2.992558       19.333333     3
+          graph        0.000480  0.000059  0.011879  0.021879        1.478657       1.982997       18.333333     3
+          scratch      0.000773  0.000192  0.015262  0.027655        1.534771       1.534771       19.666667     3
+FUNIL     correlation  0.002162  0.000216  0.024670  0.046465        1.502886       4.201197       17.666667     3
+          graph        0.002171  0.000149  0.024700  0.046580        1.508209       2.012549       17.333333     3
+          scratch      0.002657  0.000202  0.028364  0.051520        1.556468       1.556468       19.333333     3
+JURUMIRIM correlation  0.000348  0.000033  0.010139  0.018639        1.519609       3.044814       18.000000     3
+          graph        0.000351  0.000036  0.010278  0.018706        1.523470       2.027809       15.333333     3
+          scratch      0.000386  0.000066  0.011184  0.019608        1.547746       1.547746       19.333333     3
+   target                comparison  relative_mse_reduction_pct  delta_mse  paired_wins  seeds
+JURUMIRIM       graph minus scratch                    9.264320  -0.000036            3      3
+JURUMIRIM correlation minus scratch                    9.931628  -0.000038            3      3
+JURUMIRIM   graph minus correlation                   -0.740890   0.000003            1      3
+    FUNIL       graph minus scratch                   18.276341  -0.000486            3      3
+    FUNIL correlation minus scratch                   18.610590  -0.000494            3      3
+    FUNIL   graph minus correlation                   -0.410679   0.000009            2      3
+ CAPIVARA       graph minus scratch                   37.944848  -0.000293            3      3
+ CAPIVARA correlation minus scratch                   33.741613  -0.000261            3      3
+ CAPIVARA   graph minus correlation                    6.343703  -0.000033            2      3
+             target_seconds  total_seconds
+arm                                       
+correlation        1.501457       3.412856
+graph              1.503445       2.007785
+scratch            1.546328       1.546328
+{'correlation': 9, 'graph': 9}
+Generated forecast figures and verified all 39 prediction archives in /data/dev/foreblocks/transfer_learning/reviewer_response/second_transfer/forecast_figures

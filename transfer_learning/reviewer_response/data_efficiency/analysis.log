@@ -1,0 +1,37 @@
+ budget      target         arm  minimum_tested_matching_fraction  target_training_history_reduction_pct  full_scratch_mse  matching_mse
+ epochs A. VERMELHA     scratch                              1.00                                    0.0          0.014926      0.014926
+ epochs A. VERMELHA       graph                              0.50                                   50.0          0.014926      0.014403
+ epochs A. VERMELHA correlation                              0.50                                   50.0          0.014926      0.013564
+ epochs   B. BONITA     scratch                              1.00                                    0.0          0.017153      0.017153
+ epochs   B. BONITA       graph                              0.50                                   50.0          0.017153      0.015285
+ epochs   B. BONITA correlation                              0.25                                   75.0          0.017153      0.016226
+ epochs     CACONDE     scratch                              1.00                                    0.0          0.016100      0.016100
+ epochs     CACONDE       graph                              1.00                                    0.0          0.016100      0.015985
+ epochs     CACONDE correlation                              1.00                                    0.0          0.016100      0.016021
+ epochs   JURUMIRIM     scratch                              1.00                                    0.0          0.000386      0.000386
+ epochs   JURUMIRIM       graph                              0.75                                   25.0          0.000386      0.000352
+ epochs   JURUMIRIM correlation                              0.50                                   50.0          0.000386      0.000381
+ epochs       FUNIL     scratch                              1.00                                    0.0          0.002657      0.002657
+ epochs       FUNIL       graph                              0.50                                   50.0          0.002657      0.002210
+ epochs       FUNIL correlation                              0.50                                   50.0          0.002657      0.002371
+ epochs    CAPIVARA     scratch                              1.00                                    0.0          0.000773      0.000773
+ epochs    CAPIVARA       graph                              0.50                                   50.0          0.000773      0.000550
+ epochs    CAPIVARA correlation                              0.50                                   50.0          0.000773      0.000563
+updates A. VERMELHA     scratch                              0.10                                   90.0          0.016032      0.011943
+updates A. VERMELHA       graph                              0.10                                   90.0          0.016032      0.012233
+updates A. VERMELHA correlation                              0.10                                   90.0          0.016032      0.012140
+updates   B. BONITA     scratch                              0.25                                   75.0          0.016406      0.015746
+updates   B. BONITA       graph                              0.25                                   75.0          0.016406      0.014194
+updates   B. BONITA correlation                              0.10                                   90.0          0.016406      0.014904
+updates     CACONDE     scratch                              1.00                                    0.0          0.016552      0.016552
+updates     CACONDE       graph                              0.75                                   25.0          0.016552      0.015829
+updates     CACONDE correlation                              0.25                                   75.0          0.016552      0.016536
+updates   JURUMIRIM     scratch                              1.00                                    0.0          0.000359      0.000359
+updates   JURUMIRIM       graph                              0.25                                   75.0          0.000359      0.000346
+updates   JURUMIRIM correlation                               NaN                                    NaN          0.000359           NaN
+updates       FUNIL     scratch                              0.25                                   75.0          0.002701      0.002621
+updates       FUNIL       graph                              0.25                                   75.0          0.002701      0.002002
+updates       FUNIL correlation                              0.25                                   75.0          0.002701      0.002101
+updates    CAPIVARA     scratch                              0.50                                   50.0          0.000930      0.000865
+updates    CAPIVARA       graph                              0.10                                   90.0          0.000930      0.000872
+updates    CAPIVARA correlation                              0.25                                   75.0          0.000930      0.000520

@@ -1,0 +1,14 @@
+{
+  "source": "6ac570d408c34c2766f0409c/access.tex",
+  "pdf": "reviewer_response/manuscript_revision/manuscript_only.pdf",
+  "evidence": "reviewer_response/matched_statistical_baselines/analysis/summary.json",
+  "model": "Persistence",
+  "mse": 0.011862782686825278,
+  "rmse": 0.1089164022855386,
+  "mae": 0.04767048739858813,
+  "origins": 2076,
+  "checks": [
+    "Two successful pdfLaTeX passes",
+    "PDF text confirms row and protocol caveat"
+  ]
+}

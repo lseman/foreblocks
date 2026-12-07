@@ -1,0 +1,75 @@
+METHODS AUDIT — 2026-12-05
+Scope: read-only manuscript/model audit; no paper changes by this reviewer.
+
+Evidence hierarchy:
+1. Actual saved checkpoint reviewer_response/single_model_goal/anchor_run1/confirmation_anchor_msconv_13100.pt, read on CPU with weights_only=True.
+2. Run snapshots: anchor_run1/native_head_source.py, anchor_run1/native_runner_source.py, revised_ablation_run1/new_api.py, compact_transfer/run1/sources/forecasting.py and single_model.py.
+3. Historical architecture dump reviewer_response/reproduction/new_api_source_seed1003/architecture.txt confirms same backbone structural facts.
+4. Live implementation inspected as corroboration; exact saved anchor checkpoint was strictly loaded on CPU into native.build_model(seed=13100,eager=True). All state keys/shapes match. No retraining or metric modification performed.
+
+CONFIRMED CORRECTIONS
+
+1. Encoder tokenization includes a pointwise input adapter BEFORE patch embedding.
+Checkpoint encoder.input_adapter.weight=(256,1), bias=(256,); encoder.patcher.proj.weight=(256,4096), bias=(256,).
+Actual flow: A = Linear_(1->256)(P), zero-pad A on the right from length50 to56, unfold length16/stride8, flatten each16x256 patch to4096, apply Linear_(4096->256); six output tokens. Sinusoidal input encoding follows tokenization.
+Code: src/foreblocks/nn/transformer/runtime/preparation.py:239–242; src/foreblocks/nn/embeddings/patching.py:91–134.
+Manuscript says each patch projected to256 without identifying pointwise adapter; Figure2 should state both operations so parameterization is reproducible.
+
+2. Configured FFN width256 is not actual SwiGLU hidden width.
+Actual w1,w2 shapes341x256; w3 shape256x341. Code computes floor(4*256/3)=341.
+Exact operation (row-vector convention): FFN(X)=Drop_0.1(SiLU(X W1) elementwise-multiply (X W2)) W3, with W1,W2 in R^(256x341), W3 in R^(341x256), no biases. Residual wrapper separately applies dropout0.1 to the sublayer update before residual addition.
+Evidence: checkpoint feed_forward.block.w1/2/3; src/foreblocks/nn/moe/feedforward.py:52–57,124–136. Original run architecture dump also shows341. Table/figure should distinguish configured width256 / effective hidden341 or simply report actual hidden341.
+
+3. Standard attention backend has factorized K/V and nonlinear output projection.
+All three attention modules (encoder self, decoder self, decoder cross) have:
+Q = Xq Wq, Wq in R^(256x256).
+Zkv = Xkv Wdown, Wdown in R^(256x64).
+K = Zkv Wk, V = Zkv Wv; Wk,Wv in R^(64x256).
+Reshape into4 heads of64 dimensions each.
+For self-attention apply RoPE to Q and K. For cross-attention use Q,K directly.
+A_h = Drop_0.1(softmax(Q_h K_h^T / sqrt(64) + mask)) V_h.
+O = SiLU(Drop_0.1(Concat_h A_h) Wo1) Wo2,
+Wo1 in R^(256x1024), Wo2 in R^(1024x256), no biases.
+Residual wrapper applies another dropout0.1 on sublayer update before adding residual.
+All three attention blocks use the same structure. Calling it scaled dot-product attention is true, but omitting the learned factorization and nonlinear output projection understates the evaluated architecture.
+Evidence: checkpoint *_attn_backend_standard.kv_down_proj/k_up_proj/v_up_proj and out_proj.0/2; decoder.layers.0.cross_attn equivalents; src/foreblocks/nn/attention/multihead.py:269–315,450–469; preparation/projections.py:36–71; execution/dispatch.py:335–336.
+Strict-loaded runtime flags: use_mla=True, kv_latent_dim=64, n_heads=4, dropout_p=0.1 for all3.
+
+4. RoPE applies to SELF-ATTENTION ONLY.
+Strict-loaded runtime flags: encoder self=True, decoder self=True, decoder cross=False.
+Code multihead.py:301 condition: (pos_encoding_type == 'rope') and not self.cross_attention.
+Existing Figure2 'Cross-attention / 4 heads · RoPE' is incorrect; remove RoPE from cross box. Text should specify self-attention uses rotary positions; both stack inputs add sinusoidal positions (PositionalEncoding dropout0.1).
+
+5. Both stacks apply final RMSNorm after all residual layers.
+Memory should be Menc = RMSNorm_enc(E^(N)); decoder output projection should consume RMSNorm_dec(D^(M)). These final norms have independent learned256-element weights.
+Run factory revised_ablation_run1/new_api.py:61 explicitly final_norm=True; checkpoint encoder.final_norm.weight and decoder.final_norm.weight; base.py:396–412 _finish_stack; decoder.py:299–303 invokes final norm before output_projection.
+Current manuscript equations imply unnormalized residual outputs feed memory/projection. Add final normalization explicitly (or define E^(N)/D^(M) as final-normalized outputs, but avoid ambiguity).
+
+6. Decoder future placeholders are also masked as self-attention K/V, not only causally.
+Saved compact_transfer/run1/sources/forecasting.py:1055–1070 creates upper-triangular causal mask over7 positions AND key_padding_mask [False,False,True,True,True,True,True] in all examples when teacher_forcing='none'. All7 positions remain query positions; only the2 known prefix positions are allowed self-attention keys/values, subject to causality. Cross-attention attends to all6 encoder tokens.
+The proposed-model factory uses no scheduled_sampling_fn. Decoder label prefix is last2 HEAD OUTPUT observations, not encoder tokens. Five zeros follow the prefix. The outer ForecastingModel dec_init_proj is Identity for these scalar inputs; decoder.input_adapter performs1->256 projection.
+Add a sentence about placeholder K/V exclusion to manuscript. Do NOT imply ordinary decoder causal attention allows previous forecast placeholder keys in this experiment.
+
+7. Normalized-output notation is inconsistent.
+RevIN subsection calls Zhat the normalized model level output consumed by inverse RevIN, while Output Projection subsection calls Zhat the residual Dhat. Use Vhat for normalized restored levels throughout, Dhat for projected residuals. Current equations for RevIN mean, variance epsilon1e-5, learned affine, and inverse gamma+1e-12 otherwise match actual head.
+
+VERIFIED CORRECT
+- Head order RevIN then last-level centering then spectral head; restoration adds stored normalized anchor before inverse RevIN.
+- Five scales50,25,12,6,3 from recursive AvgPool factor2.
+- FFT ortho, spectral masks initialized real1/imag0; per-scale frequency bins floor(Ls/2)+1.
+- Fusion linear interpolation align_corners=False; per-channel Conv1d1x1+bias, GELU, dropout0; coarse-to-fine addition.
+- Mixer feature LayerNorm, Linear1->4, GELU, Linear4->1, residual input added, dropout0. With scalar LayerNorm, correction is input-independent but residual carries original centered scalar. Final head P=U+M+C. Disabled mixer contributes0.
+- Native anchored head checkpoint strict-load works; total stored parameter elements and module trainable elements both3,494,935.
+- Explicit ablation/transfer optimizers AdamW lr1e-3 weight_decay0. Anchor study uses Trainer defaults matching same values. Training20 epochs, batch512; best boundary-purged validation checkpoint for ablations, best selection checkpoint for transfers.
+
+UNRESOLVED REPRODUCIBILITY SETTINGS (do not invent)
+Notebook transfer.ipynb cell0 LOADS existing granger_df.pkl and xcorr_df.pkl; it does not regenerate these analyses. Cell3 defines graph postprocessing, cell4 sets q_max.01, top_edges_global500, min_abs_corr.12, hybrid score outdegree+5*outstrength. Cell8 separately rebuilds graph using defaults with no global cap/mincorr and out-strength scoring. This supports the manuscript's distinct two source-selection rules.
+The notebook does not specify the producing SG W_SG,p, trend degreeq, original cross-correlation lag Lcc, Granger maximum lag Lambda, or Granger top-K candidate count. These require the generating workflow/settings, not defaults inferred from current library. Existing datasets/manifests explicitly mark preprocessing provenance and graph-fitting interval unverified.
+Existing notebook cell11 benchmark uses start_date='2018-01-01', freq='D', normalize=False,detrend=False,max_steps5; these differ from manuscript hourly data and proposed-model20 epochs. Benchmark table must retain explicit protocol distinction; cannot claim matched comparison.
+
+INDEPENDENT SECOND PASS AFTER EDITS
+- Reviewed edited access.tex sections RevIN through Output Projection and configuration. Factorized K/V, attention output MLP, actual hidden341, final-normalized encoder/decoder outputs, scalar correction, residual notation and prefix-inclusive slicing now agree with inspected checkpoint and code.
+- Recomputed capped graph from notebook cell3 plus granger_df.pkl/xcorr_df.pkl using q_max.01, top500 by q/p, min_abs_corr.12 and score_mode out_strength: exactly500 edges; unique top source S.DO FACÃO with out_degree12 and out_strength5.4213053495279695. BALBINA is second at4.833042023219346. Current group1 source-selection wording is consistent with this graph.
+- Additional input-dropout detail: PositionalEncoding itself defaults to dropout.1 (positional_encoding.py:26,35,91–92); encoder.forward calls _add_input_positions then _input_dropout (encoder.py:323–325); decoder does likewise (decoder.py:203–208). base._input_dropout independently applies dropout.1 (base.py:327–330). Thus each stack applies two sequential independent .1 input dropouts after adding sinusoidal positions. Historical c3e6946 tf_encoder.py:543,559–560 and tf_decoder.py:691/715,727–728 corroborate this same flow. Wording should identify positional-encoder dropout and separate stack-input dropout. Training layer equations may suppress them explicitly in prose.
+- Remaining minor formulation detail: define M_mask entries as0 for allowed attention positions and -infinity otherwise; full encoder attention has an all-zero mask, decoder self-attention combines causal and prefix-only K/V masks, cross-attention has all-zero mask.
+- No remaining major architecture mismatches found in edited sections.

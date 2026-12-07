@@ -16,6 +16,8 @@ Core API:
 
 from __future__ import annotations
 
+import operator
+
 import torch
 import torch.fft as fft
 import torch.nn as nn
@@ -184,10 +186,19 @@ class _ResidualRefinementBlock(nn.Module):
 
 
 class MultiScalePyramid(nn.Module):
+    """Spectral pyramid with optional eager initialization for a fixed input length.
+
+    Supply ``seq_len`` before constructing an optimizer so all spectral and
+    fusion parameters are registered. Without it, the legacy lazy build is
+    retained and callers must materialize the head before creating an optimizer.
+
+    """
+
     def __init__(
         self,
         feature_dim: int,
         *,
+        seq_len: int | None = None,
         num_scales: int = 4,
         pool_factor: int = 2,
         use_fft_filter: bool = True,
@@ -246,6 +257,19 @@ class MultiScalePyramid(nn.Module):
 
         self._fft_init = fft_init
         self._fuse_dropout = float(fuse_dropout)
+        self.register_buffer(
+            "_materialization_anchor", torch.empty(0), persistent=False
+        )
+        self._fixed_seq_len = None if seq_len is None else operator.index(seq_len)
+        if self._fixed_seq_len is not None:
+            if self._fixed_seq_len < 1:
+                raise ValueError("seq_len must be positive")
+            coarsest = self._fixed_seq_len // self.pool_factor ** (self.num_scales - 1)
+            if self.num_scales > 1 and coarsest < 2:
+                raise ValueError(
+                    "seq_len is too short for the requested number of scales"
+                )
+            self._build(self._fixed_seq_len, device=self._materialization_anchor.device)
 
     def _build(self, T: int, *, device: torch.device):
         self._filters = nn.ModuleList()
@@ -284,9 +308,9 @@ class MultiScalePyramid(nn.Module):
             )
 
         # Runtime-built modules must follow the current execution device.
-        self._filters.to(device=device)
-        self._fuse_proj.to(device=device)
-        self._refine_blocks.to(device=device)
+        self._filters.to(device=device, dtype=self._materialization_anchor.dtype)
+        self._fuse_proj.to(device=device, dtype=self._materialization_anchor.dtype)
+        self._refine_blocks.to(device=device, dtype=self._materialization_anchor.dtype)
 
         self._built_for_T = int(T)
 
@@ -325,6 +349,8 @@ class MultiScalePyramid(nn.Module):
             raise ValueError(
                 f"feature_dim mismatch: got F={Fdim}, expected {self.feature_dim}"
             )
+        if self._fixed_seq_len is not None and self._fixed_seq_len != T:
+            raise ValueError(f"Expected seq_len={self._fixed_seq_len}, got T={T}")
 
         if self._built_for_T != int(T):
             self._build(T, device=x.device)
@@ -384,10 +410,20 @@ class MultiScalePyramid(nn.Module):
     color="bg-gradient-to-r from-indigo-500 to-cyan-500",
 )
 class MultiScalePyramidHead(BaseHead):
+    """Multi-scale features, optionally forecasting changes about the last level.
+
+    With ``anchor_last=True``, use ``HeadSpec(..., combine="invert")``. The
+    forward pass centers the input on its last observation and returns that
+    observation as per-call context. ``invert`` restores it to forecasts.
+    This restores the forecast reference; it does not invert spectral filtering.
+    """
+
     def __init__(
         self,
         feature_dim: int,
         *,
+        seq_len: int | None = None,
+        anchor_last: bool = False,
         num_scales: int = 5,
         pool_factor: int = 2,
         use_fft_filter: bool = True,
@@ -408,6 +444,7 @@ class MultiScalePyramidHead(BaseHead):
         super().__init__(
             module=MultiScalePyramid(
                 feature_dim,
+                seq_len=seq_len,
                 num_scales=num_scales,
                 pool_factor=pool_factor,
                 use_fft_filter=use_fft_filter,
@@ -426,9 +463,35 @@ class MultiScalePyramidHead(BaseHead):
             ),
             name="multiscale_pyramid",
         )
+        self.anchor_last = bool(anchor_last)
 
     def forward(self, x: torch.Tensor):
+        if self.anchor_last:
+            if x.ndim != 3 or x.shape[1] == 0:
+                raise ValueError("Expected a nonempty [B,T,F] input")
+            anchor = x[:, -1:, :]
+            return self.module(x - anchor), {"anchor": anchor}
         return self.module(x)
+
+    def invert(self, prediction: torch.Tensor, context: dict[str, torch.Tensor]):
+        if self.anchor_last:
+            anchor = context["anchor"]
+            if (
+                prediction.ndim != 3
+                or prediction.shape[0] != anchor.shape[0]
+                or prediction.shape[-1] != anchor.shape[-1]
+            ):
+                raise ValueError(
+                    "Forecast batch and feature dimensions must match the anchor"
+                )
+            return prediction + anchor
+        # Preserve attribute delegation for user-supplied reversible modules.
+        inverse = getattr(self.module, "invert", None)
+        if inverse is not None:
+            return inverse(prediction, context)
+        raise RuntimeError(
+            "Enable anchor_last=True and use combine='invert' for residual forecasting"
+        )
 
 
 # Backward-compatible aliases kept for older imports.

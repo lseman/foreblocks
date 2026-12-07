@@ -1,0 +1,17 @@
+{
+  "source": "6ac570d408c34c2766f0409c/access.tex",
+  "evidence": "reviewer_response/matched_statistical_baselines/extended_rolling_run1/manifest.json",
+  "aggregation": "Unweighted arithmetic mean across three extended folds for each metric",
+  "metrics": {
+    "arima": {
+      "mse": 0.011900174125955473,
+      "rmse": 0.10537435960023789,
+      "mae": 0.02303139957108007
+    },
+    "persistence": {
+      "mse": 0.014549432492757928,
+      "rmse": 0.12004715753177668,
+      "mae": 0.04797956621343937
+    }
+  }
+}

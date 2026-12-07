@@ -1,0 +1,22 @@
+Second within-dataset transfer case, frozen before new training/scoring.
+Use the second mother in original notebook cell 4 output: MANSO.
+Use its first three original children: JURUMIRIM, FUNIL, CAPIVARA.
+Do not search groups by forecasting errors or replace targets after scoring.
+This is exploratory additional evidence, not independent external validation.
+Jurumirim was a source in the first case; groups are not wholly independent.
+
+Reuse compact_transfer/run.py unchanged with case-specific source/targets/output.
+Three paired seeds 30100--30102, exact proposed anchored MSConv model,
+source20 and target20 epochs, batch512, AdamW lr0.001 weight_decay0.
+Scratch, MANSO transfer, and training-prefix absolute-Pearson-selected transfer.
+Exclude this case's three targets from correlation-source candidates.
+Chronological train/selection/score observation boundaries: 4488/5611/7014.
+Full five-target windows within one role; lookback50 may use prior observations.
+Select checkpoints only by selection MSE. Reset optimizer per target and reload
+immutable source weights. Pair initialization/minibatch seeds across arms.
+Retain every source fit and all 27 target fits, even negative outcomes.
+Run once in existing local /tmp/transfer-paper-repro-env CUDA environment.
+Analyze all five leads, paired seed wins, block bootstrap lengths24/72/168,
+training and source-inclusive timing, and fifth-lead forecasting plots.
+No architecture or seed search. No change to manuscript before reviewing results.
+Saved-array scale only; graph fitting interval, dates, preprocessing unverified.

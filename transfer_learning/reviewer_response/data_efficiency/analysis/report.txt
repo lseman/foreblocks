@@ -1,0 +1,65 @@
+Reduced target-training-history experiment
+
+Verified 540 target fits and 51 source fits.
+Fractions: 10%, 25%, 50%, 75%, 100%; three paired seeds per condition.
+Training observations: 448, 1122, 2244, 3366, 4488.
+Training windows (all inputs and five-step targets inside suffix): 394, 1068, 2190, 3312, 4434.
+Selection/scoring: fixed 1119/1399 windows; target timestamp partitions disjoint.
+Primary: 20 epochs. Sensitivity: 180 updates and 88680 example presentations at every fraction.
+
+Minimum tested fractions matching the full-data scratch MEAN scoring MSE:
+ budget      target         arm  minimum_tested_matching_fraction  target_training_history_reduction_pct  full_scratch_mse  matching_mse
+ epochs A. VERMELHA     scratch                              1.00                                    0.0          0.014926      0.014926
+ epochs A. VERMELHA       graph                              0.50                                   50.0          0.014926      0.014403
+ epochs A. VERMELHA correlation                              0.50                                   50.0          0.014926      0.013564
+ epochs   B. BONITA     scratch                              1.00                                    0.0          0.017153      0.017153
+ epochs   B. BONITA       graph                              0.50                                   50.0          0.017153      0.015285
+ epochs   B. BONITA correlation                              0.25                                   75.0          0.017153      0.016226
+ epochs     CACONDE     scratch                              1.00                                    0.0          0.016100      0.016100
+ epochs     CACONDE       graph                              1.00                                    0.0          0.016100      0.015985
+ epochs     CACONDE correlation                              1.00                                    0.0          0.016100      0.016021
+ epochs   JURUMIRIM     scratch                              1.00                                    0.0          0.000386      0.000386
+ epochs   JURUMIRIM       graph                              0.75                                   25.0          0.000386      0.000352
+ epochs   JURUMIRIM correlation                              0.50                                   50.0          0.000386      0.000381
+ epochs       FUNIL     scratch                              1.00                                    0.0          0.002657      0.002657
+ epochs       FUNIL       graph                              0.50                                   50.0          0.002657      0.002210
+ epochs       FUNIL correlation                              0.50                                   50.0          0.002657      0.002371
+ epochs    CAPIVARA     scratch                              1.00                                    0.0          0.000773      0.000773
+ epochs    CAPIVARA       graph                              0.50                                   50.0          0.000773      0.000550
+ epochs    CAPIVARA correlation                              0.50                                   50.0          0.000773      0.000563
+updates A. VERMELHA     scratch                              0.10                                   90.0          0.016032      0.011943
+updates A. VERMELHA       graph                              0.10                                   90.0          0.016032      0.012233
+updates A. VERMELHA correlation                              0.10                                   90.0          0.016032      0.012140
+updates   B. BONITA     scratch                              0.25                                   75.0          0.016406      0.015746
+updates   B. BONITA       graph                              0.25                                   75.0          0.016406      0.014194
+updates   B. BONITA correlation                              0.10                                   90.0          0.016406      0.014904
+updates     CACONDE     scratch                              1.00                                    0.0          0.016552      0.016552
+updates     CACONDE       graph                              0.75                                   25.0          0.016552      0.015829
+updates     CACONDE correlation                              0.25                                   75.0          0.016552      0.016536
+updates   JURUMIRIM     scratch                              1.00                                    0.0          0.000359      0.000359
+updates   JURUMIRIM       graph                              0.25                                   75.0          0.000359      0.000346
+updates   JURUMIRIM correlation                               NaN                                    NaN          0.000359           NaN
+updates       FUNIL     scratch                              0.25                                   75.0          0.002701      0.002621
+updates       FUNIL       graph                              0.25                                   75.0          0.002701      0.002002
+updates       FUNIL correlation                              0.25                                   75.0          0.002701      0.002101
+updates    CAPIVARA     scratch                              0.50                                   50.0          0.000930      0.000865
+updates    CAPIVARA       graph                              0.10                                   90.0          0.000930      0.000872
+updates    CAPIVARA correlation                              0.25                                   75.0          0.000930      0.000520
+
+These are descriptive crossings, not formal equivalence/noninferiority findings.
+Scratch crossings are reported too: a reduced-data transfer crossing alone does not establish a transfer-specific advantage.
+See reviewer_response_draft.txt for the main findings and their interpretation.
+Inspect paired_comparisons.csv for paired seed/origin-block 95% intervals at blocks 24/72/168.
+Intervals are pointwise and exploratory, with only three seeds and no multiplicity adjustment.
+
+Scope and limitations:
+- Target fitting history only is reduced. Selection history remains fixed and additional.
+- Graph sources are fixed prior designations; graph discovery was not repeated with less target history.
+- Correlation sources use only the retained target interval; their identities can change by fraction.
+- Sources have full histories and 20-epoch pretraining; source cost is additional.
+- Saved-array preprocessing and graph fitting provenance remain unverified.
+- The scoring period was examined in previous experiments; this is within-dataset supporting evidence.
+- Fractions change seasonal/regime coverage as well as sample count; suffixes share a fixed cutoff.
+- All sources and 100% controls were retrained using the code snapshot saved with this experiment.
+
+No manuscript or Google Doc edits were made.

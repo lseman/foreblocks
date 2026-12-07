@@ -1,0 +1,25 @@
+Draft response to Reviewer 1, comment 7 (training-data requirement)
+
+We evaluated target-training-history fractions of 10%, 25%, 50%, 75%, and 100% for six reservoirs, using three paired seeds and the same proposed model for scratch, fixed graph-source transfer, and correlation-selected transfer. Each fraction retains a contiguous suffix ending at the original training cutoff; all input and target observations in a fitting window lie within that suffix. The selection and scoring intervals remain fixed at 1,119 and 1,399 windows. Correlation sources are selected using only the retained target interval, whereas graph sources remain prior designations. Source pretraining uses the full source history and a 20-epoch budget.
+
+With equal 20-epoch target budgets, graph transfer reaches or improves upon the mean scoring MSE of full-history scratch training with 50% history for Agua Vermelha, Barra Bonita, Funil, and Capivara, and with 75% for Jurumirim. Caconde requires 100% at the tested fractions. These are descriptive mean-error crossings, rather than formal equivalence or noninferiority results. Most corresponding paired 95% intervals include zero.
+
+At 50% history, graph transfer lowers mean MSE relative to scratch using the same history by 43.9-70.7% across the six targets under equal epochs. All three paired seeds improve for every target; paired seed/origin-block intervals exclude zero for block lengths 24, 72, and 168.
+
+Because fewer observations also imply fewer updates per epoch, we repeated the comparison with 180 target updates and 88,680 example presentations at every fraction. At 50% history, graph transfer lowers mean MSE versus same-history scratch by 1.3-45.6%. Paired intervals exclude zero across all three block lengths for Caconde, Funil, and Capivara; evidence is weaker for the other three targets. Scratch itself matches its full-history mean with reduced history on four targets in this sensitivity analysis. Thus part of the equal-epoch benefit reflects faster optimization, and the experiment does not support a universal reduction in data requirements.
+
+Minimum tested graph-transfer history matching the respective full-data scratch mean (each budget has its own full-data control):
+budget       History retained, 20 epochs (%)  History retained, 180 updates (%)
+target                                                                         
+A. VERMELHA                             50.0                               10.0
+B. BONITA                               50.0                               25.0
+CACONDE                                100.0                               75.0
+CAPIVARA                                50.0                               10.0
+FUNIL                                   50.0                               25.0
+JURUMIRIM                               75.0                               25.0
+
+The paired circular bootstrap uses 2,000 replicates, jointly resamples paired seeds and forecast-origin blocks, and retains all five leads per origin. Intervals are pointwise and exploratory, with three seeds and no multiplicity adjustment. At 50% history, every graph-minus-correlation 95% interval at block length 72 includes zero in both budgets; these results do not establish superiority of graph source selection.
+
+The savings refer to target fitting history with pretrained sources available. The fixed target selection interval and source histories remain additional data requirements. Graph discovery was not repeated on reduced target history. The saved-array preprocessing limitations and previously examined scoring period also limit operational and out-of-dataset conclusions.
+
+This is a local draft; the Google Doc and manuscript have not been edited.

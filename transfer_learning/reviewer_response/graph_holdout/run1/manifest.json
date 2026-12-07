@@ -1,0 +1,61 @@
+{
+  "status": "complete",
+  "raw_sha256": "6bfdee5cf855ee00d290b13213b87e69e449495ad19fb13ed4fbd2eba7e2be7e",
+  "source_sha256": "e43c5e4d0c705aafa4ff644a27682f0fe13e8324f6dfb0ca9a5ad4d6dabed4e1",
+  "numpy": "2.5.5",
+  "pandas": "3.1.2",
+  "candidate_series": 149,
+  "excluded_series": [
+    "14 DE JULHO",
+    "BLANG",
+    "CANASTRA",
+    "DIVISA",
+    "ILHA POMBOS",
+    "LAJES",
+    "P. AFONSO 4",
+    "PEREIRA PASSOS",
+    "SALTO RS",
+    "SANTA BRANCA",
+    "SANTA CECILIA",
+    "SANTANA",
+    "SAO DOMINGOS",
+    "TOCOS",
+    "VIGARIO"
+  ],
+  "discovery": {
+    "start": "2025-01-01 03:00:00",
+    "end": "2025-05-09 05:00:00",
+    "sample_indices": [
+      1,
+      2691
+    ]
+  },
+  "confirmation": {
+    "start": "2025-05-09 06:00:00",
+    "end": "2025-08-02 16:00:00",
+    "sample_indices": [
+      2692,
+      4487
+    ]
+  },
+  "protocol": "Separate graph robustness diagnostic on chronological raw useful-volume increments. Both intervals are within the proposed 4488-sample training prefix. Discovery-only scaling and >=95% finite/positive-variance eligibility. Missing raw observations are not filled. Lagged regression rows must be finite through all 48 lags; regressions need >=480 rows. Discovery screens top10 neighbors by absolute correlation across +/-300 retained-sample lags, tests both directions of union. For each directed candidate select minimum discovery F-test p across lags1..48, freeze lag; exactly one confirmation F-test per candidate, BH across all successful confirmation tests, failures assigned p=1. q<=.01. Rank by discovery correlation weights on confirmed edges; also report original-style global cap500 then weight>=.12. Intervals have no shared raw observations in their lagged designs. Differencing mitigates trends but is not a proof of stationarity. No rainfall/operational conditioning; pairwise predictive dependence, not identified physical causation. This is a new graph diagnostic and does not validate historical forecasting scores.",
+  "alpha": 0.01,
+  "maxlag": 48,
+  "all_confirmed": {
+    "edges": 721,
+    "winner": "JUPIA",
+    "serra_do_facao_rank": 83,
+    "serra_do_facao_out_strength": 0.3530300627147468,
+    "serra_do_facao_out_degree": 1
+  },
+  "cap500_weight012": {
+    "edges": 492,
+    "winner": "JUPIA",
+    "serra_do_facao_rank": 135,
+    "serra_do_facao_out_strength": 0.0,
+    "serra_do_facao_out_degree": 0
+  },
+  "directed_candidates": 2404,
+  "confirmed_edges": 721,
+  "failed_candidates": 0
+}

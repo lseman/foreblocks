@@ -1,0 +1,58 @@
+Second transfer case: original Manso group
+
+Selection was frozen before new training/scoring: the second-ranked mother
+in original notebook cell4 output, MANSO, and its first three children:
+JURUMIRIM, FUNIL, CAPIVARA. No groups were screened by forecasting scores.
+The original notebook ranking uses its hybrid graph configuration, not a newly
+fitted training-only graph. The graph fitting interval is undocumented.
+
+Exact same proposed model, split, seeds and budgets as compact_transfer:
+three paired seeds30100--30102; source20 and target20 epochs; no ensemble;
+selection checkpoint and scoring intervals separate. All39 fits retained.
+
+Target       Scratch MSE mean(SD)      Manso MSE mean(SD)       Corr MSE mean(SD)        Manso reduction vs scratch
+Jurumirim    0.00038629 (0.00006608)    0.00035050 (0.00003615)  0.00034793 (0.00003324)  9.3%
+Funil        0.00265693 (0.00020180)    0.00217134 (0.00014925)  0.00216246 (0.00021566)  18.3%
+Capivara     0.00077327 (0.00019188)    0.00047985 (0.00005892)  0.00051235 (0.00013878)  37.9%
+
+Manso transfer beats scratch in3/3 seeds on each target (9/9 overall).
+Correlation controls, picked using training-prefix absolute Pearson:
+Furnas -> Jurumirim, Agua Vermelha -> Funil, Chavantes -> Capivara.
+Correlation beats scratch in3/3 seeds on each target too.
+Manso has lower mean than correlation on Capivara; correlation has slightly
+lower means on Jurumirim and Funil. Graph-minus-correlation intervals include
+zero for every target at every tested block length.
+
+Paired circular-block bootstrap, 2000 draws, seeds and consecutive origins
+resampled with all5 leads retained jointly. For block72, graph-minus-scratch
+MSE95% intervals:
+Jurumirim [-0.00011963, +0.00001919]
+Funil     [-0.00086509, -0.00020885]
+Capivara  [-0.00074610, -0.00002449]
+Funil and Capivara intervals exclude zero at block24,72,168; Jurumirim includes
+zero at each. These are per-target exploratory intervals, not multiplicity-
+adjusted or independent external confirmation; only three seeds were used.
+
+Mean target training seconds: scratch1.5463, graph1.5034, correlation1.5015.
+Including amortized source training: scratch1.5463, graph2.0078, correlation3.4129.
+No total-compute saving claim is supported.
+
+All39 selected checkpoints independently reloaded: prediction arrays, selection
+MSE, selected epochs, source-initialization hashes and target alignment verified.
+The existing protocol tests passed4/4. Forecast plots inspected, all3 seeds
+saved, full intervals plus a fixed first168-origin detail; fifth lead only,
+no averaging across origins/leads/seeds. Scores use all5 leads.
+
+This adds a source-target group within the same saved dataset. Jurumirim was a
+source in case1 and Agua Vermelha was a target in case1, so the cases are not
+wholly independent. Dates, physical units and preprocessing remain unverified.
+Recommendation: include all three targets as a second case study, describing
+selection via the original notebook ranking and the source-dependent outcomes.
+No manuscript edits, remote writes, commits or pushes performed for this case.
+
+Reproduce training (new output required; existing run is preserved):
+  /tmp/transfer-paper-repro-env/bin/python reviewer_response/second_transfer/run.py
+Reproduce analysis/plots:
+  /tmp/transfer-paper-repro-env/bin/python reviewer_response/second_transfer/analyze_results.py
+Verify checkpoints:
+  /tmp/transfer-paper-repro-env/bin/python reviewer_response/second_transfer/verify.py

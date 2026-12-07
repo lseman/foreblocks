@@ -1,0 +1,16 @@
+{
+  "pages": 18,
+  "locations": {
+    "manso_table": 15,
+    "first_figure": 15,
+    "manso_figure": 16
+  },
+  "pdf_sha256": "54197569702592015455fda4bd122c269c2abf03273ad1ad097f618368563afb",
+  "checks": [
+    "table numbers from saved summaries",
+    "resolved references",
+    "isolated source snapshot",
+    "all39 checkpoints verified"
+  ],
+  "source": "manuscript_source/access.tex"
+}

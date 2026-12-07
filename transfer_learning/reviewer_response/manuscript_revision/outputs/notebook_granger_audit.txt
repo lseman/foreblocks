@@ -1,0 +1,73 @@
+NOTEBOOK GRANGER / CROSS-CORRELATION AUDIT — 2026-12-05
+Source: /data/dev/foreblocks/transfer_learning/curt_copy_2.ipynb
+Read-only inspection; cheap deterministic table validation and four pairwise xcorr replays only. No Granger rerun, training, or source edits.
+
+PROVENANCE STATUS
+Notebook39 cells. Relevant executed cells: cell0 count1 downloads2025 Jan–Nov and outputs final1,326,797 rows x20 columns; cell8 count15 builds forecast time_series_dict; cell9 count16 writes time_series_dict.pkl; cell12 count2 reads xcorr_df.pkl/granger_df.pkl; cell13 count10 defines graph postprocessing. Cell14 has no source/execution count but saved graph-ranking outputs. Cell15 countNone has plot and printed S.DO FACÃO neighborhood.
+Critical graph-producing analyzer cell11 has execution_count=None AND NO outputs. Thus source gives precise intended algorithm/config but is not an executed provenance record for graph creation. Cell12 graph-pickle SAVE statements are commented out; active code only loads pickles.
+
+SAVED ARTIFACT IDENTITY / STRUCTURE
+Current time_series_dict.pkl SHA256 2510894dec6a6d7cbcaa577d6073b2044061f65a9d3b76dba13056f0ac528a4f (same as transfer manifests).
+Current xcorr_df.pkl SHA256 ed48f8ce66e1ed38bde3b8f046a05bf1bbaed1fad5d10a12c20acd4477856805.
+Current granger_df.pkl SHA256 6f09852eae8290f4761a905697c017e98f01bcd266b0b1b2a22d8e3820c7adc7.
+Dictionary164 keys; lengths6959 or7014; graph node union exactly equals dictionary key set. Exact source key is 'S.DO FACÃO'; second source key 'MANSO'.
+S.DO FACÃO length7014, mean.0002594071954207175, std.9215853905071367, first5[-2.0374681167521853,-1.7520374513417072,-1.490875789777348,-1.2530523531436104,-1.0376363625249967].
+MANSO length7014, mean.0002871178022089134,std.9479175852130479, first5[-1.6336022379711954,-1.4472081671447865,-1.2761725270808877,-1.119916909356638,-.9778629055491763].
+No notebook output provides these array summaries/prefixes, so exact dictionary identity to producing cell8 cannot be established from outputs alone.
+
+FORECAST DICTIONARY PRODUCING CODE (EXECUTED CELL8 + CELL9)
+Reads dados_hidrologicos_ho_all.pkl. For each reservoir, sorts by nom_reservatorio (not timestamp), removes observations whose din_instante hour is23 or0, selects val_volumeutil. Rejects nonfinite series. Calls custom_ewt.EWT1D(timeseries,N=5), subtracts first component ewt[0][:,0], GLOBAL zscores full residual series, then scipy.signal.savgol_filter(window_length48,polyorder3) with defaults (two-sided, mode='interp'). Saves results to dictionary. Cell9 writes time_series_dict.pkl.
+Runtime outputs skip FONTES, ITIQUIRA II, NILO PEÇANHA, SANTONIO CM after invalid normalization. This is NOT the manuscript's stated upstream-level/one-sided SG/training-polynomial pipeline. It also removes two clock hours per day, so5-step/50-step horizons/lookbacks are not uniformly5h/50h across midnight. Cell8 retains row order within each reservoir only to extent source order allows; sorting by identical reservoir label does not establish chronological alignment.
+
+GRAPH ANALYZER SOURCE (CELL11; NO EXECUTED OUTPUTS)
+Config defaults and explicit run:
+col_res='nom_reservatorio'; col_time='din_instante'; col_value='val_volumeutil'; freq='H'; drop_hours=[23,0]; min_points2000.
+EWT_N5; savgol_window48 but preprocess increments even window to49; polyorder3.
+Crosscorr maxlag300 retained observation steps.
+TopK10 neighbors per node; optional correlation threshold=None (separate later graph-postprocessing mincorr.12).
+Granger maxlag48; granger_alpha.01; n_jobs=-1/backend='loky'.
+Alignment: parse timestamps; drop missing reservoir/time/value rows; sort by reservoir/time; duplicate timestamps keep last; resample each reservoir hourly mean; remove hours23/0; strict intersection of finite timestamps across all reservoir series, sorted. Requires min2000 aligned points. This differs from executed cell8's per-reservoir nonaligned dictionary path.
+Preprocess each aligned full series: EWT1D N5 subtract first component, global zscore, two-sided savgol49/poly3. No temporal train partition enters graph preprocess or tests.
+
+EXACT CROSSCORRELATION PROCEDURE
+Truncate pair to minimum length n. Standardize each FULL truncated series to mean0/std1. For lag tau>=0, c(tau)=mean(zx[0:n-tau]*zy[tau:n]); for negative tau=-k, mean(zx[k:n]*zy[0:n-k]). Search integer tau in[-300,300], clipped at n-2, require at least10 overlapping points. Select first maximum absolute value via np.nanargmax, i.e. smaller lag wins a tie. This quantity is normalized full-series cross-product average, NOT Pearson correlation recomputed on each overlap.
+Saved xcorr13366 rows matches164 choose2; all abs_corr finite/unique; saved best_lag range[-300,300]. These properties support maxlag300/allpairs. They do not prove graph input arrays.
+
+EXACT TOPK CANDIDATE PROCEDURE / SAVED MATCH
+Construct undirected neighbors from all xcorr finite weights; for each node take10 largest absolute correlations, add BOTH directed orientations for each selected neighbor; union/deduplicate/sort pairs.
+Cheap reconstruction from current xcorr produced2308 directed candidate pairs. Saved granger contains exactly the same2308 pairs, no additions/omissions. Saved unique best_lag values lie1..48; all2308 edge minima finite. This validates K10/bidirectional-union candidate relationship exactly.
+
+EXACT GRANGER + BH PROCEDURE / SAVED MATCH
+For each ordered x->y candidate, statsmodels.grangercausalitytests on columns[y,x], maxlag48. Collect ssr_ftest p-values at model orders1..48. Save p_min=min(p_lag), best_lag=argmin(p_lag)+1. Errors return NaNs; saved table has no nonfinite minima.
+After all edges, statsmodels.stats.multitest.multipletests(p_min across finite edges,alpha=.01,method='fdr_bh'). Save corrected minima q_min and reject flags significant. Saved p_min has112 exact zero values; q_min likewise112 zero. Recomputing BH from saved p_min reproduces ALL2308 q_min values and ALL significant flags (1965 rejected).
+Statistical wording caveat: min over48 model-order p-values is a selected minimum, without within-edge correction. Applying BH across these minima is the executed calculation, but ordinary global FDR-control guarantees do not follow automatically for these uncalibrated minima. Describe 'BH-adjusted minimum p-values' precisely rather than claim guaranteed overall FDR. No new numerical correction should be invented.
+
+GRAPH INPUTS DO NOT MATCH CURRENT FORECAST DICTIONARY
+Four cheap exact xcorr-function replays on current time_series_dict arrays, compared with saved xcorr rows:
+A. VERMELHA / S.DO FACÃO: saved lag4,corr.6604644346316689; currentdict lag-216,corr.4127503949614314.
+B. BONITA / S.DO FACÃO: saved lag5,corr.6989030893538197; currentdict lag-2,corr.5291029417932203.
+CACONDE / S.DO FACÃO: saved lag4,corr.7223235703080654; currentdict lag-1,corr.7514831063977974.
+FUNIL / MANSO: saved lag-146,corr-.5909160086922699; currentdict lag-1,corr.38820216441732575.
+Thus shared key identities DO NOT mean graph tables derive from current forecast arrays. Different alignment/SG49 versus48, source field, or source dataset could account for differences; source provenance does not establish which. Do not label these graph tables as computed from the exact forecast series without recovery.
+
+POSTPROCESSING + OUTPUT LINKS
+Notebook cell13 defines same MotherNodeConfig/build_causal_edges/mother_nodes_from_edges as transfer.ipynb cell3. Cell14 empty source but retained outputs show S.DO FACÃO score39.106527 (outdegree12/outstrength5.421305) and MANSO34.013656 (outdegree11/outstrength4.602731), plus first3 children Caconde/B.Bonita/A.Vermelha and Jurumirim/Funil/Capivara. These numerically match saved transfer graph ranking, giving a downstream graph output link.
+Capped out-strength graph independently regenerated from saved pickle tables with q<=.01/top500/mincorr.12 yields exactly500 edges and unique S.DO FACÃO maxoutstrength5.4213053495279695.
+
+SOURCE FILE AVAILABILITY
+Notebook cell0 base URL is ONS dados_hidrologicos_ho monthly CSVs; YEARS=[2025], MONTHS1..11. Downloader final outputs2025 Jan–Nov, not2022–Feb2026. Raw dados_hidrologicos_ho_all.pkl/.parquet and custom_ewt.py are absent from current transfer_learning directory at inspection time; availability elsewhere was not broadly searched in this subtask.
+
+THIRD PASS — ACTIVE MANUSCRIPT AFTER AUTHOR CONFIRMS EXPORT PROVENANCE
+Read current access.tex preprocessing, transfer graph equations, results graph method, and Figure1/Figure3 previews.
+Verified now correct:
+- Useful-volume target val_volumeutil; retained-sample rather than hour units;164 arrays with163x7014 and1x6959.
+- Executed export EWT requestedN5, first component subtraction, full-series population standardization, centered scipySG48/poly3/defaultinterp, preprocessing before split.
+- Ablation split arithmetic6960 windows,5568 training,4 purged val origins,1388 scored; training target indices50..5621 versus scoredval5622..7013.
+- Graph analyzer distinguished from exported forecasting arrays; graph SG49 versus forecastingSG48; full-series zscore overlap-mean correlation; maxlag300,topK10 unionbothdirections,lagorders1..48,BH on minima nominalthreshold.01.
+- Correct direct-xcorr O(N² T Lcc), topK O(NK) candidate complexity and fixed-order denseOLS O(T ell²).
+- Figures1/3 now visually show correct target/preprocess/sampling facts; no old causalSG/training-polynomial claims in them.
+Remaining small active consistency issues sent to parent:
+1. Results/Causality Analysis equation still writes |corr(x_{t-tau*},y_t)|; use the explicitly defined full-series-standardized rho_ij(tau*) instead of reintroducing overlap-Pearson notation.
+2. 'Retained edge iff q<=alpha' describes the significance candidate graph, while actual source-selection graph additionally caps500 and mincorr.12. Define E0 for q-threshold then E after cap/threshold, or clearly state subsequent filters. Figure3 graph box can mention qthreshold then top500/minweight filtering if intended evaluated graph.
+3. Results 'for each pair' should be 'for each candidate ordered pair' to match topK screening.
+These edits do not change reported numerical results. No notebook or paper edits performed by this reviewer.

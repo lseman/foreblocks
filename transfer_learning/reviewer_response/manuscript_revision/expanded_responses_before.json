@@ -1,0 +1,435 @@
+{
+  "created_time": "2026-12-04T17:36:45.328Z",
+  "modified_time": "2026-12-06T20:58:07.769Z",
+  "documentId": "1SaY4dlJXhi6z4o6HPpMn5iSYjCjpuEAZMooxNFgn5nQ",
+  "title": "Response to Reviewers - Causal Transfer Learning",
+  "revisionId": "AHj4eMSkdmWArQOlgS2aLdSV7bqLxVBcaBzO-caueu5Mdz48D6iOq6J3nYYHO9rK99X9KkziMIr0kfjaYT4v-K1oY2b4tVkx4NJF3M7R2Yer",
+  "tabId": null,
+  "paragraphs": [
+    {
+      "text": "Response to Reviewers",
+      "startIndex": 1,
+      "endIndex": 22,
+      "tabId": "t.0",
+      "namedStyleType": "TITLE",
+      "isListItem": false
+    },
+    {
+      "text": "Manuscript title: Causal-Topology Transfer of a Multiscale Spectral Transformer for Reservoir Useful-Volume Forecasting",
+      "startIndex": 23,
+      "endIndex": 142,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "Manuscript ID: Access-2026-51241",
+      "startIndex": 143,
+      "endIndex": 175,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "Journal: IEEE Access",
+      "startIndex": 176,
+      "endIndex": 196,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "Dear Editor and Reviewers,",
+      "startIndex": 197,
+      "endIndex": 223,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "We would like to thank the Editor and both reviewers for their careful evaluation of our manuscript and for their constructive comments and suggestions. We appreciate the opportunity to clarify and strengthen the work. Our point-by-point responses are provided below.",
+      "startIndex": 224,
+      "endIndex": 491,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "Reviewers’ comments are reproduced below, followed by the authors’ responses.",
+      "startIndex": 492,
+      "endIndex": 569,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "Reviewer 1",
+      "startIndex": 570,
+      "endIndex": 580,
+      "tabId": "t.0",
+      "namedStyleType": "HEADING_1",
+      "isListItem": false
+    },
+    {
+      "text": "1) Principal contribution (causal topology-based source selection) is insufficiently validated. Benefit of transfer learning is demonstrated, but not the benefit of the proposed methodology for selecting the source. Need for comparison against alternative source selection strategies.",
+      "startIndex": 581,
+      "endIndex": 865,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "RESPONSE:",
+      "startIndex": 866,
+      "endIndex": 875,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "We added a matched comparison of scratch training, graph-source transfer, and correlation-selected transfer for six targets in Section V, “Transfer Learning Analysis” (Tables 5–6). All strategies use three paired seeds and equal target-training budgets. Graph transfer reduces mean MSE relative to scratch by 0.7–37.9%, while the source rule with the lowest mean error varies by target. The accompanying paired intervals distinguish these mean differences: graph-minus-correlation intervals include zero for all six targets.",
+      "startIndex": 876,
+      "endIndex": 1400,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "2) Statistical rigor of causal analysis needs to be addressed. How is multiple testing across lags accounted for in Eq. (26)? Have stationarity assumptions been verified?",
+      "startIndex": 1402,
+      "endIndex": 1572,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "RESPONSE:",
+      "startIndex": 1573,
+      "endIndex": 1582,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "We clarified in Section IV, “Transfer Learning via Causal Topology,” that the minimum Granger-test p-value is retained across lag orders 1–48 and Benjamini–Hochberg adjustment is applied across those pair-level minima. This distinguishes the pair-level adjustment from the preceding lag search. Sections III–IV also specify the preprocessing and RevIN operations used to address changes in level and scale. Formal stationarity verification remains pending.",
+      "startIndex": 1583,
+      "endIndex": 2039,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "3) Experimental protocol needs clarification. Is the graph constructed exclusively from training data?",
+      "startIndex": 2041,
+      "endIndex": 2143,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "RESPONSE:",
+      "startIndex": 2144,
+      "endIndex": 2153,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "We clarified in Section V, “Transfer Learning Analysis,” that graph construction and source ranking use training data only. The graph-designated sources are then held fixed during checkpoint selection and scoring. Correlation-source selection likewise uses the training prefix, while model checkpoints are selected on a separate interval and evaluated on the subsequent scoring interval. The revised protocol identifies the role of each partition.",
+      "startIndex": 2154,
+      "endIndex": 2601,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "4) For benchmarking, what about simple persistence/autoregressive models?",
+      "startIndex": 2603,
+      "endIndex": 2676,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "RESPONSE:",
+      "startIndex": 2677,
+      "endIndex": 2686,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "Response pending.",
+      "startIndex": 2687,
+      "endIndex": 2704,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "5) Compared to PatchTST, improvement seems relatively small. What about statistical variability? Comparable training budgets and hyperparameter optimization?",
+      "startIndex": 2706,
+      "endIndex": 2863,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "RESPONSE:",
+      "startIndex": 2864,
+      "endIndex": 2873,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "We expanded Section V, “Forecasting Performance of the Proposed Model,” to report ten-run variability: mean MSE is 0.0067, with sample standard deviation 0.0005. The manuscript also states the training budgets and scoring protocols for the proposed and comparison models separately. The “Ablation Study” provides paired uncertainty for component comparisons under a common protocol. The matched PatchTST comparison remains pending.",
+      "startIndex": 2874,
+      "endIndex": 3305,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "6) Would be good with an assessment of forecasting performance in physical units, compared to original reservoir-level data. Practical significance of improvements?",
+      "startIndex": 3309,
+      "endIndex": 3473,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "RESPONSE:",
+      "startIndex": 3474,
+      "endIndex": 3483,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "We added a conversion from standardized error to useful-volume units in Section V, “Forecasting Performance of the Proposed Model.” Using the residual variance before standardization gives MSE 0.1635 percentage-points² and corresponding RMSE 0.4044 percentage points. This expresses the reported forecasting error on the reservoir useful-volume scale, against the restored smoothed target used in the experiment.",
+      "startIndex": 3484,
+      "endIndex": 3896,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "7) Have you quantified actual benefits of transfer learning in terms of training time, convergence, required training data, ...?",
+      "startIndex": 3898,
+      "endIndex": 4026,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "RESPONSE:",
+      "startIndex": 4027,
+      "endIndex": 4036,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "Section V, “Transfer Learning Analysis,” now reports convergence and both target-only and source-inclusive training times. Graph transfer reaches the paired scratch run’s best selection MSE within 3–15 epochs across the two groups; source-inclusive timing accounts for pretraining. The new “Reduced Target Training History” subsection tests five history fractions with three paired seeds. With 20 target epochs, graph transfer matches the full-history scratch mean using 50% history on four targets, 75% on Jurumirim, and 100% on Caconde. Paired uncertainty and an equal-update sensitivity analysis accompany these observed mean-error crossings; selection data and source histories remain fixed.",
+      "startIndex": 4037,
+      "endIndex": 4732,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "8) Several parameters required for reproducibility are missing or unclear (SG filter parameters, detrending polynomial degree, causal analysis parameters, ...).",
+      "startIndex": 4734,
+      "endIndex": 4894,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "RESPONSE:",
+      "startIndex": 4895,
+      "endIndex": 4904,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "We added the recorded preprocessing settings in Section III, “Data Split and Preprocessing”: forecasting uses SG window 48, polynomial order 3, and centered filtering with boundary mode interp. Section IV, “Transfer Learning via Causal Topology,” specifies the graph analyzer’s window 49, correlation screening, Granger lag search, and source-selection thresholds. “Model Configuration” gives the architecture dimensions and training settings needed to reproduce the forecasting experiments.",
+      "startIndex": 4905,
+      "endIndex": 5396,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "9) Regarding validation: how generalizable are the findings considering the limited number of reservoirs used for benchmarking and transfer learning evaluation?",
+      "startIndex": 5400,
+      "endIndex": 5560,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "RESPONSE:",
+      "startIndex": 5561,
+      "endIndex": 5570,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "We expanded Section V, “Transfer Learning Analysis,” from one source group to two: Serra do Facão and Manso, with three targets per group and three paired seeds per target. Tables 5–6 report every target’s mean error and variability, with paired uncertainty in the accompanying text. This adds evidence across six targets while keeping the conclusions restricted to the evaluated within-dataset source–target groups.",
+      "startIndex": 5571,
+      "endIndex": 5987,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "Reviewer 2",
+      "startIndex": 5989,
+      "endIndex": 5999,
+      "tabId": "t.0",
+      "namedStyleType": "HEADING_1",
+      "isListItem": false
+    },
+    {
+      "text": "1) The lower validation error at all three targets makes a good case for pretraining on Salto do Facão. It would be interesting to report how much the choice of reservoir contributed to that result. Would a source chosen by correlation alone offer similar gains? A comparison across several candidate sources, with the same pretraining and fine-tuning budgets, would help readers judge the value of the graph-based choice for each target.",
+      "startIndex": 6000,
+      "endIndex": 6438,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "RESPONSE:",
+      "startIndex": 6439,
+      "endIndex": 6448,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "We added correlation-selected transfer alongside graph-source transfer and scratch training in Section V, “Transfer Learning Analysis” (Tables 5–6). Source and target stages each use 20 epochs, with three paired seeds. Correlation selection has lower mean error on Barra Bonita, Jurumirim, and Funil; graph selection has lower mean error on Água Vermelha, Caconde, and Capivara. All graph-minus-correlation intervals include zero. The revised results therefore show both the target-dependent mean differences and their uncertainty.",
+      "startIndex": 6449,
+      "endIndex": 6980,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "2) I had some difficulty reconciling the 80/20 training–validation split in Section III with the held-out test period shown in Figs 11–14. Was the period shown in those figures also used to calculate the scores in Table 5? A small table with dates, forecast counts, and the role of each period in graph construction, model selection, early stopping, and final scoring would make the evaluation easier to follow.",
+      "startIndex": 6982,
+      "endIndex": 7393,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "RESPONSE:",
+      "startIndex": 7395,
+      "endIndex": 7404,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "We clarified the evaluation roles in Section III, “Data Split and Preprocessing,” and Section V, “Transfer Learning Analysis.” The ablation uses an 80/20 window split with boundary-overlapping targets removed. Transfer uses separate training, checkpoint-selection, and scoring intervals, containing 4,434, 1,119, and 1,399 windows, respectively. The transfer figures depict the scoring interval, whereas the main forecasting table reports the proposed model’s ablation-validation results. These distinctions are now explicit in the manuscript.",
+      "startIndex": 7405,
+      "endIndex": 7948,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "3) In Eq. (26), each candidate edge receives the smallest Granger-test p-value across several lag orders. How does the stated 1% false discovery rate account for that choice and the earlier correlation screen? One way to assess the effect would be to select candidate edges and lags on an earlier training interval, then test those relationships on a separate interval. Whether Salto do Facão retains the highest weighted out-strength would be especially informative. Shared rainfall and coordinated reservoir operations also seem worth considering when interpreting the direction of these relationships.",
+      "startIndex": 7950,
+      "endIndex": 8554,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "RESPONSE:",
+      "startIndex": 8556,
+      "endIndex": 8565,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "We clarified the correlation screen, lag search, and pair-level adjustment in Section IV, “Transfer Learning via Causal Topology.” Benjamini–Hochberg adjustment is applied to the minimum p-value retained for each pair; it does not separately correct the preceding lag search or correlation screen. Section V, “Causality Analysis,” interprets the links as directed predictive dependencies. The proposed separate-interval validation and conditional-causality analyses remain pending.",
+      "startIndex": 8566,
+      "endIndex": 9047,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "4) Table 5 shows a close comparison with PatchTST, with MSE values of 0.0083 and 0.0087. I wondered whether the advantage is consistent across the five lead hours or concentrated at particular horizons. A last-observed level baseline would give readers a practical reference at each hour. For the two leading models, paired uncertainty intervals that account for overlapping forecast windows, together with their tuning and training budgets, would make the size of the difference easier to assess.",
+      "startIndex": 9051,
+      "endIndex": 9548,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "RESPONSE:",
+      "startIndex": 9549,
+      "endIndex": 9558,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "Section V, “Forecasting Performance of the Proposed Model,” now reports the proposed model’s ten-run mean MSE of 0.0067 and sample standard deviation of 0.0005, together with the distinct training and scoring protocols used for the comparison models. The “Ablation Study” reports paired block-bootstrap uncertainty for component comparisons while retaining all five leads jointly. The matched PatchTST and persistence comparison remains pending.",
+      "startIndex": 9559,
+      "endIndex": 10004,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "5) The one-sided smoothing filter is a thoughtful choice for an operational forecast. I wondered how the same timing consideration was handled when a gap extended across a forecast origin, since linear interpolation can depend on a reading that arrives later. The sharp drop at Barra Bonita in Figure 13 also offers a useful example. Alongside the scores on the preprocessed series, what was the error in metres against the observed levels, both overall and during that event? That comparison would help readers judge how well the forecasts reflect changes that matter to an operator.",
+      "startIndex": 10005,
+      "endIndex": 10589,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "RESPONSE:",
+      "startIndex": 10590,
+      "endIndex": 10599,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "We corrected Section III, “Data Split and Preprocessing,” to describe the recorded centered SG filter, with window 48 and polynomial order 3. We also clarified that the forecast variable is useful volume (%). Section V, “Forecasting Performance of the Proposed Model,” converts the reported errors to this scale, yielding RMSE 0.4044 percentage points. This conversion refers to Serra do Facão’s restored smoothed target.",
+      "startIndex": 10600,
+      "endIndex": 11021,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "Sincerely,",
+      "startIndex": 11023,
+      "endIndex": 11033,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    },
+    {
+      "text": "The Authors",
+      "startIndex": 11034,
+      "endIndex": 11045,
+      "tabId": "t.0",
+      "namedStyleType": "NORMAL_TEXT",
+      "isListItem": false
+    }
+  ],
+  "document_url": "https://docs.google.com/document/d/1SaY4dlJXhi6z4o6HPpMn5iSYjCjpuEAZMooxNFgn5nQ"
+}

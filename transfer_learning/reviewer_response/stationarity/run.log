@@ -1,0 +1,99 @@
+Graph reservoir 0 / 168
+Graph reservoir 20 / 168
+Graph reservoir 40 / 168
+Graph reservoir 60 / 168
+Graph reservoir 80 / 168
+Graph reservoir 100 / 168
+Graph reservoir 120 / 168
+Graph reservoir 140 / 168
+Graph reservoir 160 / 168
+Forecast reservoir 0 / 164
+Forecast reservoir 20 / 164
+Forecast reservoir 40 / 164
+Forecast reservoir 60 / 164
+Forecast reservoir 80 / 164
+Forecast reservoir 100 / 164
+Forecast reservoir 120 / 164
+Forecast reservoir 140 / 164
+Forecast reservoir 160 / 164
+[
+  {
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt",
+    "total": 164,
+    "valid": 164,
+    "failed": 0,
+    "classifications": {
+      "consistent_with_stationarity": 164
+    },
+    "adf_rejects": 164,
+    "kpss_rejects": 0,
+    "consistent_after_adf_bh": 164
+  },
+  {
+    "scope": "forecast_saved_order",
+    "stage": "post_ewt_sg48",
+    "total": 164,
+    "valid": 164,
+    "failed": 0,
+    "classifications": {
+      "consistent_with_stationarity": 162,
+      "inconclusive_neither_rejects": 2
+    },
+    "adf_rejects": 162,
+    "kpss_rejects": 0,
+    "consistent_after_adf_bh": 162
+  },
+  {
+    "scope": "graph_full",
+    "stage": "post_ewt",
+    "total": 168,
+    "valid": 164,
+    "failed": 4,
+    "classifications": {
+      "consistent_with_stationarity": 164
+    },
+    "adf_rejects": 164,
+    "kpss_rejects": 0,
+    "consistent_after_adf_bh": 164
+  },
+  {
+    "scope": "graph_full",
+    "stage": "post_ewt_sg49",
+    "total": 168,
+    "valid": 164,
+    "failed": 4,
+    "classifications": {
+      "consistent_with_stationarity": 164
+    },
+    "adf_rejects": 164,
+    "kpss_rejects": 0,
+    "consistent_after_adf_bh": 164
+  },
+  {
+    "scope": "graph_training",
+    "stage": "post_ewt",
+    "total": 168,
+    "valid": 163,
+    "failed": 5,
+    "classifications": {
+      "consistent_with_stationarity": 163
+    },
+    "adf_rejects": 163,
+    "kpss_rejects": 0,
+    "consistent_after_adf_bh": 163
+  },
+  {
+    "scope": "graph_training",
+    "stage": "post_ewt_sg49",
+    "total": 168,
+    "valid": 163,
+    "failed": 5,
+    "classifications": {
+      "consistent_with_stationarity": 163
+    },
+    "adf_rejects": 163,
+    "kpss_rejects": 0,
+    "consistent_after_adf_bh": 163
+  }
+]
