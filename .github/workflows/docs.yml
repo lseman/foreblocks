@@ -48,8 +48,13 @@ jobs:
       - name: Install documentation dependencies
         run: pip install -r .github/scripts/docs-requirements.txt
 
-      - name: Build docs and landing page (Python)
+      - name: Build documentation (Python)
         run: python .github/scripts/compile_docs.py
+
+      - name: Publish landing page at site root
+        run: |
+          cp -a site/landing/. site/
+          test -s site/index.html
 
       - name: Set up Node
         uses: actions/setup-node@v5
