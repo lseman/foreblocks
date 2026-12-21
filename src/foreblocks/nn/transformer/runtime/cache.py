@@ -68,7 +68,7 @@ class DecoderCacheManager:
             device = next(self.decoder.parameters()).device
         loaded = load_cache_state_dict(state, device=device)
         return DecoderState.from_mapping(
-            loaded, num_layers=self.decoder.config.num_layers
+            loaded, num_layers=self.decoder.config.effective_depth
         )
 
     def offload(self, state: DecoderState) -> dict[str, Any]:
