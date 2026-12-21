@@ -86,7 +86,8 @@ class TransformerDecoder(BaseTransformer):
             self.config.max_seq_len if max_cache_len is None else int(max_cache_len)
         )
         layer_states: list[DecoderLayerState] = []
-        for layer_idx in range(self.config.num_layers):
+        # Each logical depth needs its own cache, even when weights are reused.
+        for layer_idx in range(self.config.effective_depth):
             attention = self._resolve_layer(layer_idx)._self_attn()
             cache = StaticKVCache(
                 batch_size=batch_size,
@@ -178,11 +179,11 @@ class TransformerDecoder(BaseTransformer):
                     batch_size=batch_size, device=device, dtype=tgt.dtype
                 )
                 if self._wants_static_cache()
-                else DecoderState.from_mapping(None, num_layers=config.num_layers)
+                else DecoderState.from_mapping(None, num_layers=config.effective_depth)
             )
         prepared_state = prepare_decoder_state(
             incremental_state,
-            num_layers=config.num_layers,
+            num_layers=config.effective_depth,
             batch_size=batch_size,
             sequence_length=length,
             device=device,
@@ -305,7 +306,7 @@ class TransformerDecoder(BaseTransformer):
         if return_incremental_state:
             if incremental_state is None:
                 incremental_state = DecoderState.from_mapping(
-                    None, num_layers=config.num_layers
+                    None, num_layers=config.effective_depth
                 )
             incremental_state["layers"] = layer_states
         if return_dict:
@@ -361,7 +362,7 @@ class TransformerDecoder(BaseTransformer):
             )
 
         incremental_state = DecoderState.coerce(
-            incremental_state, num_layers=self.config.num_layers
+            incremental_state, num_layers=self.config.effective_depth
         )
         decoded_len = incremental_state.decoded_length if incremental_state else 0
         has_kv_cache = decoded_len > 0
