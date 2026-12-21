@@ -13,6 +13,7 @@ import torch
 import torch.nn as nn
 
 from foreblocks.nn.attention.cache.kv import StaticKVCache
+from foreblocks.nn.attention.cache.paged import PagedKVCache
 from foreblocks.nn.embeddings.patching import (
     PatchInfo,
     PatchTokenizer,
@@ -31,6 +32,33 @@ class PreparedDecoderState:
     cache_update_mask: torch.Tensor | None
     position_offset: torch.Tensor | int | None
 
+    def target_padding(self, mask, target):
+        """Select padding for new tokens from a chunk-local or cache-wide mask."""
+        if mask is None or mask.shape == target.shape[:2] or self.state is None:
+            return mask
+        if mask.ndim != 2 or mask.size(0) != target.size(0) or mask.size(1) <= target.size(1):
+            return mask  # The attention backend validates incompatible mask shapes.
+        steps = torch.arange(target.size(1), device=target.device)
+        positions = steps + self.state.decoded_length
+        for layer in self.state.layers:
+            attention = layer.self_attention
+            cache = attention.cache
+            if isinstance(cache, StaticKVCache):
+                positions = self.cache_position
+            elif isinstance(cache, PagedKVCache):
+                positions = cache.seq_len[:, None] + steps
+            elif "dynamic_lengths" in attention:
+                positions = attention["dynamic_lengths"][:, None] + steps
+            else:
+                keys = attention.get("k", attention.get("kv_latent"))
+                if keys is None:
+                    continue
+                positions = keys.size(-2) + steps
+            break
+        positions = positions.expand(target.size(0), -1)
+        outside = (positions < 0) | (positions >= mask.size(1))
+        return mask.gather(1, positions.clamp(0, mask.size(1) - 1)).masked_fill(outside, True)
+
 
 def prepare_decoder_state(
     state: dict[str, Any] | DecoderState | None,
@@ -45,12 +73,25 @@ def prepare_decoder_state(
 ) -> PreparedDecoderState:
     """Normalize incremental state and attach per-call cache coordinates."""
     state = DecoderState.coerce(state, num_layers=num_layers)
-    if cache_position is None and state is not None and state.layers:
-        cache = state.layers[0].self_attention.cache
-        if isinstance(cache, StaticKVCache):
-            cache_position = cache.lengths[:, None] + torch.arange(
+    cache = next(
+        (c for layer in state.layers if (c := layer.self_attention.cache) is not None),
+        None,
+    ) if state is not None else None
+    if cache_position is None:
+        if isinstance(cache, (StaticKVCache, PagedKVCache)):
+            lengths = (
+                cache.lengths
+                if isinstance(cache, StaticKVCache)
+                else cache.logical_seq_len
+            )
+            cache_position = lengths[:, None] + torch.arange(
                 sequence_length, device=device, dtype=torch.long
             )
+
+    if cache_update_mask is not None:
+        cache_update_mask = cache_update_mask.to(device=device, dtype=torch.bool)
+        if cache_update_mask.shape != (batch_size,):
+            raise ValueError("cache_update_mask must have shape [B]")
 
     if cache_position is not None:
         cache_position = cache_position.to(device=device, dtype=torch.long)
@@ -61,18 +102,26 @@ def prepare_decoder_state(
                 "cache_position must be [T] or [B,T], got "
                 f"{tuple(cache_position.shape)}"
             )
+        if cache_update_mask is not None and isinstance(cache, StaticKVCache):
+            # Finished rows can already be at capacity. Their placeholder
+            # coordinates must be safe for both positional embeddings and KV writes.
+            if position_offset is None:
+                offset = cache_position[:, 0]
+                position_offset = torch.where(
+                    cache_update_mask,
+                    offset,
+                    offset.clamp(0, max(0, cache.max_cache_len - sequence_length)),
+                )
         if position_offset is None:
             position_offset = cache_position[:, 0]
 
-    if cache_update_mask is not None:
-        cache_update_mask = cache_update_mask.to(device=device, dtype=torch.bool)
-        if cache_update_mask.shape != (batch_size,):
-            raise ValueError("cache_update_mask must have shape [B]")
+    if position_offset is None and state is not None:
+        position_offset = state.get("row_position_offsets", state.decoded_length or None)
 
     layer_states: list[DecoderLayerState | None] = (
         list(state.layers) if state is not None else [None] * num_layers
     )
-    if cache_position is not None:
+    if state is not None:
         for layer_state in layer_states:
             if layer_state is None:
                 continue
@@ -97,17 +146,23 @@ def positions_from_offset(
     device: torch.device,
 ) -> torch.Tensor:
     """Absolute ``[B, T]`` positions for a chunk starting at ``offset``."""
-    steps = torch.arange(length, device=device, dtype=torch.long)
     if isinstance(offset, int):
-        return (steps + offset).unsqueeze(0).expand(batch_size, -1)
+        positions = torch.arange(offset, offset + length, device=device, dtype=torch.long)
+        return positions.unsqueeze(0).expand(batch_size, -1)
     start = offset.to(device=device, dtype=torch.long)
-    if start.dim() == 0:
-        start = start.view(1).expand(batch_size)
-    if start.dim() != 1 or start.shape[0] != batch_size:
+    if start.shape == (batch_size, length):
+        return start
+    if start.ndim > 1 or (start.ndim == 1 and start.size(0) != batch_size):
         raise ValueError(
-            f"position_offset tensor must be scalar or [B], got {tuple(start.shape)}"
+            f"position_offset tensor must be scalar, [B], or [B,T], got {tuple(start.shape)}"
         )
-    return start.unsqueeze(1) + steps.unsqueeze(0)
+    start = start.reshape(-1, 1)
+    if length == 1:
+        return start.expand(batch_size, 1)
+    if batch_size and start.stride(0) == 0:
+        start = start[:1]
+    steps = torch.arange(length, device=device, dtype=torch.long)
+    return (start + steps).expand(batch_size, length)
 
 
 def validate_memory_padding_mask(
@@ -176,21 +231,6 @@ def prepare_encoder_input(
             value_mask_bvt = value_mask_bvt.to(device=src.device, dtype=torch.bool)
             src = src.masked_fill(value_mask_bvt.transpose(1, 2), 0.0)
 
-        hidden_states = src.transpose(1, 2).reshape(
-            batch_size * num_variates, sequence_length, 1
-        )
-        hidden_states = owner.input_adapter(hidden_states)
-        if value_mask_bvt is not None:
-            if owner.missing_token is None:
-                raise RuntimeError("variate value masking requires a missing token")
-            flat_value_mask = value_mask_bvt.reshape(
-                batch_size * num_variates, sequence_length, 1
-            )
-            hidden_states = (
-                hidden_states
-                + flat_value_mask.to(dtype=hidden_states.dtype) * owner.missing_token
-            )
-
         def expand_variate_mask(mask: torch.Tensor | None, name: str):
             if mask is None:
                 return None
@@ -207,6 +247,24 @@ def prepare_encoder_input(
 
         padding_mask = expand_variate_mask(padding_mask, "src_key_padding_mask")
         active_mask = expand_variate_mask(active_mask, "gateskip_active_mask")
+
+        hidden_states = src.transpose(1, 2).reshape(
+            batch_size * num_variates, sequence_length, 1
+        )
+        if padding_mask is not None:
+            hidden_states = hidden_states.masked_fill(padding_mask.unsqueeze(-1), 0)
+        hidden_states = owner.input_adapter(hidden_states)
+        if value_mask_bvt is not None:
+            if owner.missing_token is None:
+                raise RuntimeError("variate value masking requires a missing token")
+            flat_value_mask = value_mask_bvt.reshape(
+                batch_size * num_variates, sequence_length, 1
+            )
+            hidden_states = (
+                hidden_states
+                + flat_value_mask.to(dtype=hidden_states.dtype) * owner.missing_token
+            )
+
         patch_info = None
         if config.patching == "shared":
             hidden_states, patch_info = owner.patcher(hidden_states)
@@ -233,6 +291,8 @@ def prepare_encoder_input(
 
     if value_mask is not None:
         raise ValueError("value_mask requires variate_attention=True")
+    if padding_mask is not None:
+        src = src.masked_fill(padding_mask.unsqueeze(-1), 0)
     if config.patching == "channel":
         hidden_states, patch_info = owner._channel_patchify(src)
     else:

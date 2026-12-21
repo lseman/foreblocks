@@ -14,6 +14,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from ...utils.tensors import architecture_weights
+
 from .primitives import GeGLUFFN, ReluFFN, SwiGLUFFN
 
 __all__ = ["DARTSFeedForward", "DARTSMoEFeedForward"]
@@ -222,11 +224,9 @@ class DARTSFeedForward(nn.Module):
             return weights
 
         tau = max(float(self.temperature), 1e-3)
-        if self.training:
-            return F.gumbel_softmax(
-                self.ffn_alphas, tau=tau, hard=bool(self.variant_gdas), dim=0
-            )
-        return F.softmax(self.ffn_alphas / tau, dim=0)
+        return architecture_weights(
+            self.ffn_alphas, tau, sample=self.training, hard=self.variant_gdas
+        )
 
     def get_ffn_mode_probs(self) -> torch.Tensor:
         if self.searchable:

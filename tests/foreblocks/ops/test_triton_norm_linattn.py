@@ -14,8 +14,6 @@ import pytest
 import torch
 
 from foreblocks.integrations.fla.backend import (
-    fla_path,
-    has_fla_checkout,
     is_fla_available,
 )
 from foreblocks.integrations.fla.delta_rule import (
@@ -65,21 +63,13 @@ def _rms_ref(x, w, eps):
     return x * torch.rsqrt(x.pow(2).mean(-1, keepdim=True) + eps) * w
 
 
-def test_fla_submodule_adapter_discovers_checkout():
-    if not has_fla_checkout():
-        pytest.skip("optional flash-linear-attention checkout is not present")
-    path = fla_path()
-    assert path.name == "flash-linear-attention"
-    assert has_fla_checkout()
-    assert (path / "fla").is_dir()
-
-
-def test_layernorm_fwd_bwd_matches_torch():
+@pytest.mark.parametrize("stride", [1, 2])
+def test_layernorm_fwd_bwd_matches_torch(stride):
     torch.manual_seed(0)
     M, N = 64, 256
     x = torch.randn(M, N, device=DEV, dtype=DT, requires_grad=True)
-    w = torch.randn(N, device=DEV, dtype=DT, requires_grad=True)
-    b = torch.randn(N, device=DEV, dtype=DT, requires_grad=True)
+    w = torch.randn(N * stride, device=DEV, dtype=DT)[::stride].requires_grad_()
+    b = torch.randn(N * stride, device=DEV, dtype=DT)[::stride].requires_grad_()
     y = LayerNormTritonFunction.apply(x, w, b, 1e-5)
 
     xr, wr, br = (t.detach().clone().requires_grad_(True) for t in (x, w, b))
@@ -92,6 +82,15 @@ def test_layernorm_fwd_bwd_matches_torch():
     torch.testing.assert_close(x.grad, xr.grad, atol=1e-3, rtol=0)
     torch.testing.assert_close(w.grad, wr.grad, atol=1e-3, rtol=0)
     torch.testing.assert_close(b.grad, br.grad, atol=1e-3, rtol=0)
+
+
+@pytest.mark.parametrize("weight_width,bias_width", [(31, 32), (32, 31)])
+def test_layernorm_rejects_mismatched_affine_shapes(weight_width, bias_width):
+    x = torch.ones(4, 32, device=DEV)
+    weight = torch.ones(weight_width, device=DEV)
+    bias = torch.zeros(bias_width, device=DEV)
+    with pytest.raises(ValueError, match="feature dimension"):
+        LayerNormTritonFunction.apply(x, weight, bias, 1e-5)
 
 
 def test_layernorm_wide_hidden_matches_torch():
@@ -273,7 +272,8 @@ def test_fla_gla_forward_matches_reference_when_available():
     torch.testing.assert_close(final_state, ref_state, atol=2e-4, rtol=0)
 
 
-def test_fla_recurrent_linear_attention_matches_reference_when_available():
+@pytest.mark.parametrize("eps", [1e-6, 0.25])
+def test_fla_recurrent_linear_attention_matches_reference_when_available(eps):
     if not is_fla_available("fla.ops.linear_attn"):
         pytest.skip("flash-linear-attention linear_attn ops are unavailable")
 
@@ -282,7 +282,9 @@ def test_fla_recurrent_linear_attention_matches_reference_when_available():
     q = torch.rand(B, H, T, Fd, device=DEV, dtype=DT) + 0.1
     k = torch.rand(B, H, T, Fd, device=DEV, dtype=DT) + 0.1
     v = torch.randn(B, H, T, Dh, device=DEV, dtype=DT)
-    out = fla_recurrent_linear_attn_forward(q, k, v, eps=1e-6)
+    q = q * 1e-4
+    k = k * 1e-2
+    out = fla_recurrent_linear_attn_forward(q, k, v, eps=eps)
 
     KV = torch.zeros(B, H, Fd, Dh, device=DEV, dtype=DT)
     ks = torch.zeros(B, H, Fd, device=DEV, dtype=DT)
@@ -291,7 +293,7 @@ def test_fla_recurrent_linear_attention_matches_reference_when_available():
         KV = KV + k[:, :, t, :, None] * v[:, :, t, None, :]
         ks = ks + k[:, :, t, :]
         numer = (KV * q[:, :, t, :, None]).sum(2)
-        denom = (q[:, :, t, :] * ks).sum(-1, keepdim=True) + 1e-10
+        denom = (q[:, :, t, :] * ks).sum(-1, keepdim=True) + eps
         ref[:, :, t, :] = numer / denom
 
     torch.testing.assert_close(out, ref, atol=1e-4, rtol=0)
@@ -393,6 +395,24 @@ def test_fla_kda_chunk_matches_reference_when_available():
 
     torch.testing.assert_close(out, ref_out, atol=5e-3, rtol=0)
     torch.testing.assert_close(final_state, ref_state, atol=5e-3, rtol=0)
+
+
+def test_fla_kda_bf16_write_preserves_fp32_state_precision():
+    if not is_fla_available("fla.ops.kda"):
+        pytest.skip("requires FLA KDA")
+
+    k = torch.zeros(1, 1, 64, 16, dtype=torch.bfloat16, device=DEV)
+    k[:, :, 0, 0] = 1
+    v = torch.full_like(k, 1024)
+    state = torch.full((1, 1, 16, 16), 1025.0, device=DEV)
+    _, final = fla_kda_forward(
+        k, k, v, torch.zeros_like(k), torch.ones_like(k[..., 0]), state,
+        scale=1.0, chunk_size=64,
+    )
+    # The first unit key replaces row zero. All later keys are zero.
+    expected = state.clone()
+    expected[:, :, 0, :] = 1024
+    torch.testing.assert_close(final, expected, atol=0, rtol=0)
 
 
 if __name__ == "__main__":

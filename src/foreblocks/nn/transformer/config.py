@@ -135,6 +135,7 @@ class TransformerConfig:
     rope_scaling: RopeScaling = "none"
     rope_scaling_factor: float = 1.0
     rope_original_context_length: int = field(default=4096, kw_only=True)
+    xpos_scale_base: float | None = field(default=None, kw_only=True)
     time_encoding: bool = False
     # Normalization.
     norm: Norm = "rms"
@@ -462,6 +463,7 @@ class TransformerConfig:
                 rope_scaling_type=self.rope_scaling,
                 rope_scaling_factor=self.rope_scaling_factor,
                 rope_original_context_length=self.rope_original_context_length,
+                xpos_scale_base=self.xpos_scale_base,
             ),
             variant=AttentionVariantConfig(
                 name=self.attention,

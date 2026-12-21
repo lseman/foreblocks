@@ -55,9 +55,17 @@ class FastLayerNorm(nn.Module):
 
         if (
             self.elementwise_affine
+            and len(self.normalized_shape) == 1
+            and self.weight is not None
+            and self.bias is not None
+            and self.weight.shape == self.bias.shape == self.normalized_shape
+            and self.weight.device == self.bias.device == input.device
+            and self.weight.dtype == self.bias.dtype == input.dtype
             and _should_use_triton(input, min_numel=4096)
             and TRITON_AVAILABLE
         ):
+            if not torch.is_grad_enabled():
+                return LayerNormTritonFunction.forward(None, input, self.weight, self.bias, self.eps)
             return LayerNormTritonFunction.apply(
                 input, self.weight, self.bias, self.eps
             )

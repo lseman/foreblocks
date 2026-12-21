@@ -27,7 +27,7 @@ from foreblocks.nn.attention.execution.backends import (
 )
 from foreblocks.nn.attention.execution.dispatch import AttentionKernelDispatcher
 from foreblocks.nn.attention.features import _AttentionFeatures
-from foreblocks.nn.attention.preparation.masking import AttentionMaskProcessor
+from foreblocks.nn.attention.preparation.masking import AttentionMaskProcessor, packed_layout, validate_cache_masks
 from foreblocks.nn.attention.preparation.pipeline import QKVPipeline
 from foreblocks.nn.attention.preparation.position import _AttentionPositions
 from foreblocks.nn.attention.preparation.projections import QKVProjector
@@ -169,6 +169,7 @@ class MultiAttention(
             position.rope_scaling_type,
             position.rope_scaling_factor,
             position.rope_original_context_length,
+            position.xpos_scale_base,
         )
         self._cache_prepared_keys = self.use_sype
         self.position_encoding_applier = self._build_position_encoding_applier()
@@ -253,6 +254,7 @@ class MultiAttention(
         rope_scaling_type: str = "none",
         rope_scaling_factor: float = 1.0,
         rope_original_context_length: int = 4096,
+        xpos_scale_base: float | None = None,
     ):
         if attention_type in [
             "standard",
@@ -298,15 +300,17 @@ class MultiAttention(
             # Positional encoding type (stored for reference)
             self.pos_encoding_type = str(pos_encoding_type)
             # RoPE (self-attention only)
-            self.use_rotary = (pos_encoding_type == "rope") and not self.cross_attention
+            rotary_dim = self.head_dim - self.head_dim % 2
+            self.use_rotary = pos_encoding_type == "rope" and not self.cross_attention and rotary_dim > 0
             if self.use_rotary:
                 from foreblocks.nn.embeddings.rotary import (
                     RotaryEmbedding,  # local import
                 )
 
                 self.rotary_emb = RotaryEmbedding(
-                    self.head_dim,
+                    rotary_dim,
                     base=rope_base,
+                    scale_base=xpos_scale_base,
                     scaling_type=rope_scaling_type,
                     scaling_factor=rope_scaling_factor,
                     original_context_length=rope_original_context_length,
@@ -406,6 +410,67 @@ class MultiAttention(
         key = key if key is not None else query
         value = value if value is not None else key
 
+        if (
+            layer_state is not None and not self.cross_attention
+            and (attn_mask is not None or key_padding_mask is not None)
+            and self.attention_type in {
+                "standard", "sype", "softpick", "sliding_window", "dilated_window",
+                "dilated_sliding_window", "nsa", "moba", "prob_sparse",
+            }
+        ):
+            validate_cache_masks(layer_state, query, key.size(1), self.n_heads,
+                                 self.use_paged_cache, attn_mask, key_padding_mask)
+
+        packed_options = {}
+        original_shape = query.shape
+        if cu_seqlens is not None and self.attention_type in ("standard", "softpick"):
+            batch, length, _ = query.shape
+            if layer_state is not None or any(t.shape[:2] != (batch, length) for t in (key, value)):
+                raise ValueError("packed attention requires equal-length uncached queries and keys")
+            if cu_seqlens.ndim != 1 or cu_seqlens.numel() < 2 or cu_seqlens.dtype not in (
+                torch.int32, torch.int64,
+            ):
+                raise ValueError("cu_seqlens must be a one-dimensional integer offset tensor")
+            if key_padding_mask is not None and key_padding_mask.shape != (batch, length):
+                raise ValueError("packed padding mask must match the input batch and token axes")
+            longest, aligned = packed_layout(cu_seqlens, batch, length)
+            segments = cu_seqlens.numel() - 1
+            can_rebatch = (
+                self.attention_type == "standard" and segments != batch
+                and longest > 0 and segments * longest == batch * length
+                and attn_mask is None and not (need_weights or self.output_attentions)
+            )
+            use_varlen = (
+                self.attention_type == "standard" and query.is_cuda
+                and self.attn_implementation in ("sdpa", "auto")
+                and not (attn_mask is not None or key_padding_mask is not None
+                         or need_weights or self.output_attentions)
+            )
+            if use_varlen:
+                packed_options["max_segment_length"] = longest
+            if can_rebatch:
+                # Equal-length independent segments can use ordinary batched SDPA.
+                query, key, value = (
+                    tensor.reshape(segments, longest, tensor.size(-1))
+                    for tensor in (query, key, value)
+                )
+                if key_padding_mask is not None:
+                    key_padding_mask = key_padding_mask.reshape(segments, longest)
+            elif not aligned:
+                # A logical sequence continues across physical rows. Use a
+                # single token axis for positions and attention weights.
+                query, key, value = (
+                    tensor.flatten(0, 1).unsqueeze(0) for tensor in (query, key, value)
+                )
+                if key_padding_mask is not None:
+                    key_padding_mask = key_padding_mask.reshape(1, batch * length)
+
+            if self.attention_type == "standard" and cu_seqlens.numel() == query.size(0) + 1:
+                # Every physical row contains exactly one complete sequence.
+                cu_seqlens = None
+            else:
+                cu_seqlens = cu_seqlens.to(query.device).contiguous()
+
         result = self.impl.forward(
             query,
             key,
@@ -416,8 +481,11 @@ class MultiAttention(
             need_weights or self.output_attentions,
             layer_state=layer_state,
             cu_seqlens=cu_seqlens,
+            **packed_options,
         )
         self.last_attn_weights = result[1]
+        if query.shape != original_shape:
+            return result[0].reshape(original_shape), result[1], result[2]
         return result
 
     def reset_cache(self):

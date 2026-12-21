@@ -49,12 +49,12 @@ class LearnablePositionalEncoding(nn.Module):
             )
 
         if scale_strategy == "learnable":
-            init_scale = scale_value or math.sqrt(d_model)
+            init_scale = math.sqrt(d_model) if scale_value is None else scale_value
             self.scale = nn.Parameter(torch.tensor(init_scale, dtype=torch.float32))
         elif scale_strategy == "fixed":
             self.register_buffer(
                 "scale",
-                torch.tensor(scale_value or math.sqrt(d_model), dtype=torch.float32),
+                torch.tensor(math.sqrt(d_model) if scale_value is None else scale_value, dtype=torch.float32),
             )
         else:
             self.register_buffer("scale", torch.tensor(1.0, dtype=torch.float32))
@@ -65,7 +65,6 @@ class LearnablePositionalEncoding(nn.Module):
         self.per_head_scale = (
             nn.Parameter(torch.ones(d_model)) if per_head_scale else None
         )
-        self._cache: dict[int, torch.Tensor] = {}
 
     def _init_pe(self, mode: str, shape: tuple) -> torch.Tensor:
         if mode == "normal":
@@ -78,28 +77,34 @@ class LearnablePositionalEncoding(nn.Module):
         return torch.randn(shape) * 0.02
 
     def forward(
-        self, x: torch.Tensor, positions: torch.Tensor | None = None
+        self, x: torch.Tensor, positions: torch.Tensor | int | None = None
     ) -> torch.Tensor:
         B, T, _ = x.shape
         device, dtype = x.device, x.dtype
 
-        if self.low_rank_dim is None:
-            if positions is None:
-                if T not in self._cache:
-                    self._cache[T] = self.pe[:T].unsqueeze(0)
-                pe = self._cache[T].to(device=device)
+        if positions is None and T > self.max_len:
+            raise ValueError(f"Sequence length {T} exceeds positional table length {self.max_len}")
+        table = self.pe if self.low_rank_dim is None else self.U
+        if positions is None or isinstance(positions, int):
+            start = 0 if positions is None else positions
+            if B and T and (start < 0 or start + T > self.max_len):
+                raise IndexError("Position IDs exceed the learned positional table")
+            if B == 0:
+                pe = table[:0, None, :]
             else:
-                pe = F.embedding(positions.to(device=device, dtype=torch.long), self.pe)
+                pe = table[start:start + T].unsqueeze(0)
         else:
-            if positions is None:
-                pe = (self.U[:T] @ self.V).unsqueeze(0).expand(B, -1, -1)
-            else:
-                Usel = F.embedding(
-                    positions.to(device=device, dtype=torch.long), self.U
-                )
-                pe = torch.bmm(Usel, self.V.unsqueeze(0).expand(B, -1, -1))
+            positions = positions.broadcast_to((B, T))
+            # A shared position schedule needs one lookup and projection.
+            if B > 1 and positions.stride(0) == 0:
+                positions = positions[:1]
+            if T > 1 and positions.stride(1) == 0:
+                positions = positions[:, :1]
+            pe = F.embedding(positions.to(device=device, dtype=torch.long), table)
+        if self.low_rank_dim is not None:
+            pe = pe @ self.V
 
-        pe = pe.to(dtype)
+        pe = pe.to(device=device, dtype=dtype)
         if self.per_head_scale is not None:
             pe = pe * self.per_head_scale.to(dtype=dtype, device=device)
 

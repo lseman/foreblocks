@@ -21,6 +21,7 @@ import warnings
 import torch
 import torch.nn.functional as F
 
+from foreblocks.nn.attention.preparation.masking import align_dense_cache_masks, query_positions
 from foreblocks.nn.attention.variants.base import AttentionOwner
 
 _FLASH_MOBA_OPS: tuple[object | None, object | None] | None = None
@@ -47,11 +48,11 @@ def _resolve_flash_varlen_ops() -> tuple[object | None, object | None]:
     for module_name, forward_name, backward_name in candidates:
         try:
             module = __import__(module_name, fromlist=[forward_name, backward_name])
-        except ImportError:
+        except (ImportError, OSError):
             continue
         forward = getattr(module, forward_name, None)
         backward = getattr(module, backward_name, None)
-        if callable(forward) and callable(backward):
+        if callable(forward):
             _FLASH_MOBA_OPS = (forward, backward)
             return _FLASH_MOBA_OPS
 
@@ -93,7 +94,10 @@ class MoBAAttentionImpl:
         **_,
     ) -> tuple[torch.Tensor, torch.Tensor | None, dict | None]:
         B, T_q, _ = query.shape
-        q, k, v, _ = self.context._prepare_qkv_attention(query, key, value, layer_state)
+        q, k, v, q_start_pos = self.context._prepare_qkv_attention(query, key, value, layer_state)
+        attn_mask, key_padding_mask = align_dense_cache_masks(
+            layer_state, q, k, q_start_pos, attn_mask, key_padding_mask
+        )
         out, weights = self._moba_attention(
             q,
             k,
@@ -102,8 +106,9 @@ class MoBAAttentionImpl:
             key_padding_mask,
             is_causal,
             need_weights,
+            q_start_pos,
         )
-        return self.context._finalize_projected_output(out, B, T_q), weights, layer_state
+        return self.context._finalize_projected_output(out, B, T_q, query=query), weights, layer_state
 
     def _moba_attention(
         self,
@@ -114,8 +119,9 @@ class MoBAAttentionImpl:
         key_padding_mask: torch.Tensor | None,
         is_causal: bool,
         need_weights: bool,
+        q_start_pos: torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor | None]:
-        if self._can_use_flash_moba(
+        if q_start_pos is None and self._can_use_flash_moba(
             q,
             k,
             v,
@@ -125,8 +131,14 @@ class MoBAAttentionImpl:
             need_weights,
         ):
             try:
-                out = self._flash_moba_attention(q, k, v)
-                return out, None
+                flash_forward, _ = _resolve_flash_varlen_ops()
+                if flash_forward is None:
+                    _warn_flash_backend_unavailable()
+                else:
+                    out = self._flash_moba_attention(
+                        q, self.context._repeat_kv(k), self.context._repeat_kv(v), flash_forward
+                    )
+                    return out, None
             except Exception as exc:
                 warnings.warn(
                     f"[MultiAttention] MoBA flash backend failed ({exc}), falling back to reference implementation."
@@ -140,6 +152,7 @@ class MoBAAttentionImpl:
             key_padding_mask,
             is_causal,
             need_weights,
+            q_start_pos,
         )
 
     def _can_use_flash_moba(
@@ -156,6 +169,10 @@ class MoBAAttentionImpl:
             q.is_cuda
             and k.is_cuda
             and v.is_cuda
+            and q.dtype in (torch.float16, torch.bfloat16)
+            and q.dtype == k.dtype == v.dtype
+            # The raw varlen forward does not register an autograd backward.
+            and not (torch.is_grad_enabled() and any(t.requires_grad for t in (q, k, v)))
             and (not self.context.training)
             and is_causal
             and (not self.context.cross_attention)
@@ -175,6 +192,7 @@ class MoBAAttentionImpl:
         key_padding_mask: torch.Tensor | None,
         is_causal: bool,
         need_weights: bool,
+        q_start_pos: torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor | None]:
         B, H, T_q, D = q.shape
         T_k = k.size(2)
@@ -190,7 +208,6 @@ class MoBAAttentionImpl:
         n_blocks = math.ceil(T_k / block_size)
         if (
             n_blocks <= 1
-            or self.context.moba_topk <= 1
             or self.context.moba_topk >= n_blocks
         ):
             return self.context._compute_attention(
@@ -201,40 +218,52 @@ class MoBAAttentionImpl:
                 key_padding_mask,
                 is_causal,
                 need_weights,
+                q_start_pos=q_start_pos,
             )
 
-        block_keys, block_valid, token_to_block = self._pool_block_keys(
-            k,
-            key_padding_mask,
-            block_size,
-        )
+        k = self.context._repeat_kv(k)
+        v = self.context._repeat_kv(v)
+        scores = torch.matmul(q, k.transpose(-2, -1)) * self.context.scale
+        token_to_block = torch.arange(T_k, device=q.device) // block_size
+        routing_dtype = torch.promote_types(q.dtype, torch.float32)
+        if attn_mask is None:
+            block_keys, block_valid = self._pool_block_keys(k, key_padding_mask, block_size)
+            block_scores = torch.matmul(q.to(routing_dtype), block_keys.transpose(-2, -1)) * self.context.scale
+            block_mask = ~block_valid[:, None, None, :]
+        else:
+            blocked = self.context._normalize_attn_mask(attn_mask, B, H, T_q, T_k)
+            if key_padding_mask is not None:
+                blocked = blocked | key_padding_mask[:, None, None, :].bool()
+            pad = n_blocks * block_size - T_k
+            valid = F.pad(~blocked, (0, pad)).reshape(B, H, T_q, n_blocks, block_size)
+            counts = valid.sum(-1)
+            totals = F.pad(scores.to(routing_dtype).masked_fill(blocked, 0), (0, pad))
+            block_scores = totals.reshape_as(valid).sum(-1) / counts.clamp_min(1)
+            block_mask = counts == 0
+        positions = torch.arange(T_q, device=q.device).expand(B, -1)
+        if q_start_pos is not None:
+            positions = query_positions(q_start_pos, T_q)
         selected_tokens = self._build_selected_token_mask(
-            q=q,
-            block_keys=block_keys,
-            block_valid=block_valid,
+            block_scores=block_scores,
+            block_mask=block_mask,
             token_to_block=token_to_block,
-            T_q=T_q,
+            positions=positions,
             T_k=T_k,
             n_blocks=n_blocks,
             block_size=block_size,
             is_causal=is_causal,
         )
 
-        scores = torch.matmul(q, k.transpose(-2, -1)) * self.context.scale
         scores = scores.masked_fill(~selected_tokens, float("-inf"))
 
         if is_causal and not self.context.cross_attention:
-            causal_mask = torch.triu(
-                torch.ones(T_q, T_k, device=q.device, dtype=torch.bool), diagonal=1
-            )
-            scores = scores.masked_fill(causal_mask.view(1, 1, T_q, T_k), float("-inf"))
+            causal = torch.arange(T_k, device=q.device) > positions[:, None, :, None]
+            scores = scores.masked_fill(causal, float("-inf"))
 
         scores = self.context._apply_masks(scores, attn_mask, key_padding_mask)
 
-        weights = F.softmax(scores, dim=-1)
-        weights = torch.where(
-            torch.isfinite(weights), weights, torch.zeros_like(weights)
-        )
+        empty = torch.isneginf(scores).all(-1, keepdim=True)
+        weights = F.softmax(scores.masked_fill(empty, 0), dim=-1).masked_fill(empty, 0)
         weights = self.context._dropout_weights(weights)
 
         out = torch.matmul(weights, v)
@@ -246,12 +275,8 @@ class MoBAAttentionImpl:
         q: torch.Tensor,
         k: torch.Tensor,
         v: torch.Tensor,
+        flash_forward,
     ) -> torch.Tensor:
-        flash_forward, _ = _resolve_flash_varlen_ops()
-        if flash_forward is None:
-            _warn_flash_backend_unavailable()
-            raise RuntimeError("flash-attn varlen interface is unavailable")
-
         B, H, T, D = q.shape
         block_size = max(1, min(self.context.moba_block_size, T if T > 0 else 1))
         output = torch.empty_like(q)
@@ -389,7 +414,7 @@ class MoBAAttentionImpl:
         full_tokens = target_blocks * block_size
         k_targets = k[:full_tokens].view(target_blocks, block_size, num_heads, -1)
         v_targets = v[:full_tokens].view(target_blocks, block_size, num_heads, -1)
-        gate_weight = k_targets.mean(dim=1).float()
+        gate_weight = k_targets.mean(dim=1, dtype=torch.float32)
         gate = torch.einsum("nhd,thd->nht", gate_weight, q.float())
 
         token_idx = torch.arange(T, device=q.device).view(1, 1, T)
@@ -407,8 +432,9 @@ class MoBAAttentionImpl:
         gate_mask = gate_mask & torch.isfinite(gate)
 
         q_lens = gate_mask.sum(dim=-1).reshape(-1)
-        valid_experts = q_lens > 0
-        if not bool(valid_experts.any()):
+        expert_indices = q_lens.nonzero(as_tuple=True)[0]
+        num_valid = expert_indices.numel()
+        if num_valid == 0:
             return None
 
         q_indices = gate_mask.reshape(target_blocks, -1).nonzero(as_tuple=True)[-1]
@@ -428,10 +454,9 @@ class MoBAAttentionImpl:
             .contiguous()
             .view(target_blocks * num_heads, block_size, -1)
         )
-        k_selected = k_experts[valid_experts].reshape(-1, 1, k.size(-1))
-        v_selected = v_experts[valid_experts].reshape(-1, 1, v.size(-1))
-        cu_q = _exclusive_cu_seqlens(q_lens[valid_experts].to(torch.int32))
-        num_valid = int(valid_experts.sum().item())
+        k_selected = k_experts.index_select(0, expert_indices).reshape(-1, 1, k.size(-1))
+        v_selected = v_experts.index_select(0, expert_indices).reshape(-1, 1, v.size(-1))
+        cu_q = _exclusive_cu_seqlens(q_lens.index_select(0, expert_indices).to(torch.int32))
         cu_k = torch.arange(
             0,
             (num_valid + 1) * block_size,
@@ -517,7 +542,7 @@ class MoBAAttentionImpl:
         k: torch.Tensor,
         key_padding_mask: torch.Tensor | None,
         block_size: int,
-    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    ) -> tuple[torch.Tensor, torch.Tensor]:
         B, H, T_k, D = k.shape
         n_blocks = math.ceil(T_k / block_size)
         T_pad = n_blocks * block_size
@@ -528,7 +553,7 @@ class MoBAAttentionImpl:
         else:
             k_pad = k
 
-        token_valid = torch.ones(B, T_pad, device=k.device, dtype=torch.bool)
+        token_valid = (torch.arange(T_pad, device=k.device) < T_k).expand(B, -1)
         if key_padding_mask is not None:
             kpm = key_padding_mask.bool()
             if pad > 0:
@@ -537,47 +562,36 @@ class MoBAAttentionImpl:
 
         k_blocks = k_pad.view(B, H, n_blocks, block_size, D)
         token_valid_block = token_valid.view(B, 1, n_blocks, block_size, 1)
-        valid_count = token_valid_block.sum(dim=3).clamp_min(1).to(k.dtype)
-        pooled = (k_blocks * token_valid_block.to(k.dtype)).sum(dim=3) / valid_count
+        valid_count = token_valid_block.sum(dim=3).clamp_min(1)
+        accumulation_dtype = torch.float32 if k.dtype in (torch.float16, torch.bfloat16) else k.dtype
+        pooled = k_blocks.masked_fill(~token_valid_block, 0).sum(
+            dim=3, dtype=accumulation_dtype
+        ) / valid_count
         block_valid = token_valid.view(B, n_blocks, block_size).any(dim=-1)
-        token_to_block = (torch.arange(T_k, device=k.device) // block_size).clamp_max(
-            n_blocks - 1
-        )
-        return pooled, block_valid, token_to_block
+        return pooled, block_valid
 
     def _build_selected_token_mask(
         self,
         *,
-        q: torch.Tensor,
-        block_keys: torch.Tensor,
-        block_valid: torch.Tensor,
+        block_scores: torch.Tensor,
+        block_mask: torch.Tensor,
         token_to_block: torch.Tensor,
-        T_q: int,
+        positions: torch.Tensor,
         T_k: int,
         n_blocks: int,
         block_size: int,
         is_causal: bool,
     ) -> torch.Tensor:
-        B, H, _, _ = q.shape
-        block_scores = (
-            torch.einsum("bhtd,bhnd->bhtn", q.float(), block_keys.float())
-            * self.context.scale
-        )
-
-        block_mask = (~block_valid).view(B, 1, 1, n_blocks).expand(B, H, T_q, n_blocks)
-        q_block_idx = (torch.arange(T_q, device=q.device) // block_size).clamp_max(
-            n_blocks - 1
-        )
-        local_blocks = F.one_hot(q_block_idx, num_classes=n_blocks).to(torch.bool)
-        local_blocks = local_blocks.view(1, 1, T_q, n_blocks).expand(
-            B, H, T_q, n_blocks
-        )
+        B, H, T_q, _ = block_scores.shape
+        q_block_idx = (positions // block_size).clamp_max(n_blocks - 1)
+        local_blocks = F.one_hot(q_block_idx, num_classes=n_blocks).bool()[:, None]
+        local_blocks = local_blocks.expand(B, H, T_q, n_blocks)
 
         if is_causal and not self.context.cross_attention:
             block_end = (
-                (torch.arange(n_blocks, device=q.device) + 1) * block_size - 1
+                (torch.arange(n_blocks, device=positions.device) + 1) * block_size - 1
             ).clamp_max(T_k - 1)
-            q_pos = torch.arange(T_q, device=q.device).view(1, 1, T_q, 1)
+            q_pos = positions[:, None, :, None]
             future_blocks = block_end.view(1, 1, 1, n_blocks) > q_pos
             block_mask = block_mask | future_blocks
 

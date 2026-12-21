@@ -24,11 +24,14 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from foreblocks.kernels.attention.kimi import HAS_TRITON, kimi_scan
+from foreblocks.kernels.normalization.rms_norm import rms_norm_fallback
 from foreblocks.kernels.normalization.gated import (
     can_use_fused_rmsnorm_sigmoid_gate,
     fused_rmsnorm_sigmoid_gate,
 )
 from foreblocks.nn.attention.algorithms.linear.base import (
+    validate_head_dimensions,
+    normalize_head_direction,
     mask_padded_tokens,
     streaming_causal_conv1d,
     validate_key_padding_mask,
@@ -101,12 +104,7 @@ class _HeadwiseRMSNorm(nn.Module):
         self.weight = nn.Parameter(torch.ones(num_heads, head_dim))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        dtype = torch.promote_types(x.dtype, self.weight.dtype)
-        value = x.float() if x.dtype in (torch.float16, torch.bfloat16) else x
-        var = value.square().mean(dim=-1, keepdim=True)
-        x = value * torch.rsqrt(var + self.eps)
-        w = self.weight.view(1, self.weight.size(0), 1, self.weight.size(1))
-        return (x * w).to(dtype)
+        return rms_norm_fallback(x, self.weight[None, :, None, :], self.eps)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -186,12 +184,13 @@ class _KDA_Fast(nn.Module):
         use_triton: bool = True,
     ):
         super().__init__()
-        if d_model % num_heads != 0:
-            raise ValueError("d_model must be divisible by num_heads")
+        validate_head_dimensions(d_model, num_heads, d_k, d_v)
 
         self.h = num_heads
         self.dk = d_k or (d_model // num_heads)
-        self.dv = int(d_v or int(d_model // num_heads * expand_v))
+        self.dv = int(d_model // num_heads * expand_v) if d_v is None else d_v
+        if self.dv <= 0:
+            raise ValueError("expand_v must produce a positive value projection width")
         self.d_model = d_model
         self.expand_v = expand_v
 
@@ -269,7 +268,7 @@ class _KDA_Fast(nn.Module):
     # ── helpers ─────────────────────────────────────────────────────────────
 
     def _l2_norm(self, x: torch.Tensor, eps: float = 1e-6) -> torch.Tensor:
-        return x / x.pow(2).sum(dim=-1, keepdim=True).clamp_min(eps).sqrt()
+        return normalize_head_direction(x, math.sqrt(eps))
 
     def _init_state(
         self, BH: int, device: torch.device, dtype: torch.dtype
@@ -393,6 +392,11 @@ class _KDA_Fast(nn.Module):
         validate_key_padding_mask(padding_mask, B, T, x.device)
         x = mask_padded_tokens(x, padding_mask)
         device, dtype = x.device, x.dtype
+        if B == 0 or T == 0:
+            # No tokens advance either the convolution history or the memory.
+            if state is None:
+                state = x.new_zeros(B, self.h, self.dk, self.dv)
+            return self.o_proj(self.v_proj(x)), state
 
         Q, K, V = self._project_qkv(x, conv_cache, padding_mask)  # each [B, H, T, D*]
 
@@ -426,7 +430,7 @@ class _KDA_Fast(nn.Module):
         )
 
         C = self.chunk_size if self.chunk_size and self.chunk_size > 1 else 0
-        S_final = None
+        state_dtype = torch.promote_types(S.dtype, dtype)
 
         g_heads = g_flat.reshape(B, self.h, T, self.dk)
         beta_heads = beta.reshape(B, self.h, T)
@@ -446,7 +450,7 @@ class _KDA_Fast(nn.Module):
                 recurrent=False,
             )
             out = out_h.reshape(BH, T, self.dv).to(dtype=dtype)
-            S_final = S_h.reshape(BH, self.dk, self.dv).to(dtype=dtype)
+            S_final = S_h.reshape(BH, self.dk, self.dv).to(state_dtype)
         elif (
             (not C)
             and (not torch.is_grad_enabled())
@@ -466,7 +470,7 @@ class _KDA_Fast(nn.Module):
                 recurrent=True,
             )
             out = out_h.reshape(BH, T, self.dv).to(dtype=dtype)
-            S_final = S_h.reshape(BH, self.dk, self.dv).to(dtype=dtype)
+            S_final = S_h.reshape(BH, self.dk, self.dv).to(state_dtype)
         elif (
             self.use_triton
             and HAS_TRITON
@@ -482,9 +486,14 @@ class _KDA_Fast(nn.Module):
             out, S_final = kimi_scan(Q, K, V, alpha_step, beta, S)
         else:
             out = torch.empty(BH, T, self.dv, device=device, dtype=dtype)
-            S_final = _kda_chunk_parallel(
-                S, Q, K, V, alpha_step, beta, out, C or max(T, 1)
-            )
+            work = torch.promote_types(state_dtype, torch.float32)
+            # Cast once per sequence. Autocast would otherwise downcast the
+            # evolving state at both matrix multiplications in every step.
+            with torch.autocast(device.type, enabled=False):
+                S_final = _kda_chunk_parallel(
+                    S.to(work), Q.to(work), K.to(work), V.to(work),
+                    alpha_step.to(work), beta.to(work), out, C or max(T, 1),
+                ).to(state_dtype)
 
         # ── Output head ──
         output_heads = out.reshape(B, self.h, T, self.dv)
@@ -499,6 +508,7 @@ class _KDA_Fast(nn.Module):
                 self.h_rms.weight,
                 self.h_rms.eps,
                 gate_activation="sigmoid",
+                promote_output=True,
             )
         else:
             output_heads = self.h_rms(output_heads) * torch.sigmoid(g_out)
@@ -572,11 +582,11 @@ class KimiAttentionBackend(nn.Module):
         validate_key_padding_mask(
             key_padding_mask, query.size(0), query.size(1), query.device
         )
-        S = None
-        if layer_state is not None:
-            S_raw = layer_state.get("S", None)
-            if isinstance(S_raw, torch.Tensor):
-                S = S_raw
+        next_state = layer_state if layer_state is not None else {}
+        S = next_state.get("S")
+        state_shape = (query.size(0), self.kda.h, self.kda.dk, self.kda.dv)
+        if S is not None and (not isinstance(S, torch.Tensor) or S.shape != state_shape):
+            raise ValueError(f"Kimi state S must be a tensor with shape {state_shape}")
 
         # Apply RoPE to query if enabled.
         # KimiAttentionBackend is recurrent so ALiBi is not applicable; RoPE for
@@ -593,14 +603,16 @@ class KimiAttentionBackend(nn.Module):
             )
 
         # Self-attention: pass x as query (key/value unused, passed for compat)
-        next_state = layer_state if layer_state is not None else {}
+        conv_cache = next_state.get("kimi_conv", {}).copy() if self.kda.use_short_conv else None
         out, S_next = self.kda(
             query,
             state=S,
-            conv_cache=next_state.setdefault("kimi_conv", {}),
+            conv_cache=conv_cache,
             padding_mask=key_padding_mask,
         )
         next_state["S"] = S_next
-        if not self.kda.use_short_conv:
+        if conv_cache is not None:
+            next_state["kimi_conv"] = conv_cache
+        else:
             next_state.pop("kimi_conv", None)
         return out, None, next_state

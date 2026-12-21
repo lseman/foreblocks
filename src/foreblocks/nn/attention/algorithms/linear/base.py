@@ -23,6 +23,29 @@ import torch.nn.functional as F
 from foreblocks.nn.attention.config import AttentionPositionConfig
 
 
+def normalize_head_direction(value: torch.Tensor, eps: float) -> torch.Tensor:
+    """Normalize each head while keeping the norm reduction in range."""
+    work = value.float() if value.dtype in (torch.float16, torch.bfloat16) else value
+    if value.dtype == torch.float16 or value.shape[-1] == 0:
+        return F.normalize(work, dim=-1, eps=eps).to(value.dtype)
+    scale = work.detach().abs().amax(dim=-1, keepdim=True).clamp_min(1)
+    scaled = work / scale
+    # Every rescaled head has a component of magnitude one, so a floor
+    # below one can only affect heads whose scale is already one.
+    floor = eps if eps <= 1 else eps / scale
+    norm = torch.linalg.vector_norm(scaled, dim=-1, keepdim=True)
+    return (scaled / norm.clamp_min(floor)).to(value.dtype)
+
+
+def validate_head_dimensions(
+    d_model: int, n_heads: int, d_key: int | None = None, d_val: int | None = None
+) -> None:
+    if d_model <= 0 or n_heads <= 0 or d_model % n_heads:
+        raise ValueError("d_model and n_heads must be positive and d_model must be divisible by n_heads")
+    if any(dim is not None and dim <= 0 for dim in (d_key, d_val)):
+        raise ValueError("d_key and d_val must be positive")
+
+
 class RoPEMixin:
     def _init_pos_encoding(
         self, position_config: AttentionPositionConfig | None = None
@@ -74,13 +97,17 @@ class RoPEMixin:
             self._rotary_emb = RotaryEmbedding(
                 rotary_dim,
                 base=position.rope_base,
+                scale_base=position.xpos_scale_base,
                 scaling_type=position.rope_scaling_type,
                 scaling_factor=position.rope_scaling_factor,
                 original_context_length=position.rope_original_context_length,
                 device=q.device,
             )
         # RotaryEmbedding builds its cos/sin cache lazily and on-device.
-        self._rotary_emb._update_cos_sin_cache(seqlen, device=q.device, dtype=q.dtype)
+        self._rotary_emb._update_cos_sin_cache(
+            seqlen, device=q.device, dtype=q.dtype,
+            xpos_center=0 if self._rotary_emb.scale is not None else None,
+        )
         cos = self._rotary_emb._cos_cached
         sin = self._rotary_emb._sin_cached
         if cos is None or sin is None:
@@ -92,6 +119,9 @@ class RoPEMixin:
         q_sin = (
             sin[offset : offset + Lq] if positions is None else sin[positions[:, :Lq]]
         )
+        if self._rotary_emb.scale is not None:
+            cos = self._rotary_emb._cos_k_cached
+            sin = self._rotary_emb._sin_k_cached
         k_cos = (
             cos[offset : offset + Lk] if positions is None else cos[positions[:, :Lk]]
         )
@@ -229,11 +259,19 @@ def _causal_conv1d(
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+def _positive_elu(x: torch.Tensor) -> torch.Tensor:
+    return F.elu(x) + 1.0
+
+
+def _positive_tanh(x: torch.Tensor) -> torch.Tensor:
+    return torch.tanh(x) + 1.0
+
+
 class FeatureMapRegistry:
     @staticmethod
     def build(name: str, d_head: int, num_features: int | None = None):
         if name == "elu":
-            return lambda x: F.elu(x) + 1.0
+            return _positive_elu
         if name == "relu":
             return F.relu
         if name == "silu":
@@ -245,7 +283,7 @@ class FeatureMapRegistry:
                 d_head, d_head if num_features is None else num_features
             )
         if name == "tanh":
-            return lambda x: torch.tanh(x) + 1.0  # keep non-negative
+            return _positive_tanh
         if name == "cos_cos":
             # Cosine-Cosine: phi(x) = cos(x), but requires L2-normalised inputs
             return torch.cos

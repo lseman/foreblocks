@@ -10,12 +10,8 @@ from __future__ import annotations
 import copy
 
 import torch
-import torch.nn as nn
 
-from ..blocks.sequence import (
-    ArchitectureNormalizer,
-    SequenceStateAdapter,
-)
+from ..blocks.sequence import SequenceStateAdapter
 from ..common.freeze import (
     _freeze_transformer_cross_attention,
     _freeze_transformer_cross_attention_position,
@@ -137,10 +133,15 @@ class ArchitectureConverter:
             ffn_mode=ffn_mode,
             patch_mode=patch_mode,
         )
-        return fixed_encoder
+        return fixed_encoder.train(mixed_encoder.training)
 
     @staticmethod
-    def create_fixed_decoder(mixed_decoder, **kwargs) -> FixedDecoder:
+    def create_fixed_decoder(mixed_decoder, *, legacy_decoder_memory: bool = False, memory_pool_queries: int | None = None, **kwargs) -> FixedDecoder:
+        """Build the fixed decoder for deployment or checkpoint restoration.
+
+        Set legacy_decoder_memory when reconstructing a converted decoder saved
+        before conversion retained learned pooling and full encoder memory.
+        """
         # Explicit overrides (e.g. from a recorded Genotype) take priority
         # over auto-resolution, mirroring the pre-existing
         # ``cross_attention_type`` override below.
@@ -190,6 +191,7 @@ class ArchitectureConverter:
         if explicit_decode_style is not None:
             decode_style = str(explicit_decode_style).lower()
 
+        kwargs.setdefault("dropout", mixed_decoder.dropout)
         fixed_decoder = FixedDecoder(
             rnn_type=best_type,
             input_dim=mixed_decoder.input_dim,
@@ -202,6 +204,9 @@ class ArchitectureConverter:
             decode_style=decode_style,
             **kwargs,
         )
+        if kwargs.get("rnn") is None:
+            fixed_decoder.rnn.use_checkpoint = mixed_decoder.transformer.use_checkpoint
+        fixed_decoder.to(next(mixed_decoder.transformer.parameters()))
         ArchitectureConverter._transfer_decoder_weights(
             mixed_decoder,
             fixed_decoder,
@@ -213,7 +218,19 @@ class ArchitectureConverter:
             ffn_mode=ffn_mode,
             decode_style=decode_style,
         )
-        return fixed_decoder
+        fixed_decoder.use_encoder_output = not legacy_decoder_memory
+        pools = mixed_decoder.memory_pool_bridges
+        if memory_pool_queries not in (None, 0) and (
+            pools is None or memory_pool_queries not in mixed_decoder.memory_query_options
+        ):
+            raise ValueError(f"Decoder template has no memory pool with {memory_pool_queries} queries")
+        if not legacy_decoder_memory and pools is not None and memory_pool_queries != 0:
+            idx = (mixed_decoder.memory_query_options.index(memory_pool_queries)
+                   if memory_pool_queries is not None
+                   else int(mixed_decoder.memory_query_alphas.detach().argmax().item()))
+            fixed_decoder.memory_pool = copy.deepcopy(mixed_decoder.memory_pool_bridges[idx])
+            fixed_decoder.memory_num_queries = mixed_decoder.default_memory_num_queries
+        return fixed_decoder.train(mixed_decoder.training)
 
     @staticmethod
     def _transfer_encoder_weights(
@@ -254,25 +271,14 @@ class ArchitectureConverter:
                 _freeze_transformer_ffn_mode(fixed_encoder.rnn, ffn_mode)
 
             if hasattr(mixed_encoder, "normalizer"):
-                fixed_encoder.normalizer = ArchitectureNormalizer(
-                    mixed_encoder.latent_dim
-                ).to(next(fixed_encoder.parameters()).device)
-                fixed_encoder.normalizer.load_state_dict(
-                    mixed_encoder.normalizer.state_dict()
-                )
+                fixed_encoder.normalizer = copy.deepcopy(mixed_encoder.normalizer)
             if hasattr(mixed_encoder, "context_proj"):
-                fixed_encoder.context_proj = nn.Linear(
-                    mixed_encoder.latent_dim,
-                    mixed_encoder.latent_dim,
-                ).to(next(fixed_encoder.parameters()).device)
-                fixed_encoder.context_proj.load_state_dict(
-                    mixed_encoder.context_proj.state_dict()
-                )
+                fixed_encoder.context_proj = copy.deepcopy(mixed_encoder.context_proj)
             if hasattr(mixed_encoder, "searchable_decomp"):
                 fixed_encoder.decomposition_temperature = mixed_encoder.temperature
                 fixed_encoder.searchable_decomp = copy.deepcopy(
                     mixed_encoder.searchable_decomp
-                ).to(next(fixed_encoder.parameters()).device)
+                )
                 if hasattr(fixed_encoder.searchable_decomp, "alpha_logits"):
                     fixed_encoder.searchable_decomp.alpha_logits.requires_grad_(False)
         except Exception as e:
@@ -337,17 +343,12 @@ class ArchitectureConverter:
                 _freeze_transformer_ffn_mode(fixed_decoder.rnn, ffn_mode)
 
             if hasattr(mixed_decoder, "normalizer"):
-                fixed_decoder.normalizer = ArchitectureNormalizer(
-                    mixed_decoder.latent_dim
-                ).to(next(fixed_decoder.parameters()).device)
-                fixed_decoder.normalizer.load_state_dict(
-                    mixed_decoder.normalizer.state_dict()
-                )
+                fixed_decoder.normalizer = copy.deepcopy(mixed_decoder.normalizer)
             if hasattr(mixed_decoder, "searchable_decomp"):
                 fixed_decoder.decomposition_temperature = mixed_decoder.temperature
                 fixed_decoder.searchable_decomp = copy.deepcopy(
                     mixed_decoder.searchable_decomp
-                ).to(next(fixed_decoder.parameters()).device)
+                )
                 if hasattr(fixed_decoder.searchable_decomp, "alpha_logits"):
                     fixed_decoder.searchable_decomp.alpha_logits.requires_grad_(False)
 

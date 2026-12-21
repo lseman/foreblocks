@@ -20,6 +20,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from foreblocks.nn.attention.algorithms.linear.base import (
+    validate_head_dimensions,
     _causal_conv1d,
     mask_padded_tokens,
     streaming_causal_conv1d,
@@ -46,14 +47,13 @@ class DeltaNetBackend(nn.Module):
         pos_encoding_type: str = "sinusoidal",
     ):
         super().__init__()
+        validate_head_dimensions(d_model, n_heads)
         self.d_model = d_model
         self.n_heads = n_heads
         self.d_head = d_model // n_heads
         self.scale = self.d_head**-0.5
         self.pos_encoding_type = pos_encoding_type
 
-        if n_heads <= 0 or d_model % n_heads:
-            raise ValueError("n_heads must be positive and divide d_model")
         if mode not in {"chunk", "recurrent"}:
             raise ValueError("mode must be 'chunk' or 'recurrent'")
 
@@ -99,13 +99,23 @@ class DeltaNetBackend(nn.Module):
         layer_state: dict | None = None,
     ) -> tuple[torch.Tensor, None, dict | None]:
         B, L, _ = query.shape
+        if key.shape != query.shape or value.shape != query.shape:
+            raise ValueError("DeltaNet query, key and value must have matching shapes")
         validate_linear_attention_mask(attn_mask, query, key, True)
         validate_key_padding_mask(key_padding_mask, B, L, query.device)
         query, key, value = (
             mask_padded_tokens(x, key_padding_mask) for x in (query, key, value)
         )
         next_state = layer_state if layer_state is not None else {}
-        conv_cache = next_state.setdefault("deltanet_conv", {})
+        state_shape = (B, self.n_heads, self.d_head, self.d_head)
+        raw = next_state.get("deltanet_S")
+        if raw is not None and (not isinstance(raw, torch.Tensor) or raw.shape != state_shape):
+            raise ValueError(f"deltanet_S must be a tensor with shape {state_shape}")
+        if L == 0:
+            return self.out_proj(query), None, next_state
+        S = query.new_zeros(state_shape) if raw is None else raw.to(query.device)
+        # Stage replacement histories until every projection and the scan succeed.
+        conv_cache = next_state.get("deltanet_conv", {}).copy()
 
         q, k, v = self.q_proj(query), self.k_proj(key), self.v_proj(value)
 
@@ -147,14 +157,8 @@ class DeltaNetBackend(nn.Module):
             .transpose(1, 2)
         )
 
-        # L2 normalise
-        # Zero padded vectors need an fp32 denominator: the default epsilon
-        # underflows in fp16 and would turn a skipped update into NaNs.
-        norm_dtype = (
-            torch.promote_types(q.dtype, torch.float32)
-            if key_padding_mask is not None
-            else q.dtype
-        )
+        # Zero projected vectors need an epsilon representable in the normalization dtype.
+        norm_dtype = torch.promote_types(q.dtype, torch.float32)
         k = F.normalize(k.to(norm_dtype), p=2, dim=-1).to(k.dtype)
         q = F.normalize(q.to(norm_dtype), p=2, dim=-1).to(q.dtype)
 
@@ -163,16 +167,6 @@ class DeltaNetBackend(nn.Module):
         beta = beta.transpose(1, 2)  # [B, H, L, 1]
         if key_padding_mask is not None:
             beta = beta.masked_fill(key_padding_mask[:, None, :, None], 0)
-
-        # Recurrent state
-        S = None
-        if layer_state is not None:
-            raw = layer_state.get("deltanet_S")
-            if isinstance(raw, torch.Tensor):
-                S = raw.to(query.device, query.dtype)
-
-        if S is None:
-            S = query.new_zeros((B, self.n_heads, self.d_head, self.d_head))
 
         if self.mode == "chunk" and can_use_fla_delta_rule(q, k, v, beta, S):
             o, S_next = fla_delta_rule_forward(
@@ -183,6 +177,7 @@ class DeltaNetBackend(nn.Module):
         ):
             o, S_next = fla_recurrent_delta_rule(q, k, v, beta, S, self.scale)
         else:
+            S = S.to(q.dtype)
             o, S_next = (
                 self._chunk_forward(q, k, v, S, beta)
                 if self.mode == "chunk"
@@ -195,7 +190,7 @@ class DeltaNetBackend(nn.Module):
         out = self.dropout(self.out_proj(out))
         out = mask_padded_tokens(out, key_padding_mask)
 
-        next_state["deltanet_S"] = S_next
+        next_state.update(deltanet_S=S_next, deltanet_conv=conv_cache)
         return out, None, next_state
 
     def _recurrent_forward(self, q, k, v, S, beta):

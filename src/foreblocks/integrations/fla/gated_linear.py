@@ -34,19 +34,21 @@ def can_use_fla_gla(
 ) -> bool:
     if os.environ.get("FOREBLOCKS_DISABLE_FLA_GLA", "") == "1":
         return False
-    if not is_fla_available("fla.ops.gla"):
+    if not q.is_cuda or any(t.device != q.device for t in (k, v, g, initial_state)):
         return False
-    if q.ndim != 4 or k.shape != q.shape or v.shape[:3] != q.shape[:3]:
+    if q.ndim != 4 or v.ndim != 4 or k.shape != q.shape or v.shape[:3] != q.shape[:3]:
         return False
     if g.shape != q.shape:
         return False
     if initial_state.shape != q.shape[:2] + (q.shape[-1], v.shape[-1]):
         return False
-    if not (
-        q.is_cuda and k.is_cuda and v.is_cuda and g.is_cuda and initial_state.is_cuda
-    ):
+    if q.dtype not in (torch.float16, torch.bfloat16, torch.float32):
         return False
-    return True
+    if k.dtype != q.dtype or v.dtype != q.dtype or not q.numel() or not v.numel():
+        return False
+    if g.dtype not in (q.dtype, torch.float32) or initial_state.dtype not in (q.dtype, torch.float32):
+        return False
+    return is_fla_available("fla.ops.gla")
 
 
 @torch.compiler.disable
@@ -67,7 +69,10 @@ def fla_gla_forward(
     g_fla = g.transpose(1, 2).contiguous()
     # FLA chunk_gla asserts a float32 initial_state (matches the gated_delta/gdn2/kda wrappers).
     state = initial_state.contiguous().to(torch.float32)
-    if mode == "recurrent":
+    # Chunk matmuls lose FP32 precision across different stream partitions.
+    # The chunk backward uses power-of-two K/V tiles; tl.dot needs at least 16.
+    small_backward_tile = torch.is_grad_enabled() and min(q.shape[-1], v.shape[-1]) <= 8
+    if mode == "recurrent" or q.dtype == torch.float32 or small_backward_tile:
         fn = fla_fused_recurrent_gla()
     else:
         fn = fla_chunk_gla()

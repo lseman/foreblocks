@@ -16,6 +16,7 @@ import torch
 import torch.nn.functional as F
 
 from foreblocks.nn.attention.execution.window import SparseWindowAttention
+from foreblocks.nn.attention.preparation.masking import align_dense_cache_masks
 from foreblocks.nn.attention.variants.base import AttentionOwner
 
 
@@ -40,6 +41,9 @@ class SlidingWindowAttentionImpl:
         q, k, v, q_start_pos = self.context._prepare_qkv_attention(
             query, key, value, layer_state
         )
+        attn_mask, key_padding_mask = align_dense_cache_masks(
+            layer_state, q, k, q_start_pos, attn_mask, key_padding_mask
+        )
         if self.sparse.supports(self.context, q, v, need_weights):
             out = self.sparse(
                 q,
@@ -54,7 +58,7 @@ class SlidingWindowAttentionImpl:
             )
             out = self.context._apply_gated_attention(out)
             return (
-                self.context._finalize_projected_output(out, B, T_q),
+                self.context._finalize_projected_output(out, B, T_q, query=query),
                 None,
                 layer_state,
             )
@@ -97,7 +101,7 @@ class SlidingWindowAttentionImpl:
                 )
                 out = self.context._apply_gated_attention(out)
                 return (
-                    self.context._finalize_projected_output(out, B, T_q),
+                    self.context._finalize_projected_output(out, B, T_q, query=query),
                     None,
                     layer_state,
                 )
@@ -116,7 +120,7 @@ class SlidingWindowAttentionImpl:
             q_start_pos=q_start_pos,
         )
         return (
-            self.context._finalize_projected_output(out, B, T_q),
+            self.context._finalize_projected_output(out, B, T_q, query=query),
             weights,
             layer_state,
         )
@@ -143,8 +147,11 @@ class SlidingWindowAttentionImpl:
             starts = torch.zeros(B, device=q.device, dtype=torch.long)
             first_start = last_start = 0
         else:
-            starts = q_start_pos.to(device=q.device, dtype=torch.long).reshape(-1)
-            if starts.numel() == 1 or starts.stride(0) == 0:
+            starts = q_start_pos.to(device=q.device, dtype=torch.long)
+            if starts.ndim == 2:
+                starts = starts - torch.arange(T_q, device=q.device)
+
+            if starts.ndim == 1 and (starts.numel() == 1 or starts.stride(0) == 0):
                 first_start = last_start = int(starts[0].item())
             else:
                 first_start, last_start = torch.stack(torch.aminmax(starts)).tolist()
@@ -174,7 +181,10 @@ class SlidingWindowAttentionImpl:
                 key_stop - key_start,
                 q.device,
                 is_causal,
-                q_start_pos=starts + start - key_start,
+                q_start_pos=(
+                    q_start_pos[:, start:stop] - key_start if starts.ndim == 2
+                    else starts + start - key_start
+                ),
             )
             scores = scores.masked_fill(local_mask, float("-inf"))
             chunk_attn = self.context._slice_attn_mask(

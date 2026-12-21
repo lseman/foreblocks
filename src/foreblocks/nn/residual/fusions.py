@@ -53,9 +53,7 @@ try:
     )
     from foreblocks.kernels.normalization import (  # type: ignore
         TRITON_AVAILABLE as _NORM_TRITON_AVAILABLE,
-        FusedAddRMSNormFunction,
-        LayerNormTritonFunction,
-        RMSNormTritonFunction,
+        fused_add_rmsnorm,
         _should_use_triton as _norm_should_use_triton,
         triton_fused_rmsnorm_scale_bias,
         triton_scale_bias,
@@ -67,9 +65,7 @@ except Exception:  # pragma: no cover
     AdaptiveLayerNorm = None  # type: ignore[assignment]
     RMSNorm = None  # type: ignore[assignment]
     AdaptiveRMSNorm = None  # type: ignore[assignment]
-    LayerNormTritonFunction = None  # type: ignore[assignment]
-    RMSNormTritonFunction = None  # type: ignore[assignment]
-    FusedAddRMSNormFunction = None  # type: ignore[assignment]
+    fused_add_rmsnorm = None  # type: ignore[assignment]
     _NORM_TRITON_AVAILABLE = False
     _HAS_TRITON_NORM_BACKEND = False
 
@@ -124,30 +120,16 @@ def _apply_norm_triton_if_possible(
 
     # FastLayerNorm: uses custom autograd Triton function.
     if FastLayerNorm is not None and isinstance(mod, FastLayerNorm):
-        if (
-            getattr(mod, "elementwise_affine", False)
-            and getattr(mod, "weight", None) is not None
-            and getattr(mod, "bias", None) is not None
-            and _norm_should_use_triton(x, min_numel=1024)
-        ):
-            return LayerNormTritonFunction.apply(x, mod.weight, mod.bias, mod.eps)
         return mod(x)
 
-    # RMSNorm: uses custom autograd Triton function.
     if RMSNorm is not None and isinstance(mod, RMSNorm):
-        if (
-            getattr(mod, "elementwise_affine", False)
-            and getattr(mod, "weight", None) is not None
-            and _norm_should_use_triton(x, min_numel=1024)
-        ):
-            return RMSNormTritonFunction.apply(x, mod.weight, mod.eps)
         return mod(x)
 
     # AdaptiveLayerNorm: Triton LN + Triton scale/bias (inference/no-grad only).
     if AdaptiveLayerNorm is not None and isinstance(mod, AdaptiveLayerNorm):
         if not torch.is_grad_enabled() and _norm_should_use_triton(x, min_numel=2048):
             base = mod.norm
-            y = LayerNormTritonFunction.apply(x, base.weight, base.bias, base.eps)
+            y = base(x)
             y = triton_scale_bias(y, mod.alpha, mod.beta)
             return mod.dropout(y)
         return mod(x)
@@ -156,6 +138,11 @@ def _apply_norm_triton_if_possible(
     if AdaptiveRMSNorm is not None and isinstance(mod, AdaptiveRMSNorm):
         if (
             (not getattr(mod, "global_rms", False))
+            and x.shape[-1] == mod.d_model
+            and all(
+                param is None or (param.shape == (mod.d_model,) and param.device == x.device and param.dtype == x.dtype)
+                for param in (mod.weight, mod.alpha, mod.beta)
+            )
             and not torch.is_grad_enabled()
             and _norm_should_use_triton(x, min_numel=2048)
         ):
@@ -197,7 +184,12 @@ def _can_fused_add_rmsnorm(
         return False
     if not getattr(mod, "elementwise_affine", False):
         return False
-    return getattr(mod, "weight", None) is not None
+    weight = mod.weight
+    return (
+        weight is not None and weight.device == residual.device == update.device
+        and weight.dtype == residual.dtype and weight.shape == residual.shape[-1:]
+        and weight.is_contiguous() and residual.numel() > 0
+    )
 
 
 def _can_use_triton_add(
@@ -252,7 +244,7 @@ def fused_dropout_add_norm(
         residual, update, norm_layer
     ):
         mod = _resolve_norm_module(norm_layer)
-        return FusedAddRMSNormFunction.apply(residual, update, mod.weight, mod.eps)
+        return fused_add_rmsnorm(residual, update, mod.weight, mod.eps)
 
     out = fused_dropout_add(residual, update, p=p, training=training)
     out = _apply_norm_triton_if_possible(norm_layer, out)

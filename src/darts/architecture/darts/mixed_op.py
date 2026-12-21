@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import math
+from functools import partial
 from typing import Any, ClassVar
 
 import torch
@@ -17,7 +18,8 @@ import torch.nn.functional as F
 
 from darts.search.metrics import _default_enable_flops
 
-from ..ops.registry import FAMILY_TO_OPS, OP_REGISTRY
+from ..common.probability import routing_logits
+from ..ops.registry import FAMILY_TO_OPS, OP_REGISTRY, build_op
 
 __all__ = ["MixedOp"]
 
@@ -69,10 +71,13 @@ class MixedOp(nn.Module):
         self.op_gdas = bool(op_gdas)
         self.fair_weight_sampling = False
         self._fair_op_queue: list[int] = []
+        self.record_search_statistics = True
         self.use_drnas = use_drnas
         self.drnas_concentration = max(drnas_concentration, 1e-3)
         self.use_fair_darts_hierarchical = use_fair_darts_hierarchical
         self.use_hierarchical = use_hierarchical
+        self.importance_tracking_interval = 1
+        self._importance_countdowns: dict[int, int] = {}
         self.adaptive_sampling = adaptive_sampling
         self.group_min_prob = group_min_prob
         self.competition_power = competition_power
@@ -85,8 +90,8 @@ class MixedOp(nn.Module):
         # Operation map and family grouping, derived from the central
         # registry (op_registry.py) rather than duplicated literals.
         self.op_map = {
-            name: (lambda spec=spec: spec.ctor(input_dim, latent_dim, seq_length))
-            for name, spec in OP_REGISTRY.items()
+            name: partial(build_op, name, input_dim, latent_dim, seq_length)
+            for name in OP_REGISTRY
         }
         self.operation_groups = {
             family: list(ops) for family, ops in FAMILY_TO_OPS.items()
@@ -141,6 +146,7 @@ class MixedOp(nn.Module):
         self, state_dict, prefix, local_metadata, strict, missing_keys,
         unexpected_keys, error_msgs,
     ):
+        self._importance_countdowns.clear()
         if self.adaptive_sampling and prefix + "importance_observations" not in state_dict:
             # Earlier checkpoints tracked inverse activation energy.
             state_dict[prefix + "importance_observations"] = torch.zeros_like(
@@ -168,6 +174,10 @@ class MixedOp(nn.Module):
         if self._flops_profiled:
             return
 
+        self._apply_static_efficiency_priors()
+        if not _default_enable_flops():
+            return
+
         cache_key = self._efficiency_cache_key()
         if cache_key in MixedOp._efficiency_cache:
             self.op_efficiency.update(
@@ -177,26 +187,21 @@ class MixedOp(nn.Module):
             self._flops_profiled = True
             return
 
-        if not _default_enable_flops():
-            self._apply_static_efficiency_priors()
-            return
-
         try:
             from fvcore.nn import FlopCountAnalysis
         except Exception:
-            self._apply_static_efficiency_priors()
             return
 
         ref_param = next(self.parameters(), None)
         device = ref_param.device if ref_param is not None else torch.device("cpu")
         dtype = ref_param.dtype if ref_param is not None else torch.float32
-        dummy = torch.randn(
-            2, self.seq_length, self.latent_dim, device=device, dtype=dtype
+        dummy = torch.zeros(
+            2, self.seq_length, self.input_dim, device=device, dtype=dtype
         )
 
         inverse_scores: dict[str, float] = {}
         for op_name, op in zip(self.available_ops, self.ops):
-            was_training = op.training
+            modes = [(module, module.training) for module in op.modules()]
             try:
                 op.eval()
                 flops = float(FlopCountAnalysis(op, dummy).total())
@@ -205,7 +210,8 @@ class MixedOp(nn.Module):
             except Exception:
                 continue
             finally:
-                op.train(was_training)
+                for module, training in modes:
+                    module.training = training
 
         if inverse_scores:
             vals = list(inverse_scores.values())
@@ -242,17 +248,91 @@ class MixedOp(nn.Module):
             return ["Identity", "DLinear", "TimeConv", "ResidualMLP", "TCN"]
 
         # Filter valid operations
-        valid_ops = [op for op in ops if op in self.op_map]
+        valid_ops = list(dict.fromkeys(op for op in ops if op in self.op_map))
 
         # Ensure minimum operations
-        if len(valid_ops) < 2:
-            valid_ops = ["Identity", "TimeConv"]
+        if not valid_ops or valid_ops == ["Identity"]:
+            return ["Identity", "TimeConv"]
+        if len(valid_ops) == 1:
+            return ["Identity", valid_ops[0]]
 
         return valid_ops
 
-    def _init_hierarchical_search(self):
+    @torch.no_grad()
+    def set_candidate_operations(self, names: list[str]) -> None:
+        """Carry trained candidates, architecture logits and statistics into a new stage."""
+        names = self._validate_ops(names)
+        old_names = self.available_ops
+        if names == old_names or (self.use_hierarchical and set(names) == set(old_names)):
+            return
+        modules = dict(zip(old_names, self.ops))
+        reference = next(self.parameters())
+
+        def remap(values, previous, current, initial):
+            if previous == current:
+                return values
+            result = initial.to(values)
+            if isinstance(values, nn.Parameter):
+                result = nn.Parameter(result, requires_grad=values.requires_grad)
+            for i, name in enumerate(current):
+                if name in previous:
+                    result[i] = values[previous.index(name)]
+            return result
+
+        self.available_ops = names
+        if self.use_hierarchical:
+            groups, logits, op_logits = (
+                self.active_groups,
+                self.group_alphas,
+                self.op_alphas,
+            )
+            self._init_hierarchical_search(modules)
+            self.group_alphas = remap(
+                logits, list(groups), self.group_names, self.group_alphas
+            )
+            for group, ops in self.active_groups.items():
+                if group in groups:
+                    self.op_alphas[group] = remap(
+                        op_logits[group], groups[group], ops, self.op_alphas[group]
+                    )
+        else:
+            logits = self._alphas
+            self._init_flat_search(modules)
+            self._alphas = remap(logits, old_names, names, self._alphas)
+
+        if self.adaptive_sampling:
+            for attr in (
+                "usage_counter",
+                "performance_tracker",
+                "importance_observations",
+            ):
+                values = getattr(self, attr)
+                setattr(
+                    self,
+                    attr,
+                    remap(
+                        values,
+                        old_names,
+                        self.available_ops,
+                        values.new_zeros(len(self.available_ops)),
+                    ),
+                )
+        for name, op in zip(self.available_ops, self.ops):
+            if name not in modules:
+                op.to(reference).train(self.training)
+        if self.use_hierarchical:
+            self.op_alphas.to(reference)
+        self.fallback_idx = (
+            self.available_ops.index("Identity")
+            if "Identity" in self.available_ops
+            else 0
+        )
+        self._profile_flops()
+
+    def _init_hierarchical_search(self, modules=None):
         """Initialize hierarchical search with group and operation level alphas"""
         self._fair_op_queue.clear()
+        self._importance_countdowns.clear()
         # Group level parameters
         active_groups = {}
         for group_name, group_ops in self.operation_groups.items():
@@ -283,7 +363,9 @@ class MixedOp(nn.Module):
             for local_idx, op in enumerate(group_ops):
                 global_idx = start_idx + local_idx
                 self.op_to_group[global_idx] = (group_idx, local_idx)
-                self.ops.append(self.op_map[op]())
+                self.ops.append(
+                    modules[op] if modules and op in modules else self.op_map[op]()
+                )
                 all_ops.append(op)
 
             self.group_op_indices[group_name] = list(
@@ -292,22 +374,26 @@ class MixedOp(nn.Module):
 
         self.available_ops = all_ops
         self._flops_profiled = False
-        if self.adaptive_sampling and hasattr(self, "performance_tracker"):
-            if self.performance_tracker.numel() != len(self.available_ops):
-                device = self.performance_tracker.device
-                dtype = self.performance_tracker.dtype
-                self.performance_tracker = torch.zeros(
-                    len(self.available_ops), device=device, dtype=dtype
-                )
-                self.importance_observations = torch.zeros_like(self.performance_tracker)
-                self.usage_counter = torch.zeros(
-                    len(self.available_ops), device=device, dtype=dtype
-                )
+        if (
+            modules is None
+            and self.adaptive_sampling
+            and hasattr(self, "performance_tracker")
+        ):
+            for attr in (
+                "performance_tracker",
+                "importance_observations",
+                "usage_counter",
+            ):
+                values = getattr(self, attr)
+                if values.numel() != len(all_ops):
+                    setattr(self, attr, values.new_zeros(len(all_ops)))
 
-    def _init_flat_search(self):
+    def _init_flat_search(self, modules=None):
         self._fair_op_queue.clear()
+        self._importance_countdowns.clear()
         """Initialize flat search space"""
-        self.ops = nn.ModuleList([self.op_map[op]() for op in self.available_ops])
+        self.ops = nn.ModuleList(modules[op] if modules and op in modules else self.op_map[op]()
+                                 for op in self.available_ops)
         self._alphas = nn.Parameter(
             torch.randn(len(self.ops)) * 0.1
         )  # Use _alphas internally
@@ -323,7 +409,7 @@ class MixedOp(nn.Module):
     def _get_hierarchical_weights(self, top_k: int | None = None):
         """Get weights for hierarchical search"""
         # Keep group routing smoother than op-level routing to reduce early collapse.
-        group_weights = F.softmax(self.group_alphas / self.group_temperature, dim=0)
+        group_weights = F.softmax(routing_logits(self.group_alphas) / self.group_temperature, dim=0)
         if self.group_min_prob > 0:
             group_weights = group_weights.clamp_min(self.group_min_prob)
             group_weights = group_weights / group_weights.sum()
@@ -399,6 +485,7 @@ class MixedOp(nn.Module):
         normalize: bool = True,
     ) -> torch.Tensor:
         """Sample architecture weights with DrNAS Dirichlet or fallback soft relaxation."""
+        logits = routing_logits(logits)
         if independent_sigmoid:
             if self.training and self.use_gumbel:
                 u = torch.rand_like(logits).clamp_(1e-6, 1 - 1e-6)
@@ -440,25 +527,20 @@ class MixedOp(nn.Module):
         output = self._ensure_output_dim(self.ops[index](x))
         return self._track_contribution(index, output)
 
-    def _gdas_forward(self, x: torch.Tensor) -> torch.Tensor:
-        """GDAS single-path forward with straight-through gradient estimator.
-
-        Samples exactly one operation per forward pass using Gumbel-Softmax.
-        The selected op runs in full; gradients flow back through the soft
-        probabilities (straight-through), so alpha logits are still updated.
-
-        Gradient scaling: the straight-through factor is normalised by the
-        number of candidates (``len(logits)``) so that the total gradient
-        magnitude remains stable regardless of search-space size.
-        """
-        if self.use_hierarchical:
-            logits = self._hierarchical_probability_vector().float().log()
-        else:
-            logits = self._alphas
+    def sample_gdas_probabilities(self) -> torch.Tensor:
+        logits = self.operation_probabilities().float().clamp_min(1e-30).log()
 
         tau = max(self.op_temperature, 1e-3)
-        soft = F.gumbel_softmax(logits, tau=tau, hard=False, dim=0)
-        sampled_pos = int(soft.detach().argmax().item())
+        return F.gumbel_softmax(logits, tau=tau, hard=False, dim=0)
+
+    def _gdas_forward(
+        self, x: torch.Tensor, selection: tuple[torch.Tensor, int] | None = None
+    ) -> torch.Tensor:
+        if selection is None:
+            soft = self.sample_gdas_probabilities()
+            sampled_pos = int(soft.detach().argmax().item())
+        else:
+            soft, sampled_pos = selection
         op_global_idx = sampled_pos
         out = self.ops[op_global_idx](x)
         out = self._ensure_output_dim(out)
@@ -467,19 +549,22 @@ class MixedOp(nn.Module):
         # carries a gradient w.r.t. soft[sampled_pos] (and thus the logits)
         # in the backward pass.  Divide by candidate count so total gradient
         # magnitude stays stable regardless of search-space size.
-        n_candidates = max(len(logits), 1)
+        n_candidates = soft.numel()
         probability = soft[sampled_pos]
         scale = 1 + (probability - probability.detach()) / (
             probability.detach() * n_candidates
         )
         return self._track_contribution(op_global_idx, out * scale)
 
-    def forward(self, x: torch.Tensor, top_k: int | None = None) -> torch.Tensor:
+    def forward(
+        self, x: torch.Tensor, top_k: int | None = None, *,
+        gdas_selection: tuple[torch.Tensor, int] | None = None,
+    ) -> torch.Tensor:
         """Enhanced forward with better operation selection"""
         if self.op_gdas and self.training:
             if self.fair_weight_sampling:
                 return self._fair_weight_forward(x)
-            return self._gdas_forward(x)
+            return self._gdas_forward(x, gdas_selection)
 
         op_weights = self._get_weights(top_k)
 
@@ -506,8 +591,8 @@ class MixedOp(nn.Module):
             active_channels = max(1, int(round(channels * self.pc_ratio)))
             if active_channels < channels:
                 indices = torch.randperm(channels, device=x.device)[:active_channels]
-                channel_mask = torch.zeros(channels, device=x.device, dtype=x.dtype)
-                channel_mask[indices] = 1.0
+                channel_mask = torch.zeros(channels, device=x.device, dtype=torch.bool)
+                channel_mask[indices] = True
 
         # Precompute DropPath keep/drop decisions on the host in one shot so the
         # per-op loop below never issues a GPU→CPU ``.item()`` sync (each sync
@@ -522,22 +607,23 @@ class MixedOp(nn.Module):
         if channel_mask is not None and self.narrow_candidate_execution:
             sampled_input = x.index_select(-1, indices)
         masked_input = None
+        def run_candidate(op_idx):
+            nonlocal masked_input
+            op = self.ops[op_idx]
+            if sampled_input is not None and getattr(op, "supports_partial_channels", False):
+                return op(sampled_input, channels=indices).to(x.dtype)
+            if channel_mask is None:
+                return self._ensure_output_dim(op(x))
+            if masked_input is None:
+                masked_input = x.masked_fill(~channel_mask, 0)
+            out = self._ensure_output_dim(op(masked_input))
+            return out.index_select(-1, indices).to(torch.promote_types(out.dtype, x.dtype))
+
         for path_idx, (op_idx, weight) in enumerate(op_weights):
             if drop_mask[path_idx]:
                 continue
-
-            op = self.ops[op_idx]
             try:
-                if sampled_input is not None and getattr(op, "supports_partial_channels", False):
-                    update = op(sampled_input, channels=indices)
-                    out = x.index_copy(-1, indices, update.to(x.dtype))
-                elif channel_mask is not None:
-                    if masked_input is None:
-                        masked_input = x * channel_mask
-                    out = self._ensure_output_dim(op(masked_input))
-                    out = out * channel_mask + x * (1.0 - channel_mask)
-                else:
-                    out = self._ensure_output_dim(op(x))
+                out = run_candidate(op_idx)
             except Exception as e:
                 op_name = self.available_ops[op_idx]
                 raise RuntimeError(
@@ -551,14 +637,14 @@ class MixedOp(nn.Module):
 
         if outputs and total_weight is not None:
             result = sum(outputs) / total_weight.clamp_min(1e-6)
-            return result
-
-        # Final fallback
-        fallback_out = self.ops[self.fallback_idx](x)
-        return self._ensure_output_dim(fallback_out)
+        else:
+            result = run_candidate(self.fallback_idx)
+        if channel_mask is not None:
+            return x.to(result.dtype).index_copy(-1, indices, result)
+        return result
 
     def _track_contribution(self, op_idx: int, contribution: torch.Tensor) -> torch.Tensor:
-        if self.adaptive_sampling and self.training:
+        if self.adaptive_sampling and self.training and self.record_search_statistics:
             self.usage_counter[op_idx].add_(1)
             if contribution.requires_grad:
                 value = contribution.detach()
@@ -572,6 +658,12 @@ class MixedOp(nn.Module):
         self, op_idx: int, contribution: torch.Tensor, grad: torch.Tensor,
     ) -> None:
         """Track the normalized first-order loss increase from removing an op."""
+        if self.importance_tracking_interval > 1:
+            remaining = self._importance_countdowns.get(op_idx, 0)
+            if remaining:
+                self._importance_countdowns[op_idx] = remaining - 1
+                return
+            self._importance_countdowns[op_idx] = self.importance_tracking_interval - 1
         value = contribution.reshape(-1).float()
         gradient = grad.reshape(-1).float()
         # Negative alignment means removing the contribution would raise loss.
@@ -589,19 +681,20 @@ class MixedOp(nn.Module):
         group_temp = max(self.group_temperature * temperature, 1e-6)
         op_temp = max(self.op_temperature * temperature, 1e-6)
 
-        group_weights = F.softmax(self.group_alphas / group_temp, dim=0)
+        group_weights = F.softmax(routing_logits(self.group_alphas) / group_temp, dim=0)
         if self.group_min_prob > 0:
             group_weights = group_weights.clamp_min(self.group_min_prob)
             group_weights = group_weights / group_weights.sum().clamp_min(1e-8)
 
         scores = []
         for group_name, group_weight in zip(self.group_names, group_weights):
+            logits = routing_logits(self.op_alphas[group_name]) / op_temp
             if self.use_fair_darts_hierarchical:
-                op_scores = torch.sigmoid(self.op_alphas[group_name] / op_temp)
+                op_scores = torch.sigmoid(logits)
                 op_scores = op_scores.clamp_min(1e-8)
                 op_scores = op_scores / max(op_scores.numel(), 1)
             else:
-                op_scores = F.softmax(self.op_alphas[group_name] / op_temp, dim=0)
+                op_scores = F.softmax(logits, dim=0).clamp_min(1e-8)
                 op_scores = op_scores.pow(self.competition_power)
                 op_scores = op_scores / op_scores.sum().clamp_min(1e-8)
             scores.append(group_weight * op_scores)
@@ -612,15 +705,18 @@ class MixedOp(nn.Module):
         out = torch.cat(scores, dim=0).clamp_min(1e-8)
         return out / out.sum().clamp_min(1e-8)
 
-    def get_alphas(self, temperature=1.0, detach=True):
-        """Get architecture weights after temperature scaling (for reporting)"""
+    def operation_probabilities(self, temperature: float = 1.0) -> torch.Tensor:
+        """Differentiable deterministic routing weights in candidate order."""
         if self.use_hierarchical:
-            out = self._hierarchical_probability_vector(temperature=float(temperature))
-            return out.detach() if detach else out
+            return self._hierarchical_probability_vector(temperature)
+        temp = max(self.op_temperature * temperature, 1e-6)
+        weights = F.softmax(routing_logits(self._alphas) / temp, dim=0).clamp_min(1e-8)
+        weights = weights.pow(self.competition_power)
+        return weights / weights.sum().clamp_min(1e-8)
 
-        alphas = self._alphas / (self.op_temperature * temperature)
-        out = F.softmax(alphas, dim=0)
-        return out.detach() if detach else out
+    def get_alphas(self, temperature=1.0, detach=True):
+        weights = self.operation_probabilities(float(temperature))
+        return weights.detach() if detach else weights
 
     def get_entropy_loss(self) -> torch.Tensor:
         """Get entropy loss for exploration"""
@@ -628,10 +724,10 @@ class MixedOp(nn.Module):
             probs = self._hierarchical_probability_vector(temperature=1.0)
             total_entropy = -(probs * torch.log(probs + 1e-8)).sum()
             # Mild sparsity pressure inside groups to reduce vote dispersion.
-            l1_term = sum(alpha.abs().mean() for alpha in self.op_alphas.values())
+            l1_term = sum(routing_logits(alpha).abs().mean() for alpha in self.op_alphas.values())
             return -0.01 * total_entropy + 1e-4 * l1_term
 
-        probs = F.softmax(self._alphas / self.op_temperature, dim=0)
+        probs = self.operation_probabilities()
         total_entropy = -(probs * torch.log(probs + 1e-8)).sum()
         return -0.01 * total_entropy  # Encourage exploration
 

@@ -44,3 +44,17 @@ def deterministic_linear_interpolate_1d(
         + right_basis * right_weight.unsqueeze(1)
     )
     return torch.matmul(values, interpolation.transpose(0, 1))
+
+
+def resize_memory_queries(
+    memory: torch.Tensor, target_queries: int
+) -> torch.Tensor:
+    if memory.dim() != 3:
+        return memory
+    q = int(memory.size(1))
+    target = int(max(1, target_queries))
+    if q == target:
+        return memory
+    return deterministic_linear_interpolate_1d(
+        memory.transpose(1, 2), target
+    ).transpose(1, 2)

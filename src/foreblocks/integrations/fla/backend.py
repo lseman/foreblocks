@@ -37,9 +37,11 @@ def _repo_root() -> Path:
 def fla_path() -> Path:
     root = _repo_root()
     path = root / _SUBMODULE_REL
-    if path.exists():
-        return path
-    return root / _FALLBACK_REL
+    fallback = root / _FALLBACK_REL
+    for candidate in (path, fallback):
+        if (candidate / "fla").is_dir():
+            return candidate
+    return path if path.exists() else fallback
 
 
 def has_fla_checkout() -> bool:

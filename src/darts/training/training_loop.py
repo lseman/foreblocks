@@ -15,6 +15,7 @@ import sys
 import time
 from collections.abc import Generator
 from dataclasses import replace
+from itertools import islice
 from typing import Any
 
 import torch
@@ -57,7 +58,9 @@ from ..utils.training_helpers import (
     get_loss_function,
     restore_progressive_state,
     split_arch_and_model_params,
+    step_scaled_optimizer,
     unpack_forecasting_batch,
+    update_forecast_batch_norm,
 )
 from .data import create_bilevel_loaders
 from .hardware import HardwareCostTable, HardwareObjective
@@ -179,6 +182,8 @@ def _train_darts_rungs(
 ) -> Generator[dict[str, Any], None, None]:
     """Yield promotion scores while keeping the live training state suspended."""
     config = replace(config)
+    if type(config.importance_tracking_interval) is not int or config.importance_tracking_interval < 1:
+        raise ValueError("importance_tracking_interval must be a positive integer")
     _enable_fatal_signal_tracebacks()
     loss_fn = get_loss_function(config.loss_type)
     with _crash_trace("model.to(device)", device):
@@ -342,7 +347,7 @@ def _train_darts_rungs(
 
     temp_scheduler = TemperatureScheduler(
         initial_temp=2.0,
-        final_temp=0.1,
+        final_temp=getattr(model, "final_temperature", 0.1),
         schedule_type=config.temperature_schedule,
         warmup_epochs=config.warmup_epochs,
         initial_drnas_concentration=config.initial_drnas_concentration,
@@ -353,7 +358,6 @@ def _train_darts_rungs(
     swa_model, swa_start = None, None
     if config.use_swa:
         swa_start = max(config.epochs // 2, config.warmup_epochs + 5)
-        swa_model = torch.optim.swa_utils.AveragedModel(model).to(device)
 
     scaler = GradScaler(enabled=config.use_amp and device.startswith("cuda"))
 
@@ -440,7 +444,34 @@ def _train_darts_rungs(
             and config.progressive_shrinking
             and hasattr(model, "schedule_progressive_stage")
         ):
+            previous_parameters = set(model.parameters())
             model.schedule_progressive_stage(epoch=epoch, total_epochs=config.epochs)
+            current_parameters = set(model.parameters())
+            if previous_parameters != current_parameters:
+                arch_params, model_params, edge_arch_params, component_arch_params = (
+                    split_arch_and_model_params(model, alpha_tracker=alpha_tracker)
+                )
+                groups = build_arch_param_groups(
+                    edge_arch_params,
+                    component_arch_params,
+                    arch_params,
+                    config.arch_learning_rate,
+                )
+                for existing, updated in zip(
+                    arch_optimizer.param_groups, groups, strict=True
+                ):
+                    existing["params"] = updated["params"]
+                model_optimizer.param_groups[0]["params"] = model_params
+                for optimizer in (model_optimizer, arch_optimizer):
+                    for retired in optimizer.state.keys() - current_parameters:
+                        del optimizer.state[retired]
+                bilevel_optimizer.arch_params = arch_params
+                bilevel_optimizer.edge_arch_params = edge_arch_params
+                bilevel_optimizer.component_arch_params = component_arch_params
+                bilevel_optimizer._arch_grad_ema.clear()
+                prev_edge_probs.clear()
+                swa_model = None
+            del previous_parameters, current_parameters
 
         # Apply the variant after generic scheduling so fixed variant policy
         # (for example GD-DARTS commitment temperature) wins for this epoch.
@@ -472,6 +503,8 @@ def _train_darts_rungs(
             effective_op_gdas if config.variant_gdas is None else config.variant_gdas
         )
         for module in model.modules():
+            if hasattr(module, "importance_tracking_interval"):
+                module.importance_tracking_interval = config.importance_tracking_interval
             if hasattr(module, "variant_gdas"):
                 module.variant_gdas = effective_variant_gdas
 
@@ -484,10 +517,12 @@ def _train_darts_rungs(
             edges = [module for module in model.modules() if hasattr(module, "fair_weight_sampling")]
             signature = tuple((id(edge), tuple(edge.available_ops)) for edge in edges)
             if signature != profiled_signature:
+                with autocast_ctx(device, enabled=config.use_amp):
+                    measured_costs = tuple((edge, hardware_table.for_edge(edge)) for edge in edges)
                 architecture_loss_config = replace(
                     architecture_loss_config,
                     hardware_objective=HardwareObjective(
-                        tuple((edge, hardware_table.for_edge(edge)) for edge in edges),
+                        measured_costs,
                         *hardware_weights,
                     ),
                 )
@@ -584,36 +619,36 @@ def _train_darts_rungs(
                         use_amp=config.use_amp,
                     )
 
-                with autocast_ctx(device, enabled=config.use_amp):
-                    arch_result = compose_architecture_loss(
-                        model=model,
-                        x=arch_x,
-                        y=arch_y,
-                        model_kwargs=arch_model_kwargs,
-                        loss_fn=loss_fn,
-                        regularizer=regularizer,
-                        alpha_tracker=alpha_tracker,
-                        arch_params=arch_params,
-                        epoch=epoch,
-                        engine_variant=resolved_engine_variant,
-                        engine_cfg=config.engine,
-                        config=architecture_loss_config,
-                    )
-                    total_arch_loss = arch_result.loss
-                    if config.verbose:
-                        last_edge_entropy = float(arch_result.edge_entropy.detach().item())
-                    last_edge_sharpen_weight = arch_result.edge_sharpen_weight
+                try:
+                    with autocast_ctx(device, enabled=config.use_amp):
+                        arch_result = compose_architecture_loss(
+                            model=model,
+                            x=arch_x,
+                            y=arch_y,
+                            model_kwargs=arch_model_kwargs,
+                            loss_fn=loss_fn,
+                            regularizer=regularizer,
+                            alpha_tracker=alpha_tracker,
+                            arch_params=arch_params,
+                            epoch=epoch,
+                            engine_variant=resolved_engine_variant,
+                            engine_cfg=config.engine,
+                            config=architecture_loss_config,
+                        )
+                        total_arch_loss = arch_result.loss
+                        if config.verbose:
+                            last_edge_entropy = float(arch_result.edge_entropy.detach().item())
+                        last_edge_sharpen_weight = arch_result.edge_sharpen_weight
 
-                # Restore DARTS-PT perturbation before optimizer step.
-                # Gradients are already computed; restoring weights now ensures
-                # the model_optimizer step later uses the original weights.
-                if darts_pt_originals is not None:
-                    _restore_model_params(model_params, darts_pt_originals)
+                    scaler.scale(total_arch_loss).backward()
+                finally:
+                    if darts_pt_originals is not None:
+                        _restore_model_params(model_params, darts_pt_originals)
 
                 bilevel_optimizer.step_architecture(
                     total_arch_loss,
                     scaler,
-                    already_backward=False,
+                    already_backward=True,
                     implicit_corrections=implicit_corrections,
                     gradient_balance_params=(
                         model_params
@@ -693,17 +728,18 @@ def _train_darts_rungs(
         val_losses.append(avg_val_loss)
 
         # -- Early stopping --------------------------------------------------
-        if avg_val_loss < best_val_loss:
+        if math.isfinite(avg_val_loss) and avg_val_loss < best_val_loss:
             best_val_loss = avg_val_loss
             patience_counter = 0
             best_state = snapshot_state_dict(model)
             best_progressive_state = capture_progressive_state(model)
             if (
                 config.use_swa
-                and swa_model is not None
                 and swa_start is not None
                 and epoch >= swa_start
             ):
+                if swa_model is None:
+                    swa_model = torch.optim.swa_utils.AveragedModel(model).to(device)
                 swa_model.update_parameters(model)
         else:
             patience_counter += 1
@@ -764,11 +800,13 @@ def _train_darts_rungs(
         and swa_model is not None
         and swa_start is not None
         and epoch >= swa_start
+        and swa_model.n_averaged.item() > 0
     ):
         if config.verbose:
             print("\nFinalizing SWA...")
         try:
-            torch.optim.swa_utils.update_bn(train_loader, swa_model, device=device)
+            restore_progressive_state(swa_model.module, best_progressive_state)
+            update_forecast_batch_norm(train_model_loader, swa_model, device)
             swa_val_loss = _run_validation_epoch(
                 model=swa_model,
                 val_loader=val_loader,
@@ -778,25 +816,24 @@ def _train_darts_rungs(
                 verbose=False,
                 max_batches=config.max_val_batches,
             )
-            if swa_val_loss < best_val_loss:
+            if math.isfinite(swa_val_loss) and swa_val_loss < best_val_loss:
                 if config.verbose:
                     print("SWA model is better")
                 best_state = snapshot_state_dict(swa_model.module)
-                best_progressive_state = capture_progressive_state(model)
+                best_progressive_state = capture_progressive_state(swa_model.module)
                 best_val_loss = swa_val_loss
         except Exception as exc:
             if config.verbose:
                 print(f"Warning: SWA failed ({exc})")
 
     # ── Load best weights ─────────────────────────────────────────────────
+    if best_state is None:
+        raise ValueError("Architecture search produced no finite validation loss")
     restore_progressive_state(model, best_progressive_state)
-    if best_state is not None:
-        _safe_load_state(model, best_state, verbose=config.verbose)
+    _safe_load_state(model, best_state, verbose=config.verbose)
 
     if hasattr(model, "ensure_float32_dtype"):
         model.ensure_float32_dtype()
-    else:
-        model = model.float()
 
     # Skip the extra full-val metrics pass when the caller doesn't need it
     # (e.g. phase-3 ASHA rungs, which only read best_val_loss). Saves one
@@ -856,24 +893,23 @@ def _run_model_training_epoch(
     """Run one model-parameter epoch and return mean training loss."""
     model.train()
     accumulation_steps = max(int(gradient_accumulation_steps), 1)
-    epoch_train_loss = 0.0
+    epoch_train_loss = torch.zeros((), device=device, dtype=torch.float32)
+    batches = enumerate(islice(train_model_loader, max_batches))
     batch_pbar = (
         create_progress_bar(
-            enumerate(train_model_loader),
+            batches,
             f"Epoch {epoch + 1:3d}",
             leave=False,
-            total=len(train_model_loader),
+            total=len(train_model_loader) if max_batches is None else min(len(train_model_loader), max_batches),
         )
         if verbose
-        else enumerate(train_model_loader)
+        else batches
     )
 
     model_optimizer.zero_grad()
     batches_seen = 0
     batches_since_step = 0
     for batch_idx, batch in batch_pbar:
-        if max_batches is not None and batch_idx >= int(max_batches):
-            break
         batches_seen += 1
         batches_since_step += 1
         with _crash_trace(
@@ -913,13 +949,11 @@ def _run_model_training_epoch(
             ):
                 scaler.unscale_(model_optimizer)
                 torch.nn.utils.clip_grad_norm_(model_params, max_norm=5.0)
-                scaler.step(model_optimizer)
-                scaler.update()
-                model_scheduler.step()
+                step_scaled_optimizer(scaler, model_optimizer, model_scheduler)
                 model_optimizer.zero_grad()
                 batches_since_step = 0
 
-        batch_loss = raw_loss.detach().float()
+        batch_loss = raw_loss.detach()
         epoch_train_loss = epoch_train_loss + batch_loss
 
         if verbose and hasattr(batch_pbar, "set_postfix"):
@@ -945,12 +979,12 @@ def _run_model_training_epoch(
                 if param.grad is not None:
                     param.grad.mul_(partial_scale)
             torch.nn.utils.clip_grad_norm_(model_params, max_norm=5.0)
-            scaler.step(model_optimizer)
-            scaler.update()
-            model_scheduler.step()
+            step_scaled_optimizer(scaler, model_optimizer, model_scheduler)
             model_optimizer.zero_grad()
 
-    return float(epoch_train_loss) / max(batches_seen, 1)
+    if batches_seen == 0:
+        raise ValueError("Weight-training loader yielded no batches")
+    return float(epoch_train_loss) / batches_seen
 
 
 def _run_validation_epoch(
@@ -965,7 +999,7 @@ def _run_validation_epoch(
 ) -> float:
     """Run one validation epoch and return mean validation loss."""
     model.eval()
-    val_loss = 0.0
+    val_loss = torch.zeros((), device=device, dtype=torch.float32)
 
     with torch.no_grad():
         val_pbar = (
@@ -974,9 +1008,7 @@ def _run_validation_epoch(
             else val_loader
         )
         batches_seen = 0
-        for batch_idx, batch_data in enumerate(val_pbar):
-            if max_batches is not None and batch_idx >= int(max_batches):
-                break
+        for batch_idx, batch_data in enumerate(islice(val_pbar, max_batches)):
             batches_seen += 1
             with _crash_trace(f"val batch {batch_idx} transfer", device):
                 x, y, model_kwargs = unpack_forecasting_batch(
@@ -989,7 +1021,7 @@ def _run_validation_epoch(
                 _crash_trace(f"val batch {batch_idx} forward", device),
                 autocast_ctx(device, enabled=use_amp),
             ):
-                val_loss = val_loss + loss_fn(model(x, **model_kwargs), y).float()
+                val_loss = val_loss + loss_fn(model(x, **model_kwargs), y)
             if verbose and hasattr(val_pbar, "set_postfix"):
                 val_pbar.set_postfix(
                     {"val_loss": f"{val_loss / max(batches_seen, 1):.4f}"}
@@ -997,4 +1029,6 @@ def _run_validation_epoch(
         if verbose and hasattr(val_pbar, "close"):
             val_pbar.close()
 
-    return float(val_loss) / max(batches_seen, 1)
+    if batches_seen == 0:
+        raise ValueError("Validation loader yielded no batches")
+    return float(val_loss) / batches_seen

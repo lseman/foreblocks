@@ -4,6 +4,7 @@ Covers the sinusoidal, learnable, and Informer time embeddings. RoPE
 (rotary.py) is already exercised on GPU in tests/test_triton_kernels.py and
 via its usage in the attention paths.
 """
+import pytest
 import torch
 
 from foreblocks.nn.embeddings.informer_time_embedding import (
@@ -40,6 +41,16 @@ def test_pe_odd_d_model_last_col_zero_and_finite():
     assert torch.isfinite(out).all()
     # odd-D branch zeroes the final column
     torch.testing.assert_close(out[..., -1], torch.zeros_like(out[..., -1]))
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+def test_pe_precision_roundtrip_preserves_cached_prefix(dtype):
+    encoding = PositionalEncoding(8, dropout=0, max_len=32)
+    x = torch.zeros(1, 33, 8)
+    reference = encoding(x)
+    encoding.to(dtype).float()
+    torch.testing.assert_close(encoding(x[:, :32]), reference[:, :32], atol=0, rtol=0)
+    torch.testing.assert_close(encoding(x), reference, atol=0, rtol=0)
 
 
 def test_pe_position_beyond_max_len():
@@ -99,3 +110,182 @@ if __name__ == "__main__":
     import pytest
 
     raise SystemExit(pytest.main([__file__, "-q"]))
+
+
+@pytest.mark.parametrize("low_rank_dim", [None, 3])
+def test_learned_positions_accept_shared_ids_and_preserve_shape(low_rank_dim):
+    encoder = LearnablePositionalEncoding(8, max_len=4, dropout=0, low_rank_dim=low_rank_dim)
+    x = torch.randn(2, 3, 8)
+    ids = torch.tensor([3, 0, 2])
+    torch.testing.assert_close(encoder(x, ids), encoder(x, ids.expand(2, -1)))
+    with pytest.raises(RuntimeError):
+        encoder(x[:, :1], ids)
+
+
+def test_sinusoidal_positions_cannot_expand_input_sequence():
+    encoder = PositionalEncoding(8, dropout=0)
+    with pytest.raises(RuntimeError):
+        encoder(torch.zeros(2, 1, 8), torch.arange(3))
+
+
+@pytest.mark.parametrize("strategy", ["fixed", "learnable"])
+def test_learned_positions_respect_zero_scale(strategy):
+    encoder = LearnablePositionalEncoding(
+        8, max_len=3, dropout=0, use_layer_norm=False, scale_strategy=strategy, scale_value=0
+    )
+    x = torch.randn(2, 3, 8)
+    torch.testing.assert_close(encoder(x), x)
+
+
+def test_sparse_absolute_positions_avoid_allocating_intermediate_rows(monkeypatch):
+    encoder = PositionalEncoding(7, dropout=0, max_len=4)
+    ids = torch.tensor([[1000000, 3, 1000000], [0, 8, 3]])
+    def unexpected_table(*args):
+        pytest.fail("sparse positions requested a dense table")
+
+    monkeypatch.setattr(encoder, "_ensure_table", unexpected_table)
+    actual = encoder(torch.zeros(2, 3, 7), ids)
+    torch.testing.assert_close(actual[..., 0], ids.float().sin())
+    torch.testing.assert_close(actual[..., 1], ids.float().cos())
+    torch.testing.assert_close(actual[..., -1], torch.zeros_like(actual[..., -1]))
+
+
+@pytest.mark.parametrize("device", ["cpu", pytest.param(
+    "cuda", marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
+)])
+def test_sparse_positions_remain_distinct_beyond_fp32_integer_precision(device):
+    encoder = PositionalEncoding(8, dropout=0, max_len=4).to(device)
+    ids = torch.tensor([2**24, 2**24 + 1, 2**24 + 1], device=device)
+    result = encoder(torch.zeros(1, 3, 8, device=device), ids)
+    frequencies = 10000.0 ** (-torch.arange(0, 8, 2, device=device).double() / 8)
+    angles = ids.double()[:, None] * frequencies
+    expected = torch.stack((angles.sin(), angles.cos()), dim=-1).flatten(1)
+    torch.testing.assert_close(result[0], expected.float())
+
+
+@pytest.mark.parametrize("rank", [None, 3])
+def test_learnable_offset_matches_position_ids_and_gradients(rank):
+    model = LearnablePositionalEncoding(8, max_len=17, low_rank_dim=rank, dropout=0).double()
+    x = torch.randn(2, 5, 8, dtype=torch.double, requires_grad=True)
+    actual = model(x, positions=12)
+    reference = model(x, positions=torch.arange(12, 17))
+    torch.testing.assert_close(actual, reference)
+    grad = torch.randn_like(actual)
+    inputs = (x, *model.parameters())
+    for a, b in zip(torch.autograd.grad(actual, inputs, grad), torch.autograd.grad(reference, inputs, grad)):
+        torch.testing.assert_close(a, b)
+    with pytest.raises(IndexError):
+        model(x, positions=13)
+
+
+@pytest.mark.parametrize("device", ["cpu", pytest.param(
+    "cuda", marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
+)])
+def test_double_sinusoidal_positions_agree_across_lookup_paths(device):
+    model = PositionalEncoding(12, max_len=17, dropout=0).to(device).half().double()
+    x = torch.zeros(1, 39, 12, dtype=torch.float64, device=device)
+    frequencies = 10000.0 ** (-torch.arange(0, 12, 2, device=device).double() / 12)
+    for ids, output in [
+        (torch.arange(17, device=device), model(x[:, :17])),
+        (torch.arange(39, device=device), model(x)),
+        (torch.arange(17, 24, device=device), model(x[:, :7], 17)),
+        (torch.tensor([4097, 9011], device=device), model(x[:, :2], torch.tensor([4097, 9011]))),
+    ]:
+        phase = ids[:, None] * frequencies
+        expected = torch.stack((phase.sin(), phase.cos()), dim=-1).flatten(1)
+        torch.testing.assert_close(output[0], expected, atol=2e-12, rtol=1e-12)
+
+
+@pytest.mark.parametrize("storage_dtype", [torch.float16, torch.bfloat16])
+def test_position_encoding_precision_is_independent_of_cache_capacity(storage_dtype):
+    small, large = [
+        PositionalEncoding(17, dropout=0, max_len=n).to(storage_dtype)
+        for n in (4, 64)
+    ]
+    x = torch.zeros(2, 23, 17)
+    ids = torch.tensor([[21, 42], [7, 33]])
+    torch.testing.assert_close(small(x[:, :2], ids), large(x[:, :2], ids), atol=0, rtol=0)
+    torch.testing.assert_close(small(x), large(x), atol=0, rtol=0)
+    assert small._pe_cache[17].dtype == storage_dtype
+
+
+@pytest.mark.parametrize("offset", [0, 71, 2**24 - 2, 2**24 + 3])
+@pytest.mark.parametrize("device", ["cpu"] + (["cuda"] if torch.cuda.is_available() else []))
+def test_uncached_integer_offsets_match_explicit_ids(offset, device):
+    model = PositionalEncoding(13, dropout=0, max_len=2).to(device)
+    x = torch.zeros(2, 7, 13, device=device)
+    ids = torch.arange(offset, offset + 7, device=device)
+    torch.testing.assert_close(model(x, offset), model(x, ids), atol=0, rtol=0)
+
+
+def test_alibi_helper_decode_offsets_preserve_double_precision_and_cache_dtype():
+    from foreblocks.nn.embeddings.rope_alibi_helpers import apply_alibi_bias, create_alibi_bias
+
+    bias = create_alibi_bias(3)
+    bias(2, 4)
+    bias.half()
+    assert bias(2, 4).dtype == bias(2, 4, query_offset=0).dtype == torch.float32
+    bias.double()
+    scores = torch.zeros(2, 3, 2, 4, dtype=torch.float64)
+    offset = 2**24 + 1
+    expected = -bias.slopes * (offset + torch.arange(2)[:, None] - torch.arange(4)).abs()
+    for start in (offset, torch.tensor(offset), torch.tensor([offset, offset])):
+        torch.testing.assert_close(apply_alibi_bias(scores, bias, query_offset=start),
+                                   expected.expand_as(scores), atol=0, rtol=0)
+
+
+def test_long_alibi_bias_preserves_short_cache_and_matches_distance():
+    from foreblocks.nn.embeddings.alibi_bias import ALiBiPositionalBias
+
+    module = ALiBiPositionalBias(4)
+    small = module(12, 16)
+    with torch.inference_mode():
+        long = module(513, 1024)
+    assert module.bias_buffer is small
+    assert module(4, 8).data_ptr() == small.data_ptr()
+    keys = torch.arange(1024)
+    torch.testing.assert_close(long[:, :, -1:], -module.slopes * (512 - keys).abs())
+
+
+def test_alibi_bias_tracks_slope_changes_and_independent_backward_passes():
+    from foreblocks.nn.embeddings.alibi_bias import ALiBiPositionalBias
+
+    model = ALiBiPositionalBias(2)
+    old = model(3, 4).clone()
+    model.slopes.mul_(2)
+    torch.testing.assert_close(model(3, 4), 2 * old)
+    model.slopes = model.slopes.clone().mul_(3)
+    torch.testing.assert_close(model(3, 4), 6 * old)
+    model.slopes.requires_grad_()
+    with torch.inference_mode():
+        assert not model(3, 4).requires_grad
+    distance = (torch.arange(3)[:, None] - torch.arange(4)).abs().sum()
+    for _ in range(2):
+        gradient, = torch.autograd.grad(model(3, 4).sum(), model.slopes)
+        torch.testing.assert_close(gradient, torch.full_like(model.slopes, -distance))
+
+
+@pytest.mark.parametrize("rank", [None, 3])
+def test_learnable_positions_shared_across_time_match_dense_gradients(rank):
+    model = LearnablePositionalEncoding(8, max_len=17, dropout=0, low_rank_dim=rank).double()
+    x = torch.randn(3, 19, 8, dtype=torch.double, requires_grad=True)
+    ids = torch.tensor([[16], [2], [16]])
+    actual = model(x, ids)
+    expected = model(x, ids.expand(3, 19).contiguous())
+    grad = torch.randn_like(actual)
+    inputs = (x, *model.parameters())
+    torch.testing.assert_close(actual, expected)
+    torch.testing.assert_close(torch.autograd.grad(actual, inputs, grad),
+                               torch.autograd.grad(expected, inputs, grad))
+
+
+@pytest.mark.parametrize("device", ["cpu"] + (["cuda"] if torch.cuda.is_available() else []))
+def test_fixed_positions_shared_across_time_match_expanded_schedule(device):
+    model = PositionalEncoding(17, dropout=0, max_len=8).to(device)
+    ids = torch.tensor([[2], [99], [2**24 + 1]], device=device)
+    x = torch.randn(3, 19, 17, device=device, requires_grad=True)
+    actual = model(x, ids)
+    expected = model(x, ids.expand(3, 19).contiguous())
+    torch.testing.assert_close(actual, expected, atol=0, rtol=0)
+    grad = torch.randn_like(actual)
+    torch.testing.assert_close(torch.autograd.grad(actual, x, grad)[0], grad)

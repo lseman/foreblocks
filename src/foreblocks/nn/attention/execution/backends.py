@@ -9,7 +9,7 @@ from functools import cache
 import torch
 import torch.nn.functional as F
 
-from foreblocks.nn.attention.preparation.masking import build_attention_mask
+from foreblocks.nn.attention.preparation.masking import build_attention_mask, to_additive_mask
 
 
 @dataclass(frozen=True)
@@ -135,9 +135,7 @@ def _flash_attention_runner(
             enable_gqa=q.size(1) != k.size(1),
         )
     if attention_mask is not None:
-        additive = torch.full_like(
-            attention_mask, float("-inf"), dtype=q.dtype
-        ).masked_fill_(~attention_mask, 0.0)
+        additive = to_additive_mask(attention_mask, dtype=q.dtype)
         return F.scaled_dot_product_attention(
             q,
             k,
@@ -292,11 +290,11 @@ def _get_available_backends() -> dict[str, bool]:
     # PyTorch scaled_dot_product_attention
     backends["sdp"] = hasattr(F, "scaled_dot_product_attention")
 
-    # Optional third_party SoftPick
+    # Optional external Softpick kernel
     try:
-        from foreblocks.third_party.flash_softpick_attn import (  # noqa: F401
-            parallel_softpick_attn,
-        )
+        from foreblocks.integrations.softpick import load_parallel_softpick_attention
+
+        load_parallel_softpick_attention()
 
         backends["softpick"] = True
     except ImportError:

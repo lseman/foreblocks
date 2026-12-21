@@ -302,6 +302,8 @@ class DARTSTrainConfig:
     bilevel_window_stride: int = 1
     bilevel_forecast_horizon: int | None = None  # Defaults to the model horizon.
 
+    importance_tracking_interval: int = 1  # observe every Nth backward per candidate
+
     def resolve_device(self) -> str:
         """Resolve to a concrete device string (used when wrapping in DARTSConfig)."""
         return "cuda" if torch.cuda.is_available() else "cpu"

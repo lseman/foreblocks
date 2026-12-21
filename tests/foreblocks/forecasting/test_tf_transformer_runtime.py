@@ -339,6 +339,17 @@ def test_sdpa_backend_matches_eager_with_gqa_and_padding():
     torch.testing.assert_close(sdpa_out, eager_out, rtol=1e-5, atol=1e-6)
 
 
+def test_sinusoidal_encoder_respects_disabled_dropout_in_training():
+    model = TransformerEncoder(
+        input_size=2, d_model=8, n_heads=2, num_layers=1, ff_dim=16,
+        patching="none", position="sinusoidal", dropout=0.0,
+    ).train()
+    inputs = torch.randn(2, 5, 2)
+    first = model(inputs, return_dict=True).last_hidden_state
+    second = model(inputs, return_dict=True).last_hidden_state
+    torch.testing.assert_close(first, second, rtol=0, atol=0)
+
+
 def test_encoder_structured_output_and_hidden_states():
     model = TransformerEncoder(
         input_size=2,
@@ -747,7 +758,7 @@ def test_decoder_prefill_and_decode_entry_points():
     assert callable(decoder.compile_decode(backend="eager"))
 
 
-def _small_static_decoder():
+def _small_static_decoder(cache_kind="static"):
     return TransformerDecoder(
         input_size=2,
         output_size=2,
@@ -757,7 +768,7 @@ def _small_static_decoder():
         ff_dim=16,
         patching="none",
         informer=False,
-        kv_cache="static",
+        kv_cache=cache_kind,
         max_seq_len=12,
         dropout=0.0,
     ).eval()
@@ -864,9 +875,12 @@ def test_generation_config_is_separate_from_decoder_config():
 
 
 @pytest.mark.parametrize("accepted", [0, 1, 3])
+@pytest.mark.parametrize("cache_kind", ["static", "paged", "dynamic"])
 @torch.no_grad()
-def test_speculative_decode_preserves_per_sequence_lengths_and_continuation(accepted):
-    decoder = _small_static_decoder()
+def test_speculative_decode_preserves_per_sequence_lengths_and_continuation(
+    accepted, cache_kind
+):
+    decoder = _small_static_decoder(cache_kind)
     memory = torch.randn(2, 3, 8)
     _, state = decoder.forward_one_step(torch.randn(2, 2, 2), memory)
     _, state = decoder.decode(
@@ -889,10 +903,11 @@ def test_speculative_decode_preserves_per_sequence_lengths_and_continuation(acce
         verifier_fn=lambda output, tokens: accepted,
     )
     assert actual_accepted == accepted
-    assert state.layers[0].self_attention.cache.get_seq_lengths().tolist() == [
-        3 + accepted,
-        2 + accepted,
-    ]
+    if cache_kind != "dynamic":
+        assert state.layers[0].self_attention.cache.get_seq_lengths().tolist() == [
+            3 + accepted,
+            2 + accepted,
+        ]
     assert state.decoded_length == start_decoded_length + accepted
     next_token = torch.randn(2, 1, 2)
     actual, _ = decoder.decode(next_token, memory, state)
@@ -1019,3 +1034,681 @@ def test_gated_delta_bfloat16_decoder_retains_float_memory(backend, state_key):
     torch.testing.assert_close(
         torch.cat(parts, dim=1), full.last_hidden_state, atol=0.016, rtol=0.016
     )
+
+
+@pytest.mark.parametrize(
+    "device",
+    [
+        "cpu",
+        pytest.param(
+            "cuda",
+            marks=pytest.mark.skipif(
+                not torch.cuda.is_available(), reason="CUDA required"
+            ),
+        ),
+    ],
+)
+@pytest.mark.parametrize("cache", ["dynamic", "static", "paged"])
+@pytest.mark.parametrize("chunk", [1, 2])
+def test_cached_decoder_preserves_explicit_history_mask(device, cache, chunk):
+    torch.manual_seed(41)
+    model = (
+        TransformerDecoder(
+            input_size=8,
+            output_size=8,
+            d_model=16,
+            n_heads=2,
+            num_layers=1,
+            ff_dim=32,
+            dropout=0,
+            patching="none",
+            informer=False,
+            kv_cache=cache,
+            max_seq_len=12,
+        )
+        .to(device)
+        .eval()
+    )
+    x = torch.randn(2, 5, 8, device=device)
+    memory = torch.randn(2, 3, 16, device=device)
+    mask = torch.zeros(2, 5, 5, dtype=torch.bool, device=device)
+    mask[0, -chunk:, :2] = True
+    mask[1, -chunk:, 1:3] = True
+    with torch.no_grad():
+        expected = model(x, memory, tgt_mask=mask).last_hidden_state[:, -chunk:]
+        prefix = model(x[:, :-chunk], memory, return_incremental_state=True)
+        actual = model(
+            x[:, -chunk:],
+            memory,
+            incremental_state=prefix.past_key_values,
+            tgt_mask=mask[:, -chunk:],
+        ).last_hidden_state
+    torch.testing.assert_close(actual, expected, rtol=1e-5, atol=1e-6)
+
+
+@pytest.mark.parametrize("cache_kind", ["static", "paged", "dynamic"])
+def test_resumed_row_uses_its_own_learnable_position(cache_kind):
+    torch.manual_seed(23)
+    decoder = TransformerDecoder(
+        input_size=2,
+        output_size=2,
+        d_model=8,
+        n_heads=2,
+        num_layers=1,
+        ff_dim=16,
+        patching="none",
+        informer=False,
+        kv_cache=cache_kind,
+        position="learnable",
+        max_seq_len=8,
+        dropout=0.0,
+    ).eval()
+    x = torch.randn(2, 5, 2)
+    memory = torch.randn(2, 3, 8)
+    with torch.no_grad():
+        _, state = decoder.prefill(x[:, :2], memory)
+        assert state.decoded_length == 2
+        _, state = decoder.decode(
+            x[:, 2:4], memory, state, cache_update_mask=torch.tensor([True, False])
+        )
+        assert state.decoded_length == 4
+        row = state.layers[0].self_attention
+        lengths = row.cache.get_seq_lengths() if row.cache is not None else row["dynamic_lengths"]
+        assert lengths.tolist() == [4, 2]
+        actual, state = decoder.decode(x[:, 4:], memory, state)
+        assert state.decoded_length == 5
+        for b, seq in enumerate((x[0:1], x[1:2, [0, 1, 4]])):
+            expected = decoder(seq, memory[b : b + 1]).last_hidden_state
+            torch.testing.assert_close(
+                actual[b : b + 1], expected[:, -1:], atol=1e-6, rtol=1e-5
+            )
+
+
+def test_learnable_positions_train_after_inference_prefill():
+    from foreblocks.nn.embeddings.learnable_positional_encoding import (
+        LearnablePositionalEncoding,
+    )
+
+    encoder = LearnablePositionalEncoding(
+        8, max_len=12, dropout=0, use_layer_norm=False
+    )
+    x = torch.zeros(2, 4, 8)
+    with torch.inference_mode():
+        encoder(x)
+    encoder(x).sum().backward()
+    torch.testing.assert_close(
+        encoder.pe.grad[:4], torch.full_like(encoder.pe[:4], 2) * encoder.scale
+    )
+    assert encoder.pe.grad[4:].count_nonzero() == 0
+
+
+@pytest.mark.parametrize("accepted", [0, 1, 3])
+@pytest.mark.parametrize("backend", ["gdn2", "gated_delta"])
+@pytest.mark.parametrize(
+    "device",
+    [
+        "cpu",
+        pytest.param(
+            "cuda",
+            marks=pytest.mark.skipif(
+                not torch.cuda.is_available(), reason="CUDA required"
+            ),
+        ),
+    ],
+)
+@torch.no_grad()
+def test_speculative_recurrent_continuation(backend, accepted, device):
+    torch.manual_seed(18)
+    model = (
+        TransformerDecoder(
+            input_size=8,
+            output_size=8,
+            d_model=16,
+            n_heads=2,
+            num_layers=1,
+            ff_dim=32,
+            dropout=0,
+            attention=backend,
+            patching="none",
+            informer=False,
+        )
+        .to(device)
+        .eval()
+    )
+    x = torch.randn(2, 7, 8, device=device)
+    memory = torch.randn(2, 3, 16, device=device)
+    _, state = model.prefill(x[:, :3], memory)
+    ref = model.load_cache_state_dict(model.offload_cache(state))
+    draft = x[:, 3:6]
+    mask = torch.tensor([[False, True, False], [False, False, True]], device=device)
+    output, state, count = model.speculative_decode(
+        draft, memory, state, verifier_fn=lambda *_: accepted, tgt_key_padding_mask=mask
+    )
+    assert count == accepted and state.decoded_length == 3 + accepted
+    if accepted:
+        expected, ref = model.decode(
+            draft[:, :accepted], memory, ref, tgt_key_padding_mask=mask[:, :accepted]
+        )
+        torch.testing.assert_close(output, expected)
+    actual, _ = model.decode(x[:, 6:], memory, state)
+    expected, _ = model.decode(x[:, 6:], memory, ref)
+    torch.testing.assert_close(actual, expected)
+
+
+@torch.no_grad()
+def test_rejected_speculative_overwrite_leaves_original_slots_intact():
+    torch.manual_seed(8)
+    model = _small_static_decoder()
+    x, memory = torch.randn(1, 5, 2), torch.randn(1, 2, 8)
+    _, state = model.prefill(x[:, :3], memory)
+    cache = state.layers[0].self_attention.cache
+    keys = cache.keys.clone()
+    values = cache.values.clone()
+    _, restored, count = model.speculative_decode(
+        x[:, 3:],
+        memory,
+        dict(state),
+        cache_position=torch.tensor([0, 1]),
+        verifier_fn=lambda *_: 0,
+    )
+    assert count == 0
+    assert restored.decoded_length == 3
+    torch.testing.assert_close(cache.keys, keys)
+    torch.testing.assert_close(cache.values, values)
+
+
+@pytest.mark.parametrize("cache_kind", ["static", "paged", "dynamic"])
+@torch.no_grad()
+def test_failed_speculative_verifier_allows_retry(cache_kind):
+    model = _small_static_decoder(cache_kind)
+    x, memory = torch.randn(1, 5, 2), torch.randn(1, 2, 8)
+    _, state = model.prefill(x[:, :2], memory)
+    ref = model.load_cache_state_dict(model.offload_cache(state))
+
+    def fail(*_):
+        raise RuntimeError("verifier failed")
+
+    with pytest.raises(RuntimeError, match="verifier failed"):
+        model.speculative_decode(x[:, 2:], memory, state, verifier_fn=fail)
+    assert state.decoded_length == ref.decoded_length
+    actual, _ = model.decode(x[:, 2:], memory, state)
+    expected, _ = model.decode(x[:, 2:], memory, ref)
+    torch.testing.assert_close(actual, expected)
+
+
+@pytest.mark.parametrize(
+    "backend", ["gdn2", "gated_delta", "linear", "pgdn", "gla", "deltanet", "kimi"]
+)
+@torch.no_grad()
+def test_inactive_recurrent_row_resumes_independently(backend):
+    torch.manual_seed(53)
+    model = TransformerDecoder(
+        input_size=8,
+        output_size=8,
+        d_model=16,
+        n_heads=2,
+        num_layers=1,
+        ff_dim=32,
+        dropout=0,
+        attention=backend,
+        patching="none",
+        informer=False,
+    ).eval()
+    x, memory = torch.randn(2, 6, 8), torch.randn(2, 3, 16)
+    _, state = model.prefill(x[:, :2], memory)
+    _, state = model.decode(
+        x[:, 2:4], memory, state, cache_update_mask=torch.tensor([True, False])
+    )
+    actual, _ = model.decode(x[:, 4:], memory, state)
+    for row, seq in enumerate((x[:1], x[1:, [0, 1, 4, 5]])):
+        expected = model(seq, memory[row : row + 1]).last_hidden_state[:, -2:]
+        torch.testing.assert_close(
+            actual[row : row + 1], expected, rtol=1e-5, atol=1e-6
+        )
+
+
+@pytest.mark.parametrize("cache_kind", ["static", "dynamic"])
+@torch.no_grad()
+def test_recurrent_learned_positions_follow_active_rows(cache_kind):
+    torch.manual_seed(81)
+    model = TransformerDecoder(
+        input_size=8,
+        output_size=8,
+        d_model=16,
+        n_heads=2,
+        num_layers=1,
+        ff_dim=32,
+        dropout=0,
+        attention="gdn2",
+        patching="none",
+        position="learnable",
+        kv_cache=cache_kind,
+        informer=False,
+    ).eval()
+    x, memory = torch.randn(2, 5, 8), torch.randn(2, 3, 16)
+    _, state = model.prefill(x[:, :2], memory)
+    _, state = model.decode(
+        x[:, 2:4], memory, state, cache_update_mask=torch.tensor([True, False])
+    )
+    assert state["row_position_offsets"].tolist() == [4, 2]
+    actual, _ = model.decode(x[:, 4:], memory, state)
+    for b, seq in enumerate((x[:1], x[1:, [0, 1, 4]])):
+        reference = model(seq, memory[b : b + 1]).last_hidden_state[:, -1:]
+        torch.testing.assert_close(actual[b : b + 1], reference, atol=1e-6, rtol=1e-5)
+
+
+@torch.no_grad()
+def test_dynamic_beam_reorder_preserves_paused_history_after_snapshot():
+    torch.manual_seed(62)
+    model = _small_static_decoder("dynamic")
+    x, memory = torch.randn(2, 5, 2), torch.randn(2, 3, 8)
+    _, state = model.prefill(x[:, :2], memory)
+    _, state = model.decode(x[:, 2:4], memory, state, cache_update_mask=torch.tensor([True, False]))
+    state = model.load_cache_state_dict(model.offload_cache(state))
+    parents = torch.tensor([1, 0, 1])
+    state = model.reorder_incremental_state(state, parents)
+    assert state.layers[0].self_attention["dynamic_lengths"].tolist() == [2, 4, 2]
+    tokens = torch.randn(3, 1, 2)
+    actual, state = model.decode(tokens, memory[parents], state)
+    for beam, parent in enumerate(parents.tolist()):
+        length = 4 if parent == 0 else 2
+        seq = torch.cat((x[parent:parent+1, :length], tokens[beam:beam+1]), dim=1)
+        expected = model(seq, memory[parent:parent+1]).last_hidden_state[:, -1:]
+        torch.testing.assert_close(actual[beam:beam+1], expected, atol=1e-6, rtol=1e-5)
+
+
+@pytest.mark.parametrize("encoding", ["learnable", "sinusoidal", "rope"])
+@torch.no_grad()
+def test_decoder_irregular_overwrites_match_single_steps(encoding):
+    model = TransformerDecoder(
+        input_size=2, output_size=2, d_model=8, n_heads=2, num_layers=2, ff_dim=16,
+        patching="none", informer=False, kv_cache="static", max_seq_len=12,
+        dropout=0.0, position=encoding,
+    ).eval()
+    x, memory = torch.randn(2, 7, 2), torch.randn(2, 3, 8)
+    _, batch = model.prefill(x[:, :5], memory)
+    serial = model.load_cache_state_dict(model.offload_cache(batch))
+    positions = torch.tensor([[1, 4], [0, 3]])
+    actual, _ = model.decode(x[:, 5:], memory, batch, cache_position=positions)
+    reference = []
+    for i in range(2):
+        out, serial = model.decode(x[:, 5+i:6+i], memory, serial, cache_position=positions[:, i:i+1])
+        reference.append(out)
+    torch.testing.assert_close(actual, torch.cat(reference, 1))
+
+
+@pytest.mark.parametrize("cache_kind", ["static", "paged", "dynamic"])
+@pytest.mark.parametrize("verify", [False, True])
+@torch.no_grad()
+def test_interrupted_speculative_draft_can_retry_between_layers(cache_kind, verify):
+    model = TransformerDecoder(
+        input_size=2, output_size=2, d_model=8, n_heads=2, num_layers=2, ff_dim=16,
+        patching="none", informer=False, kv_cache=cache_kind, max_seq_len=12, dropout=0,
+    ).eval()
+    x, memory = torch.randn(2, 6, 2), torch.randn(2, 2, 8)
+    _, state = model.prefill(x[:, :2], memory)
+    clean = model.load_cache_state_dict(model.offload_cache(state))
+
+    def interrupt(*_):
+        raise RuntimeError("interrupted draft")
+
+    hook = model._get_layer(1).register_forward_pre_hook(interrupt)
+    try:
+        with pytest.raises(RuntimeError, match="interrupted draft"):
+            model.speculative_decode(x[:, 2:5], memory, state,
+                                     verifier_fn=(lambda *_: 1) if verify else None)
+    finally:
+        hook.remove()
+    assert state.decoded_length == 2
+    actual, state = model.decode(x[:, 2:], memory, state)
+    expected, _ = model.decode(x[:, 2:], memory, clean)
+    torch.testing.assert_close(actual, expected)
+
+
+@torch.no_grad()
+def test_interrupted_speculative_prefix_replay_preserves_overwritten_slots():
+    model = _small_static_decoder()
+    x, memory = torch.randn(1, 6, 2), torch.randn(1, 2, 8)
+    _, state = model.prefill(x[:, :3], memory)
+    cache = state.layers[0].self_attention.cache
+    original = cache.state_dict()
+    calls = 0
+
+    def interrupt_replay(*_):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise RuntimeError("interrupted replay")
+
+    hook = model._get_layer(0).register_forward_hook(interrupt_replay)
+    try:
+        with pytest.raises(RuntimeError, match="interrupted replay"):
+            model.speculative_decode(x[:, 3:], memory, state, cache_position=torch.tensor([0, 1, 2]),
+                                     verifier_fn=lambda *_: 1)
+    finally:
+        hook.remove()
+    assert state.decoded_length == 3
+    for key in ("keys", "values", "occupied", "lengths"):
+        torch.testing.assert_close(cache.state_dict()[key], original[key], rtol=0, atol=0)
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.float64])
+def test_decoder_causal_mask_reuses_requested_dtype_across_inference_and_training(dtype):
+    model = TransformerDecoder(input_size=8, output_size=8, d_model=16, n_heads=2,
+                               num_layers=1, ff_dim=32, patching="none")
+    device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+    with torch.inference_mode():
+        cached = model._generate_causal_mask(17, device, dtype)
+    short = model._generate_causal_mask(7, device, dtype)
+    assert cached.dtype == dtype and short.data_ptr() == cached.data_ptr()
+    assert not short.is_inference()
+    torch.testing.assert_close(short, torch.full_like(short, float("-inf")).triu(1))
+
+
+def test_decoder_position_offsets_preserve_shared_and_per_row_schedules():
+    from foreblocks.nn.transformer.runtime.preparation import positions_from_offset
+
+    def positions(offset, length):
+        return positions_from_offset(offset, batch_size=4, length=length, device=torch.device("cpu"))
+
+    start = torch.tensor(7)
+    for offset in (7, start, start.expand(4)):
+        actual = positions(offset, 3)
+        torch.testing.assert_close(actual, torch.tensor([[7, 8, 9]]).expand(4, 3))
+        assert actual.stride(0) == 0
+    per_row = torch.tensor([1, 7, 9, 4])
+    single = positions(per_row, 1)
+    torch.testing.assert_close(single, per_row[:, None])
+    assert single.data_ptr() == per_row.data_ptr()
+    assert positions(single, 1) is single
+
+
+@pytest.mark.parametrize("cache_kind", ["static", "dynamic"])
+@torch.no_grad()
+def test_cached_decoder_resumes_each_rows_explicit_positions(cache_kind):
+    torch.manual_seed(97)
+    model = TransformerDecoder(
+        input_size=8, output_size=8, d_model=16, n_heads=2, num_layers=1,
+        ff_dim=32, dropout=0, position="learnable", kv_cache=cache_kind,
+        patching="none", informer=False,
+    ).eval()
+    x, memory = torch.randn(2, 4, 8), torch.randn(2, 3, 16)
+    _, state = model.prefill(x[:, :2], memory, position_offset=torch.tensor([[5, 8], [3, 6]]))
+    assert state["row_position_offsets"].tolist() == [9, 7]
+    _, state = model.decode(x[:, 2:3], memory, state, cache_update_mask=torch.tensor([True, False]))
+    assert state["row_position_offsets"].tolist() == [10, 7]
+    out, _ = model.decode(x[:, 3:], memory, state)
+    for row, (tokens, positions) in enumerate([([0, 1, 2, 3], [5, 8, 9, 10]), ([0, 1, 3], [3, 6, 7])]):
+        ref = model(x[row:row + 1, tokens], memory[row:row + 1],
+                    position_offset=torch.tensor([positions])).last_hidden_state
+        torch.testing.assert_close(out[row:row + 1], ref[:, -1:], atol=1e-6, rtol=1e-5)
+
+
+@pytest.mark.parametrize("attention", ["standard", "gdn2"])
+@torch.no_grad()
+def test_speculative_partial_accept_preserves_explicit_position_ids(attention):
+    torch.manual_seed(19)
+    model = TransformerDecoder(
+        input_size=8, output_size=8, d_model=16, n_heads=2, num_layers=1,
+        ff_dim=32, dropout=0, attention=attention, position="learnable",
+        kv_cache="static", patching="none", informer=False,
+    ).eval()
+    x, memory = torch.randn(2, 6, 8), torch.randn(2, 3, 16)
+    _, state = model.prefill(x[:, :2], memory)
+    ids = torch.tensor([[4, 7, 10], [6, 11, 18]])
+    _, state, count = model.speculative_decode(
+        x[:, 2:5], memory, state, position_offset=ids, verifier_fn=lambda *_: 2
+    )
+    assert count == 2
+    assert state["row_position_offsets"].tolist() == [8, 12]
+    actual, _ = model.decode(x[:, 5:], memory, state)
+    reference = model(x[:, [0, 1, 2, 3, 5]], memory, position_offset=torch.tensor(
+        [[0, 1, 4, 7, 8], [0, 1, 6, 11, 12]]
+    )).last_hidden_state
+    torch.testing.assert_close(actual, reference[:, -1:], atol=1e-6, rtol=1e-5)
+
+
+def test_decoder_masked_memory_nan_matches_zero_for_outputs_and_gradients():
+    model = _small_static_decoder()
+    target = torch.randn(2, 3, 2)
+    memory = torch.randn(2, 5, 8)
+    padding = torch.tensor([[False, True, False, True, False], [True] * 5])
+
+    def run(fill):
+        source = memory.masked_fill(padding.unsqueeze(-1), fill).requires_grad_()
+        out = model(target, source, memory_key_padding_mask=padding, return_dict=False)
+        grads = torch.autograd.grad(out.square().sum(), (source, *model.parameters()),
+                                    allow_unused=True)
+        return out, grads
+
+    out, grads = run(float("nan"))
+    torch.testing.assert_close((out, grads), run(0))
+    assert grads[0][padding].count_nonzero() == 0
+
+
+def test_decoder_teacher_forcing_excludes_nan_padded_targets():
+    model = _small_static_decoder()
+    target = torch.randn(2, 5, 2)
+    memory = torch.randn(2, 3, 8)
+    padding = torch.tensor([[False, True, False, True, False], [True] * 5])
+
+    def run(fill):
+        inputs = target.masked_fill(padding.unsqueeze(-1), fill).requires_grad_()
+        out = model(inputs, memory, tgt_key_padding_mask=padding, return_dict=False)
+        grads = torch.autograd.grad(out.square().sum(), (inputs, *model.parameters()),
+                                    allow_unused=True)
+        return out, grads
+
+    out, grads = run(float("nan"))
+    torch.testing.assert_close((out, grads), run(0))
+    assert grads[0][padding].count_nonzero() == 0
+
+
+@pytest.mark.parametrize("kind", ["static", "dynamic", "paged"])
+def test_cached_decoder_reads_target_padding_from_history_mask(kind):
+    model = _small_static_decoder(kind)
+    memory = torch.randn(2, 4, 8)
+    prefix = torch.randn(2, 2, 2)
+    chunk = torch.randn(2, 2, 2)
+    mask = torch.tensor([[False, False, True, False], [False, False, False, True]])
+
+    def run(fill):
+        _, state = model.prefill(prefix, memory)
+        target = chunk.masked_fill(mask[:, 2:, None], fill)
+        out, _ = model.decode(target, memory, state, tgt_key_padding_mask=mask)
+        return out
+
+    with torch.inference_mode():
+        torch.testing.assert_close(run(float("nan")), run(0))
+
+
+@pytest.mark.parametrize("kind", ["static", "dynamic", "paged"])
+def test_forward_one_step_slices_cross_attention_query_rows(kind):
+    model = _small_static_decoder(kind)
+    memory = torch.randn(2, 5, 8)
+    target = torch.randn(2, 3, 2)
+    mask = torch.zeros(2, 2, 3, 5, dtype=torch.bool)
+    mask[:, :, -1, :2] = True
+    mask[:, 0, -1, 3:] = True
+
+    def run(step_mask):
+        _, state = model.forward_one_step(target[:, :2], memory, memory_mask=mask[:, :, :2])
+        return model.forward_one_step(target, memory, state, memory_mask=step_mask)[0]
+
+    with torch.inference_mode():
+        torch.testing.assert_close(run(mask), run(mask[:, :, -1:]))
+
+
+@pytest.mark.parametrize("per_row", [False, True])
+def test_forward_one_step_slices_explicit_cache_positions(per_row):
+    model = _small_static_decoder()
+    memory = torch.randn(2, 5, 8)
+    target = torch.randn(2, 3, 2)
+    positions = torch.tensor([[0, 1, 3], [1, 2, 4]]) if per_row else torch.tensor([0, 1, 3])
+
+    def run(step_positions):
+        _, state = model.forward_one_step(target[:, :2], memory, cache_position=positions[..., :2])
+        out, state = model.forward_one_step(target, memory, state, cache_position=step_positions)
+        cache = state.layers[0].self_attention.cache
+        return out, cache.occupied.clone()
+
+    with torch.inference_mode():
+        torch.testing.assert_close(run(positions), run(positions[..., -1:]))
+
+
+def test_speculative_static_replay_preserves_absolute_mask_columns():
+    model = _small_static_decoder()
+    memory = torch.randn(2, 5, 8)
+    tokens = torch.randn(2, 6, 2)
+    draft = tokens[:, 2:5]
+    positions = torch.tensor([[2, 3, 4], [3, 2, 4]])
+    padding = torch.tensor([[False, False, False, True], [False, True, False, False]])
+    blocked = torch.zeros(3, 4, dtype=torch.bool)
+    blocked[0, 0] = True
+    with torch.inference_mode():
+        _, state = model.prefill(tokens[:, :2], memory)
+        reference = model.load_cache_state_dict(model.offload_cache(state))
+        actual, state, count = model.speculative_decode(
+            draft, memory, state, verifier_fn=lambda *_: 1, cache_position=positions,
+            tgt_key_padding_mask=padding, tgt_mask=blocked,
+        )
+        expected, reference = model.decode(
+            draft[:, :1], memory, reference, cache_position=positions[:, :1],
+            tgt_key_padding_mask=padding, tgt_mask=blocked[:1],
+        )
+        assert count == 1
+        torch.testing.assert_close(actual, expected)
+        torch.testing.assert_close(model.decode(tokens[:, -1:], memory, state)[0],
+                                   model.decode(tokens[:, -1:], memory, reference)[0])
+
+
+@pytest.mark.parametrize("kind", ["dynamic", "paged"])
+def test_speculative_replay_retains_partial_history_padding(kind):
+    model = _small_static_decoder(kind)
+    memory = torch.randn(2, 5, 8)
+    tokens = torch.randn(2, 7, 2)
+    padding = torch.tensor([[False, True, False, False, True], [True, False, True, False, False]])
+    with torch.inference_mode():
+        _, state = model.prefill(tokens[:, :3], memory)
+        reference = model.load_cache_state_dict(model.offload_cache(state))
+        actual, state, count = model.speculative_decode(
+            tokens[:, 3:6], memory, state, verifier_fn=lambda *_: 1,
+            cache_position=torch.arange(3, 6), tgt_key_padding_mask=padding,
+        )
+        expected, reference = model.decode(tokens[:, 3:4], memory, reference,
+                                           cache_position=torch.tensor([3]),
+                                           tgt_key_padding_mask=padding[:, :4])
+        assert count == 1
+        torch.testing.assert_close(actual, expected)
+        torch.testing.assert_close(model.decode(tokens[:, -1:], memory, state)[0],
+                                   model.decode(tokens[:, -1:], memory, reference)[0])
+
+
+def test_speculative_paged_rollback_preserves_evicted_prefix():
+    model = _small_static_decoder("paged")
+    memory = torch.randn(2, 4, 8)
+    tokens = torch.randn(2, 11, 2)
+    with torch.inference_mode():
+        _, state = model.prefill(tokens[:, :6], memory)
+        state.layers[0].self_attention.cache.evict_to_window(2)
+        reference = model.load_cache_state_dict(model.offload_cache(state))
+        actual, state, count = model.speculative_decode(
+            tokens[:, 6:10], memory, state, verifier_fn=lambda *_: 2)
+        expected, reference = model.decode(tokens[:, 6:8], memory, reference)
+        assert count == 2
+        torch.testing.assert_close(actual, expected)
+        cache = state.layers[0].self_attention.cache
+        torch.testing.assert_close(cache.gather_positions_for_seq(0), torch.arange(4, 8))
+        torch.testing.assert_close(model.decode(tokens[:, -1:], memory, state)[0],
+                                   model.decode(tokens[:, -1:], memory, reference)[0])
+
+
+def test_dynamic_beam_selection_validates_bounds_before_copying():
+    model = _small_static_decoder("dynamic")
+    _, state = model.prefill(torch.randn(2, 3, 2), torch.randn(2, 4, 8))
+    field = "kv_latent" if "kv_latent" in state.layers[0].self_attention else "k"
+    keys = state.layers[0].self_attention[field].clone()
+    for invalid in ([-1], [2], [0, 9]):
+        with pytest.raises(IndexError):
+            model.reorder_incremental_state(state, torch.tensor(invalid))
+    empty = model.reorder_incremental_state(state, torch.empty(0, dtype=torch.long))
+    assert empty.layers[0].self_attention[field].size(0) == 0
+    torch.testing.assert_close(state.layers[0].self_attention[field], keys)
+
+
+@pytest.mark.parametrize("legacy", [True, False])
+def test_recurrent_beam_selection_validates_original_and_expanded_batch(legacy):
+    model = TransformerDecoder(input_size=2, output_size=2, d_model=8, n_heads=2,
+                               num_layers=1, ff_dim=16, dropout=0, attention="gdn2",
+                               patching="none", kv_cache="dynamic", informer=False).eval()
+    _, state = model.prefill(torch.randn(2, 3, 2), torch.randn(2, 4, 8))
+    if legacy:
+        state.pop("batch_size")
+    with pytest.raises(IndexError):
+        model.reorder_incremental_state(state, torch.tensor([2]))
+    expanded = model.reorder_incremental_state(state, torch.tensor([1, 0, 1]))
+    assert expanded["batch_size"] == 3
+    reduced = model.reorder_incremental_state(expanded, torch.tensor([2]))
+    assert reduced.layers[0].self_attention["gdn2_state"].shape[0] == 1
+
+
+def test_half_precision_beam_scores_accumulate_without_overflow():
+    model = _small_static_decoder().half()
+    initial = torch.randn(2, 2, 2).half()
+    memory = torch.randn(2, 3, 8).half()
+
+    def propose(prediction, step):
+        base = prediction[:, 0]
+        candidates = torch.stack((base, base + 1), dim=1)
+        scores = base.new_tensor([-40000., -48000.]).expand(base.size(0), -1)
+        return candidates, scores
+
+    sequence, score, state = model.beam_search(initial, memory, 3, 2, propose)
+    torch.testing.assert_close(score, torch.full((2,), -120000.))
+    # The first cache row per example is its winning parent, before the final token.
+    winners = model.reorder_incremental_state(state, torch.tensor([0, 2]))
+    resumed, _ = model.decode(sequence[:, -1:], memory, winners)
+    direct, _ = model.prefill(torch.cat((initial, sequence), dim=1), memory)
+    torch.testing.assert_close(resumed, direct[:, -1:], atol=2e-3, rtol=2e-3)
+
+
+def test_beam_search_traces_winning_parents_per_batch_row():
+    model = _small_static_decoder()
+    initial = torch.randn(2, 1, 2)
+    memory = torch.randn(2, 3, 8)
+
+    def propose(prediction, step):
+        if step == 0:
+            values = prediction.new_tensor([[1, 2], [3, 4]])
+            scores = prediction.new_tensor([[1, 0], [1, 0]])
+        else:
+            values = prediction.new_tensor([[10], [11], [12], [13]]) + step
+            scores = (prediction.new_tensor([[0], [4], [5], [0]]) if step == 1
+                      else prediction.new_tensor([[1], [0], [1], [0]]))
+        return values.unsqueeze(-1).expand(-1, -1, 2), scores
+
+    actual, scores, _ = model.beam_search(initial, memory, 3, 2, propose)
+    expected = initial.new_tensor([[2, 12, 12], [3, 13, 14]])
+    torch.testing.assert_close(actual, expected.unsqueeze(-1).expand(-1, -1, 2))
+    torch.testing.assert_close(scores, initial.new_tensor([5, 7]))
+
+
+def test_beam_encoder_memory_reused_after_expansion(monkeypatch):
+    model = _small_static_decoder()
+    memory = torch.randn(2, 5, 8)
+    seen = []
+    forward = model.forward_one_step
+
+    def record(target, source, **kwargs):
+        seen.append(source)
+        return forward(target, source, **kwargs)
+
+    def proposals(prediction, step):
+        base = prediction[:, 0]
+        return torch.stack((base, base + 1), dim=1), base.new_zeros(base.size(0), 2)
+
+    monkeypatch.setattr(model, "forward_one_step", record)
+    model.beam_search(torch.randn(2, 1, 2), memory, 5, 3, proposals)
+    for source, width in zip(seen, (1, 2, 3, 3, 3), strict=True):
+        torch.testing.assert_close(source, memory.repeat_interleave(width, dim=0))
+    assert seen[2] is seen[3] is seen[4]

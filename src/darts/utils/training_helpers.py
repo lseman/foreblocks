@@ -16,6 +16,41 @@ import torch.nn.functional as F
 from torch.amp import autocast
 from tqdm import tqdm
 
+@torch.no_grad()
+def update_forecast_batch_norm(loader, model: nn.Module, device: str) -> None:
+    """Recompute SWA running statistics using forecast-time covariates."""
+    momenta = {
+        layer: layer.momentum for layer in model.modules()
+        if isinstance(layer, nn.modules.batchnorm._BatchNorm) and layer.track_running_stats
+    }
+    if not momenta:
+        return
+    modes = {layer: layer.training for layer in model.modules()}
+    try:
+        model.train()
+        for layer in momenta:
+            layer.reset_running_stats()
+            layer.momentum = None
+        for batch in loader:
+            x, _, kwargs = unpack_forecasting_batch(batch, device, teacher_forcing_ratio=0.0)
+            model(x, **kwargs)
+    finally:
+        for layer, momentum in momenta.items():
+            layer.momentum = momentum
+        for layer, training in modes.items():
+            layer.training = training
+
+
+def step_scaled_optimizer(scaler, optimizer, scheduler=None):
+    """Advance a per-update schedule only when GradScaler applies the update."""
+    check_scale = scheduler is not None and scaler.is_enabled()
+    previous_scale = scaler.get_scale() if check_scale else None
+    scaler.step(optimizer)
+    scaler.update()
+    if scheduler is not None and (not check_scale or scaler.get_scale() >= previous_scale):
+        scheduler.step()
+
+
 # ---------------------------------------------------------------------------
 # Loss functions
 # ---------------------------------------------------------------------------
@@ -212,6 +247,7 @@ def split_arch_and_model_params(
             arch_param_ids.add(id(tensor))
             component_arch_params.append(tensor)
 
+    model_params = [param for param in model_params if id(param) not in arch_param_ids]
     return arch_params, model_params, edge_arch_params, component_arch_params
 
 
@@ -276,23 +312,33 @@ def reset_model_parameters(model: nn.Module) -> int:
 
 
 def capture_progressive_state(model: nn.Module) -> dict[str, Any] | None:
-    """
-    Snapshot the ``progressive_stage`` of each DARTS cell.
+    """Snapshot progressive cells and per-module search schedules for best-model restoration."""
+    cells = []
+    for cell in getattr(model, "cells", ()):
+        snapshot = {"progressive_stage": getattr(cell, "progressive_stage", None)}
+        if hasattr(cell, "restore_search_space"):
+            snapshot["available_ops"] = list(cell.available_ops)
+        cells.append(snapshot)
 
-    This is needed so the best checkpoint can be restored after progressive-
-    shrinking changes the cell configuration during training.
-
-    Returns:
-        A dict or ``None`` if the model has no ``cells`` attribute.
-    """
-    if not hasattr(model, "cells"):
+    # Temperature and concentration schedules use Python attributes and can
+    # differ between components (e.g. GD-DARTS commitment temperature).
+    schedules = {}
+    for name, module in model.named_modules():
+        values = {
+            attr: value
+            for attr in (
+                "temperature",
+                "group_temperature",
+                "op_temperature",
+                "drnas_concentration",
+            )
+            if isinstance(value := getattr(module, attr, None), (float, int))
+        }
+        if values:
+            schedules[name] = values
+    if not cells and not schedules and not hasattr(model, "cells"):
         return None
-    return {
-        "cells": [
-            {"progressive_stage": getattr(cell, "progressive_stage", None)}
-            for cell in model.cells
-        ]
-    }
+    return {"cells": cells, "schedules": schedules}
 
 
 def restore_progressive_state(model: nn.Module, state: dict[str, Any] | None) -> None:
@@ -304,19 +350,24 @@ def restore_progressive_state(model: nn.Module, state: dict[str, Any] | None) ->
         model: The DARTS model.
         state: Snapshot dict (may be ``None``, in which case this is a no-op).
     """
-    if state is None or not hasattr(model, "cells"):
+    if state is None:
         return
-    cells = list(model.cells)
-    for idx, cell in enumerate(cells):
+    for idx, cell in enumerate(getattr(model, "cells", ())):
         if idx >= len(state["cells"]):
             break
         stage = state["cells"][idx].get("progressive_stage")
         if stage is None:
             continue
-        if hasattr(cell, "set_progressive_stage"):
-            try:
-                cell.set_progressive_stage(stage)
-            except Exception:
-                continue
+        if "available_ops" in state["cells"][idx] and hasattr(
+            cell, "restore_search_space"
+        ):
+            cell.restore_search_space(stage, state["cells"][idx]["available_ops"])
+        elif hasattr(cell, "set_progressive_stage"):
+            cell.set_progressive_stage(stage)
         else:
             cell.progressive_stage = stage
+
+    for name, values in state.get("schedules", {}).items():
+        module = model.get_submodule(name)
+        for attr, value in values.items():
+            setattr(module, attr, value)

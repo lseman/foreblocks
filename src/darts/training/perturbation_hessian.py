@@ -2,13 +2,57 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from typing import Any
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from ..architecture.darts.mixed_op import MixedOp
 from ..utils.training_helpers import autocast_ctx
+
+
+def _perturbations(grads, magnitude, device):
+    norms = [
+        torch.linalg.vector_norm(
+            grad.detach(), dtype=torch.float64 if grad.dtype == torch.float64 else torch.float32
+        )
+        for grad in grads if grad is not None
+    ]
+    if not norms:
+        return [None] * len(grads)
+    scale = magnitude / torch.linalg.vector_norm(torch.stack(norms)).clamp_min(1e-12)
+    return [
+        None if grad is None else (grad.detach().to(scale.dtype) * scale).to(grad.dtype)
+        for grad in grads
+    ]
+
+
+@contextmanager
+def _probe_state(model: nn.Module):
+    """Keep auxiliary forwards from consuming running statistics and fair routes."""
+    tracking = []
+    edges = []
+    try:
+        for module in model.modules():
+            if not module.training:
+                continue
+            if isinstance(module, nn.modules.batchnorm._BatchNorm) and module.track_running_stats:
+                tracking.append(module)
+                module.track_running_stats = False
+            elif isinstance(module, MixedOp):
+                edges.append((module, module.record_search_statistics, module._fair_op_queue))
+                module.record_search_statistics = False
+                if module.fair_weight_sampling:
+                    module._fair_op_queue = module._fair_op_queue.copy()
+        yield
+    finally:
+        for module in tracking:
+            module.track_running_stats = True
+        for edge, record_statistics, queue in edges:
+            edge.record_search_statistics = record_statistics
+            edge._fair_op_queue = queue
 
 
 def _apply_darts_pt_perturbation(
@@ -37,7 +81,7 @@ def _apply_darts_pt_perturbation(
     with torch.no_grad():
         originals = [p.detach().clone() for p in model_params]
 
-    with autocast_ctx(device, enabled=use_amp):
+    with _probe_state(model), autocast_ctx(device, enabled=use_amp):
         train_loss = loss_fn(model(train_x, **train_model_kwargs), train_y)
 
     grads = torch.autograd.grad(
@@ -48,16 +92,11 @@ def _apply_darts_pt_perturbation(
         allow_unused=True,
     )
 
-    norm_sq = torch.tensor(0.0, device=device)
-    for g in grads:
-        if g is not None:
-            norm_sq = norm_sq + g.pow(2).sum()
-    norm = norm_sq.sqrt().clamp_min(1e-12)
-
+    deltas = _perturbations(grads, -xi, device)
     with torch.no_grad():
-        for p, g in zip(model_params, grads):
-            if g is not None:
-                p.add_(g.detach() / norm, alpha=-float(xi))
+        for p, delta in zip(model_params, deltas):
+            if delta is not None:
+                p.add_(delta)
 
     return originals
 
@@ -70,6 +109,51 @@ def _restore_model_params(
     with torch.no_grad():
         for p, orig in zip(model_params, originals):
             p.copy_(orig)
+
+
+def _validation_probe(model, model_params, deltas, x, y, kwargs, loss_fn, device, use_amp):
+    """Evaluate displacements while preserving live parameters and their autograd versions."""
+    shifts = {
+        id(param): (param, delta)
+        for param, delta in zip(model_params, deltas) if delta is not None
+    }
+    # A shared module has one physical parameter slot even when registered at
+    # multiple paths. Replace it once, and explicitly cover distinct tied slots.
+    slots = {}
+    for prefix, module in model.named_modules():
+        for name, param in module.named_parameters(recurse=False, remove_duplicate=False):
+            if id(param) in shifts:
+                slots[f"{prefix}.{name}" if prefix else name] = id(param)
+
+    # Autocasting FP32 projections can round both displaced weights to the
+    # same value before the finite difference. Keep native precision when the
+    # model and its inputs permit it. Explicit half tensors can require AMP
+    # for mixed-dtype projections.
+    def has_half(value):
+        if isinstance(value, torch.Tensor):
+            return value.dtype in (torch.float16, torch.bfloat16)
+        if isinstance(value, dict):
+            return any(has_half(item) for item in value.values())
+        if isinstance(value, (tuple, list)):
+            return any(has_half(item) for item in value)
+        return False
+
+    probe_amp = use_amp and (
+        has_half((x, y, kwargs))
+        or any(has_half(p) for p in model.parameters())
+        or any(has_half(b) for b in model.buffers())
+    )
+
+    def evaluate(sign):
+        weights = {}
+        if sign:
+            shifted = {key: param + sign * delta for key, (param, delta) in shifts.items()}
+            weights = {name: shifted[key] for name, key in slots.items()}
+        with _probe_state(model), autocast_ctx(device, enabled=probe_amp):
+            prediction = torch.func.functional_call(model, weights, (x,), kwargs, tie_weights=False)
+            return loss_fn(prediction, y)
+
+    return evaluate
 
 
 def compute_implicit_arch_gradient_correction(
@@ -113,7 +197,7 @@ def compute_implicit_arch_gradient_correction(
     train_model_kwargs = dict(train_model_kwargs or {})
 
     # --- Training gradient direction ---
-    with autocast_ctx(device, enabled=use_amp):
+    with _probe_state(model), autocast_ctx(device, enabled=use_amp):
         train_loss = loss_fn(model(train_x, **train_model_kwargs), train_y)
 
     grads_w = torch.autograd.grad(
@@ -123,60 +207,25 @@ def compute_implicit_arch_gradient_correction(
         create_graph=False,
         allow_unused=True,
     )
-    direction = [
-        torch.zeros_like(p) if g is None else g.detach()
-        for p, g in zip(model_params, grads_w)
-    ]
-    norm = torch.sqrt(sum(d.pow(2).sum() for d in direction)).clamp_min(1e-12)
-    # step size in the unit-gradient direction
-    scale = float(eps) / float(norm)
+    deltas = _perturbations(grads_w, eps, device)
 
-    with torch.no_grad():
-        originals = [p.detach().clone() for p in model_params]
+    validation_probe = _validation_probe(
+        model, model_params, deltas, arch_x, arch_y, arch_model_kwargs, loss_fn, device, use_amp
+    )
+    cuda_devices = sorted({p.get_device() for p in model.parameters() if p.is_cuda})
+    with torch.random.fork_rng(devices=cuda_devices):
+        grads_plus = torch.autograd.grad(validation_probe(1), arch_params, allow_unused=True)
+    grads_minus = torch.autograd.grad(validation_probe(-1), arch_params, allow_unused=True)
 
     corrections: list[torch.Tensor | None] = [None] * len(arch_params)
-    try:
-        # ∇_α L_val(w⁺)
-        with torch.no_grad():
-            for p, d in zip(model_params, direction):
-                p.add_(d, alpha=scale)
-        with autocast_ctx(device, enabled=use_amp):
-            loss_plus = loss_fn(model(arch_x, **arch_model_kwargs), arch_y)
-        grads_plus = torch.autograd.grad(
-            loss_plus,
-            arch_params,
-            retain_graph=False,
-            create_graph=False,
-            allow_unused=True,
-        )
-
-        # ∇_α L_val(w⁻)
-        with torch.no_grad():
-            for p, d in zip(model_params, direction):
-                p.add_(d, alpha=-2.0 * scale)
-        with autocast_ctx(device, enabled=use_amp):
-            loss_minus = loss_fn(model(arch_x, **arch_model_kwargs), arch_y)
-        grads_minus = torch.autograd.grad(
-            loss_minus,
-            arch_params,
-            retain_graph=False,
-            create_graph=False,
-            allow_unused=True,
-        )
-
-        # Δ∇_α = -xi / (2ε) * (∇_α(w⁺) − ∇_α(w⁻))
-        # The 2ε denominator corresponds to the actual step size (eps in unit-grad space).
-        factor = -float(xi) / (2.0 * float(eps))
-        for i, (gp, gm) in enumerate(zip(grads_plus, grads_minus)):
-            if gp is not None and gm is not None:
-                corrections[i] = (factor * (gp - gm)).detach()
-            elif gp is not None:
-                corrections[i] = (factor * gp).detach()
-    finally:
-        with torch.no_grad():
-            for p, orig in zip(model_params, originals):
-                p.copy_(orig)
-
+    factor = -float(xi) / (2.0 * float(eps))
+    for i, (gp, gm) in enumerate(zip(grads_plus, grads_minus)):
+        if gp is not None and gm is not None:
+            corrections[i] = factor * (gp - gm)
+        elif gp is not None:
+            corrections[i] = factor * gp
+        elif gm is not None:
+            corrections[i] = -factor * gm
     return corrections
 
 
@@ -206,7 +255,7 @@ def finite_difference_hessian_penalty(
     arch_model_kwargs = dict(arch_model_kwargs or {})
     train_model_kwargs = dict(train_model_kwargs or {})
 
-    with autocast_ctx(device, enabled=use_amp):
+    with _probe_state(model), autocast_ctx(device, enabled=use_amp):
         train_loss = loss_fn(model(train_x, **train_model_kwargs), train_y)
 
     grads = torch.autograd.grad(
@@ -217,35 +266,21 @@ def finite_difference_hessian_penalty(
         allow_unused=True,
     )
 
-    direction, norm_sq = [], torch.tensor(0.0, device=arch_x.device)
-    for p, g in zip(model_params, grads):
-        d = torch.zeros_like(p) if g is None else g.detach()
-        direction.append(d)
-        norm_sq = norm_sq + d.pow(2).sum()
+    deltas = _perturbations(grads, eps, device)
 
-    norm = torch.sqrt(norm_sq).clamp_min(1e-12)
-    scale = float(eps) / norm
-
-    with torch.no_grad():
-        originals = [p.detach().clone() for p in model_params]
-
-    try:
-        with torch.no_grad():
-            for p, d in zip(model_params, direction):
-                p.add_(scale * d)
-        with autocast_ctx(device, enabled=use_amp):
-            loss_plus = loss_fn(model(arch_x, **arch_model_kwargs), arch_y)
-
-        with torch.no_grad():
-            for p, d in zip(model_params, direction):
-                p.add_(-2.0 * scale * d)
-        with autocast_ctx(device, enabled=use_amp):
-            loss_minus = loss_fn(model(arch_x, **arch_model_kwargs), arch_y)
-    finally:
-        with torch.no_grad():
-            for p, orig in zip(model_params, originals):
-                p.copy_(orig)
-
-    curvature = (loss_plus + loss_minus - 2.0 * arch_loss.detach()) / (eps**2)
+    validation_probe = _validation_probe(
+        model, model_params, deltas, arch_x, arch_y, arch_model_kwargs, loss_fn, device, use_amp
+    )
+    cuda_devices = sorted({p.get_device() for p in model.parameters() if p.is_cuda})
+    # The caller's training-mode loss can come from a different dropout mask.
+    # Replay a common draw at all three points to isolate the curvature.
+    if use_amp or model.training or not arch_loss.requires_grad:
+        with torch.random.fork_rng(devices=cuda_devices):
+            center = validation_probe(0)
+    else:
+        center = arch_loss
+    with torch.random.fork_rng(devices=cuda_devices):
+        loss_plus = validation_probe(1)
+    loss_minus = validation_probe(-1)
+    curvature = ((loss_plus - center) + (loss_minus - center)) / (eps**2)
     return F.relu(curvature)
-

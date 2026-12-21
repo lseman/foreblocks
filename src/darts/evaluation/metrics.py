@@ -24,6 +24,27 @@ if TYPE_CHECKING:
 # ---------------------------------------------------------------------------
 
 
+def metric_array(tensor: torch.Tensor) -> np.ndarray:
+    """Move metric inputs to NumPy, preserving bfloat16 values exactly in float32."""
+    tensor = tensor.detach().cpu()
+    if tensor.dtype == torch.bfloat16:
+        tensor = tensor.float()
+    return tensor.numpy()
+
+
+def _check_metric_counts(pred_count: int, target_count: int) -> None:
+    if pred_count != target_count:
+        raise ValueError(f"Expected one prediction per target, got {pred_count} and {target_count}")
+    if pred_count == 0:
+        raise ValueError("Forecast metrics require at least one observation")
+
+
+def forecast_metric_arrays(predictions: torch.Tensor, targets: torch.Tensor):
+    """Keep the flattened forecasts and labels paired within each batch."""
+    _check_metric_counts(predictions.numel(), targets.numel())
+    return metric_array(predictions).reshape(-1), metric_array(targets).reshape(-1)
+
+
 def compute_metrics(preds: np.ndarray, targets: np.ndarray) -> dict[str, float]:
     """
     Compute standard regression / forecasting metrics.
@@ -35,6 +56,7 @@ def compute_metrics(preds: np.ndarray, targets: np.ndarray) -> dict[str, float]:
     Returns:
         Dict with keys: mse, rmse, mae, mape, r2_score.
     """
+    _check_metric_counts(preds.size, targets.size)
     preds = preds.reshape(-1).astype(np.float64)
     targets = targets.reshape(-1).astype(np.float64)
 
@@ -83,6 +105,7 @@ def evaluate_on_loader(
     """
     model.eval()
     total_loss = 0.0
+    batches_seen = 0
     _ctx = autocast_ctx or _null_ctx
 
     with torch.no_grad():
@@ -97,7 +120,11 @@ def evaluate_on_loader(
                 preds = model(x, **model_kwargs)
                 total_loss += loss_fn(preds, y).item()
 
-    return total_loss / max(len(dataloader), 1)
+            batches_seen += 1
+
+    if batches_seen == 0:
+        raise ValueError("Evaluation loader yielded no batches")
+    return total_loss / batches_seen
 
 
 def compute_final_metrics(
@@ -134,11 +161,14 @@ def compute_final_metrics(
                 include_decoder_targets=False,
                 teacher_forcing_ratio=0.0,
             )
-            x = x.float()
             with _ctx():
-                all_preds.append(model(x, **model_kwargs).cpu().numpy())
-            all_targets.append(y.cpu().numpy())
+                predictions = model(x, **model_kwargs)
+            pred_array, target_array = forecast_metric_arrays(predictions, y)
+            all_preds.append(pred_array)
+            all_targets.append(target_array)
 
+    if not all_preds:
+        raise ValueError("Validation loader yielded no batches")
     preds_flat = np.concatenate(all_preds).reshape(-1)
     targets_flat = np.concatenate(all_targets).reshape(-1)
     return compute_metrics(preds_flat, targets_flat)

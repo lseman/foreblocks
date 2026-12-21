@@ -141,8 +141,11 @@ class TransformerEncoder(BaseTransformer):
         if fuse == "mean":
             if padding_mask is None:
                 return hidden_states.mean(dim=1)
-            valid = (~padding_mask).unsqueeze(-1).to(dtype=hidden_states.dtype)
-            return (hidden_states * valid).sum(dim=1) / valid.sum(dim=1).clamp_min(1.0)
+            valid_count = (~padding_mask).sum(dim=1, keepdim=True).clamp_min(1)
+            values = hidden_states.masked_fill(padding_mask.unsqueeze(-1), 0)
+            dtype = torch.promote_types(values.dtype, torch.float32)
+            values = values.to(dtype) / valid_count.unsqueeze(-1)
+            return values.sum(dim=1).to(hidden_states.dtype)
         if padding_mask is not None:
             hidden_states = hidden_states.masked_fill(padding_mask.unsqueeze(-1), 0.0)
         batch_size, num_variates, token_length, d_model = hidden_states.shape

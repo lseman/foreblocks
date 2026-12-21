@@ -26,6 +26,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from foreblocks.nn.attention.algorithms.linear.base import (
+    validate_head_dimensions,
     RoPEMixin,
     mask_padded_tokens,
     validate_key_padding_mask,
@@ -73,8 +74,7 @@ class GatedDeltaNet2Backend(RoPEMixin, GatedDeltaExecutionMixin, nn.Module):
         position_config: AttentionPositionConfig | None = None,
     ):
         super().__init__()
-        if n_heads <= 0 or d_model % n_heads:
-            raise ValueError("n_heads must be positive and divide d_model")
+        validate_head_dimensions(d_model, n_heads, d_key, d_val)
 
         self.d_model = d_model
         self.h = n_heads
@@ -120,8 +120,9 @@ class GatedDeltaNet2Backend(RoPEMixin, GatedDeltaExecutionMixin, nn.Module):
         self.dt_bias._no_weight_decay = True
 
         # g: output gate (gated RMSNorm style)
-        self.g_down = nn.Linear(d_model, self.h * self.dv // 2, bias=False)
-        self.g_up = nn.Linear(self.h * self.dv // 2, self.h * self.dv, bias=False)
+        gate_width = max(1, self.h * self.dv // 2)
+        self.g_down = nn.Linear(d_model, gate_width, bias=False)
+        self.g_up = nn.Linear(gate_width, self.h * self.dv, bias=False)
 
         # ── Normalisation & dropout ────────────────────────────────────────
         self.h_rms = HeadRMSNorm(self.h, self.dv, eps=eps)
@@ -302,6 +303,9 @@ class GatedDeltaNet2Backend(RoPEMixin, GatedDeltaExecutionMixin, nn.Module):
         device, dtype = x.device, x.dtype
         BH = B * self.h
 
+        if B == 0 or T == 0:
+            return self._empty_recurrent(x, state, v if skip_proj else None)
+
         # Project + (optional) short conv
         if skip_proj:
             q_raw = self.q_proj(x)
@@ -396,6 +400,7 @@ class GatedDeltaNet2Backend(RoPEMixin, GatedDeltaExecutionMixin, nn.Module):
                     self.h_rms.weight,
                     self.h_rms.eps,
                     gate_activation="sigmoid",
+                    promote_output=True,
                 )
             else:
                 out_h = self.h_rms(out_h)
@@ -434,8 +439,8 @@ class GatedDeltaNet2Backend(RoPEMixin, GatedDeltaExecutionMixin, nn.Module):
         B, Tq, D = query.shape
 
         # ── Cross-attention ────────────────────────────────────────────────
-        is_cross = (
-            key is not query and key is not None and key.data_ptr() != query.data_ptr()
+        is_cross = (key is not None and key is not query) or (
+            value is not None and value is not query
         )
         validate_linear_attention_mask(
             attn_mask,
@@ -445,13 +450,19 @@ class GatedDeltaNet2Backend(RoPEMixin, GatedDeltaExecutionMixin, nn.Module):
         )
         preprojected = skip_cross_attention and key is not None and value is not None
         if is_cross and not preprojected:
+            memory = query if key is None else key
             y = self._cross_attention_approx(
-                query, key, value, key_padding_mask, write_rate=1.0
+                query,
+                memory,
+                memory if value is None else value,
+                key_padding_mask,
+                write_rate=1.0
             )
             return y, None, None
 
         state = layer_state if layer_state is not None else {}
         offset = state.get("gdn2_position", 0)
+        conv_cache = None if preprojected else state.get("gdn2_conv", {}).copy()
         y, next_s = self._forward_recurrent(
             query,
             state.get("gdn2_state"),
@@ -459,10 +470,12 @@ class GatedDeltaNet2Backend(RoPEMixin, GatedDeltaExecutionMixin, nn.Module):
             v=value,
             skip_proj=preprojected,
             skip_gate_norm=skip_gate_norm,
-            conv_cache=None if preprojected else state.setdefault("gdn2_conv", {}),
+            conv_cache=conv_cache,
             padding_mask=key_padding_mask,
             position_offset=offset,
         )
+        if conv_cache is not None:
+            state["gdn2_conv"] = conv_cache
         state["gdn2_state"] = next_s
         if self.pos_encoding_type == "rope":
             state["gdn2_position"] = offset + (

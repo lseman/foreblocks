@@ -34,6 +34,17 @@ class QKVPipeline:
         # disable SDPA and add position allocations on every full forward.
         if not attn.cross_attention and layer_state is not None:
             start_positions = provider.get_start_positions(batch_size, q.device)
+            explicit = layer_state.get("cache_position")
+            if (layer_state.get("static_cache") is not None
+                    and explicit is not None and query.size(1) > 1):
+                start_positions = explicit.to(device=q.device, dtype=torch.long)
+                if start_positions.ndim == 1:
+                    start_positions = start_positions.expand(batch_size, -1)
+                if start_positions.shape != (batch_size, query.size(1)):
+                    raise ValueError("cache_position must have shape [T] or [B, T]")
+                active = layer_state.get("cache_update_mask")
+                if active is not None:
+                    start_positions = start_positions.masked_fill(~active.to(q.device).bool()[:, None], 0)
 
         if attn.qk_norm:
             if attn.q_norm is not None:

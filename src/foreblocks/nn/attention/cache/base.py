@@ -54,7 +54,7 @@ def cache_state_dict(value):
     if isinstance(value, PagedKVCache):
         return {"__cache_type__": "paged", "state": value.state_dict()}
     if isinstance(value, torch.Tensor):
-        return value.detach().cpu()
+        return value.detach().to(device="cpu", copy=True)
     if isinstance(value, dict):
         return {key: cache_state_dict(item) for key, item in value.items()}
     if isinstance(value, list):
@@ -74,7 +74,7 @@ def load_cache_state_dict(value, *, device=None):
         )
         return cache_cls.from_state_dict(value["state"], device=device)
     if isinstance(value, torch.Tensor):
-        return value.to(device=device)
+        return value.to(device=device, copy=True)
     if isinstance(value, dict):
         return {
             key: load_cache_state_dict(item, device=device)

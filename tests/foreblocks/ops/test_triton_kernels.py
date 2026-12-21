@@ -249,3 +249,43 @@ def test_paged_decode_compacted_positions_and_score_transforms(length):
     torch.testing.assert_close(
         actual.float(), torch.stack(expected), atol=1e-3, rtol=2e-3
     )
+
+
+def test_layernorm_non_power_of_two_with_nonzero_mean():
+    from foreblocks.nn.normalization.layer_norm import FastLayerNorm
+
+    if not torch.cuda.is_available():
+        pytest.skip("requires CUDA")
+    layer = FastLayerNorm(96).cuda()
+    x = (torch.randn(128, 96, device="cuda") + 3).requires_grad_()
+    expected = torch.nn.functional.layer_norm(x, (96,), layer.weight, layer.bias, layer.eps)
+    actual = layer(x)
+    torch.testing.assert_close(actual, expected)
+    with torch.inference_mode():
+        torch.testing.assert_close(layer(x), expected)
+    g = torch.randn_like(x)
+    inputs = (x, layer.weight, layer.bias)
+    torch.testing.assert_close(torch.autograd.grad(actual, inputs, g),
+                               torch.autograd.grad(expected, inputs, g), atol=3e-5, rtol=1e-5)
+
+
+def test_layernorm_bias_only_saves_no_activations():
+    from foreblocks.nn.normalization.layer_norm import FastLayerNorm
+
+    if not torch.cuda.is_available():
+        pytest.skip("requires CUDA")
+    layer = FastLayerNorm(96).cuda()
+    layer.weight.requires_grad_(False)
+    x = torch.randn(2, 64, 96, device="cuda")
+    saved = []
+
+    def pack(tensor):
+        saved.append(tensor.shape)
+        return tensor
+
+    with torch.autograd.graph.saved_tensors_hooks(pack, lambda tensor: tensor):
+        output = layer(x)
+    gradient = torch.randn_like(output)
+    output.backward(gradient)
+    assert saved == []
+    torch.testing.assert_close(layer.bias.grad, gradient.sum((0, 1)))

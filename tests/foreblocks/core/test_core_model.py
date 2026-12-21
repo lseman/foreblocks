@@ -144,3 +144,19 @@ def test_informer_style_accepts_structured_decoder_output() -> None:
     out = model(torch.randn(3, 6, 3))
 
     assert out.shape == (3, 4, 2)
+
+
+def test_decoder_mask_reuses_largest_table_and_supports_backward_after_inference():
+    model = ForecastingModel(head=nn.Identity(), forecasting_strategy="direct",
+                             model_type="head_only")
+    device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+    with torch.inference_mode():
+        large = model._causal_mask(32, device)
+    short = model._causal_mask(7, device)
+    assert short.data_ptr() == large.data_ptr()
+    scores = torch.ones(7, 7, device=device, requires_grad=True)
+    scores.masked_fill(short, 0).sum().backward()
+    torch.testing.assert_close(scores.grad, torch.ones_like(scores).tril())
+    model.cpu()
+    assert model._cached_causal_mask.device.type == "cpu"
+    assert "_cached_causal_mask" not in model.state_dict()

@@ -15,6 +15,7 @@ from foreblocks.kernels.attention.softmax import attention_softmax
 from foreblocks.nn.attention.execution.backends import ATTENTION_BACKENDS
 from foreblocks.nn.attention.preparation.masking import (
     build_attention_mask,
+    query_positions,
     to_additive_mask,
 )
 
@@ -102,11 +103,7 @@ class AttentionKernelDispatcher:
             attention_mask=attn_mask,
             padding_mask=key_padding_mask,
             is_causal=is_causal and not self.context.cross_attention,
-            cache_position=(
-                q_start_pos[:, None] + torch.arange(q.size(2), device=q.device)[None, :]
-                if q_start_pos is not None
-                else None
-            ),
+            cache_position=query_positions(q_start_pos, q.size(2)),
         )
         if self.context.use_alibi:
             bias = self.context.alibi_bias(
@@ -138,9 +135,9 @@ class AttentionKernelDispatcher:
         batch, _, query_length, _ = q.shape
         key_length = k.size(2)
         if q_start_pos is not None:
-            if q_start_pos.ndim != 1 or q_start_pos.shape[0] != batch:
+            if q_start_pos.shape not in ((batch,), (batch, query_length)):
                 raise ValueError(
-                    f"q_start_pos must be [B], got {tuple(q_start_pos.shape)}"
+                    f"q_start_pos must be [B] or [B, T], got {tuple(q_start_pos.shape)}"
                 )
             q_start_pos = q_start_pos.to(device=q.device, dtype=torch.long)
 
@@ -179,14 +176,7 @@ class AttentionKernelDispatcher:
                     attention_mask=attn_mask,
                     padding_mask=key_padding_mask,
                     is_causal=is_causal and not context.cross_attention,
-                    cache_position=(
-                        q_start_pos[:, None]
-                        + torch.arange(query_length, device=q.device, dtype=torch.long)[
-                            None, :
-                        ]
-                        if q_start_pos is not None
-                        else None
-                    ),
+                    cache_position=query_positions(q_start_pos, query_length),
                 )
             )
             backend_mask = (
@@ -209,7 +199,7 @@ class AttentionKernelDispatcher:
 
         if (
             context.attn_implementation == "auto"
-            and q_start_pos is not None
+            and q_start_pos is not None and q_start_pos.ndim == 1
             and is_causal
             and not context.cross_attention
             and not need_weights
@@ -298,15 +288,7 @@ class AttentionKernelDispatcher:
                     float("-inf"),
                 )
             else:
-                if q_start_pos.ndim != 1 or q_start_pos.shape[0] != batch:
-                    raise ValueError(
-                        f"q_start_pos must be [B], got {tuple(q_start_pos.shape)}"
-                    )
-                q_pos = q_start_pos.to(device=q.device, dtype=torch.long).view(
-                    batch, 1, 1, 1
-                ) + torch.arange(query_length, device=q.device, dtype=torch.long).view(
-                    1, 1, query_length, 1
-                )
+                q_pos = query_positions(q_start_pos, query_length)[:, None, :, None]
                 k_pos = torch.arange(
                     key_length, device=q.device, dtype=torch.long
                 ).view(1, 1, 1, key_length)

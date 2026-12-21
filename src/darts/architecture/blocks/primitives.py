@@ -6,19 +6,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-try:
-    from foreblocks.kernels.normalization import (
-        TRITON_AVAILABLE,
-        RMSNormTritonFunction,
-        _should_use_triton,
-    )
-except Exception:  # pragma: no cover - foreblocks namespace may exclude transformer
-    TRITON_AVAILABLE = False
-    RMSNormTritonFunction = None
-
-    def _should_use_triton(x, min_numel: int = 2048) -> bool:
-        return False
-
+from ..common.norms import _rms_norm
 
 __all__ = ["RMSNorm", "SwiGLUFFN", "GeGLUFFN", "ReluFFN"]
 
@@ -37,21 +25,7 @@ class RMSNorm(nn.Module):
             self.register_parameter("weight", None)
 
     def forward(self, x):
-        # Simple RMSNorm: l2norm(x) * sqrt(dim), no learned gamma
-        if self.use_simple_rmsnorm:
-            variance = x.pow(2).mean(dim=-1, keepdim=True)
-            return x * torch.rsqrt(variance + self.eps) * torch.sqrt(
-                torch.tensor(x.shape[-1], dtype=x.dtype, device=x.device)
-            )
-
-        if (
-            _should_use_triton(x, min_numel=2048)
-            and TRITON_AVAILABLE
-            and RMSNormTritonFunction is not None
-        ):
-            return RMSNormTritonFunction.apply(x, self.weight, self.eps)
-        variance = x.pow(2).mean(dim=-1, keepdim=True)
-        return x * torch.rsqrt(variance + self.eps) * self.weight
+        return _rms_norm(x, self.weight, self.eps)
 
 
 class SwiGLUFFN(nn.Module):

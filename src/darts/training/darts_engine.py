@@ -146,6 +146,7 @@ def compute_gradient_norm_balance(
     model_grads: list[torch.Tensor],
     warmup_epochs: int,
     epoch: int,
+    model_grad_scale: float = 1.0,
 ) -> float:
     """Compute the gradient-norm balance factor for R-DARTS.
 
@@ -166,6 +167,7 @@ def compute_gradient_norm_balance(
         model_grads: Model parameter gradients (after backward).
         warmup_epochs: Warmup period during which balancing is disabled.
         epoch: Current epoch (0-indexed).
+        model_grad_scale: AMP loss scale still present on the model gradients.
 
     Returns:
         Gradient-norm balance factor (≥ 0.0).
@@ -178,17 +180,17 @@ def compute_gradient_norm_balance(
     if not arch_grads or not model_grads:
         return 1.0
 
-    # Compute weight gradient norm.
-    weight_norm_sq = torch.tensor(0.0, device=model_grads[0].device if model_grads else "cpu")
-    for g in model_grads:
-        weight_norm_sq += g.detach().pow(2).sum()
-    weight_norm = weight_norm_sq.sqrt().clamp_min(1e-12)
+    def gradient_norm(grads):
+        norms = [
+            torch.linalg.vector_norm(
+                grad.detach(), dtype=torch.float64 if grad.dtype == torch.float64 else torch.float32
+            )
+            for grad in grads
+        ]
+        return torch.linalg.vector_norm(torch.stack(norms))
 
-    # Compute arch gradient norm.
-    arch_norm_sq = torch.tensor(0.0, device=model_grads[0].device if model_grads else "cpu")
-    for g in arch_grads:
-        arch_norm_sq += g.detach().pow(2).sum()
-    arch_norm = arch_norm_sq.sqrt().clamp_min(1e-12)
+    weight_norm = (gradient_norm(model_grads) / model_grad_scale).clamp_min(1e-12)
+    arch_norm = gradient_norm(arch_grads).clamp_min(1e-12)
 
     # Balance factor: scale arch update to match weight scale.
     return float(weight_norm / arch_norm)

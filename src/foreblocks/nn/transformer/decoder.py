@@ -86,8 +86,12 @@ class TransformerDecoder(BaseTransformer):
             self.config.max_seq_len if max_cache_len is None else int(max_cache_len)
         )
         layer_states: list[DecoderLayerState] = []
-        # Each logical depth needs its own cache, even when weights are reused.
+# Each logical depth needs its own cache, even when weights are reused.
         for layer_idx in range(self.config.effective_depth):
+            backend = LAYER_ATTENTION_BACKENDS.get(self.config.layer_attention(layer_idx))
+            if backend is not None and backend.uses_recurrent_state:
+                layer_states.append(DecoderLayerState.from_mapping(None))
+                continue
             attention = self._resolve_layer(layer_idx)._self_attn()
             cache = StaticKVCache(
                 batch_size=batch_size,
@@ -200,8 +204,25 @@ class TransformerDecoder(BaseTransformer):
             )
         validate_memory_padding_mask(memory, memory_key_padding_mask)
 
+        target_padding = prepared_state.target_padding(tgt_key_padding_mask, tgt)
+        if (target_padding is not None and target_padding.dtype == torch.bool
+                and target_padding.shape == tgt.shape[:2]):
+            tgt = tgt.masked_fill(target_padding.unsqueeze(-1), 0)
         x = self.input_adapter(tgt)  # [B, T, D]
-        x = self._add_input_positions(x, prepared_state.position_offset)
+        input_positions = prepared_state.position_offset
+        saved_offsets = incremental_state.get("row_position_offsets") if incremental_state is not None else None
+        if position_offset is None:
+            if cache_position is not None:
+                input_positions = prepared_state.cache_position
+            elif saved_offsets is not None:
+                input_positions = saved_offsets
+        active_rows = prepared_state.cache_update_mask
+        logical_positions = input_positions
+        if active_rows is not None and input_positions is not None:
+            input_positions = torch.as_tensor(input_positions, device=device)
+            mask = active_rows[:, None] if input_positions.ndim == 2 else active_rows
+            input_positions = torch.where(mask, input_positions, 0)
+        x = self._add_input_positions(x, input_positions)
         if self.time_encoder is not None and time_features is not None:
             time_emb = self.time_encoder(time_features)  # [B, T, D]
             if time_emb.shape[:2] == x.shape[:2]:
@@ -210,7 +231,7 @@ class TransformerDecoder(BaseTransformer):
 
         attention_residual_state = self._init_attention_residual_state(x)
         layer_mtp_targets = self._layer_mtp_targets(
-            mtp_targets, batch_size, length, tgt_key_padding_mask
+            mtp_targets, batch_size, length, target_padding
         )
         # Standard attention and linear recurrences implement causality directly.
         # Routed tokens and Informer use explicit masks with different semantics.
@@ -220,7 +241,8 @@ class TransformerDecoder(BaseTransformer):
             else self._get_layer(index).layer_attention_type
             for index in range(config.num_layers)
         )
-        if tgt_mask is None and (
+        single_cached_step = incremental_state is not None and length == 1
+        if tgt_mask is None and not single_cached_step and (
             config.informer
             or config.residual == "mod"
             or any(
@@ -233,7 +255,7 @@ class TransformerDecoder(BaseTransformer):
         # All real positions are active by default. Derive this only from the
         # caller's padding, not from the automatic Informer horizon masking.
         if active_mask is None:
-            active_mask = gateskip_active_mask_from_padding(tgt_key_padding_mask)
+            active_mask = gateskip_active_mask_from_padding(target_padding)
         if tgt_key_padding_mask is None:
             tgt_key_padding_mask = self._informer_padding_mask(
                 batch_size, length, device
@@ -303,12 +325,26 @@ class TransformerDecoder(BaseTransformer):
         x = self._finish_stack(x, trace, attention_residual_state)
         out = self.output_projection(x)  # [B, T, output_size]
 
-        if return_incremental_state:
-            if incremental_state is None:
-                incremental_state = DecoderState.from_mapping(
-                    None, num_layers=config.effective_depth
-                )
+        if incremental_state is not None:
             incremental_state["layers"] = layer_states
+            if self.pos_encoder is not None and (
+                active_rows is not None or saved_offsets is not None or position_offset is not None
+                or cache_position is not None
+            ) and length:
+                positions = torch.as_tensor(
+                    0 if logical_positions is None else logical_positions, device=device, dtype=torch.long
+                )
+                if positions.ndim == 2:
+                    start, following = positions[:, 0], positions[:, -1] + 1
+                else:
+                    start = positions.expand(batch_size)
+                    following = start + length
+                if active_rows is not None:
+                    previous = saved_offsets if saved_offsets is not None else start
+                    following = torch.where(active_rows, following, previous)
+                incremental_state["row_position_offsets"] = following
+            incremental_state["batch_size"] = batch_size
+            incremental_state.decoded_length += length
         if return_dict:
             return build_decoder_output(
                 out,
@@ -355,6 +391,9 @@ class TransformerDecoder(BaseTransformer):
         memory_key_padding_mask: torch.Tensor | None = None,
         cache_position: torch.Tensor | None = None,
         cache_update_mask: torch.Tensor | None = None,
+        *,
+        tgt_mask: torch.Tensor | None = None,
+        tgt_key_padding_mask: torch.Tensor | None = None,
     ):
         if tgt.dim() != 3 or tgt.size(1) <= 0:
             raise ValueError(
@@ -367,43 +406,34 @@ class TransformerDecoder(BaseTransformer):
         decoded_len = incremental_state.decoded_length if incremental_state else 0
         has_kv_cache = decoded_len > 0
 
-        step_tgt = tgt[:, -1:, :] if has_kv_cache else tgt
-        step_time_features = (
-            time_features[:, -1:, :]
-            if (has_kv_cache and time_features is not None)
-            else time_features
-        )
-        has_static_cache = bool(
-            incremental_state
-            and incremental_state.layers
-            and isinstance(
-                incremental_state.layers[0].self_attention.cache, StaticKVCache
-            )
-        )
-        if cache_position is None and not has_static_cache:
-            cache_position = torch.arange(
-                decoded_len,
-                decoded_len + step_tgt.size(1),
-                device=step_tgt.device,
-                dtype=torch.long,
-            )
+        if has_kv_cache:
+            if (cache_position is not None and cache_position.ndim in (1, 2)
+                    and cache_position.size(-1) == tgt.size(1)):
+                cache_position = cache_position[..., -1:]
+            tgt = tgt[:, -1:]
+            if time_features is not None:
+                time_features = time_features[:, -1:]
+            if tgt_mask is not None:
+                tgt_mask = tgt_mask[..., -1:, :]
+            if memory_mask is not None:
+                memory_mask = memory_mask[..., -1:, :]
         call_state = incremental_state
         if call_state is None and not self._wants_static_cache():
             call_state = {}
         out, next_state = self.forward(
-            step_tgt,
+            tgt,
             memory,
+            tgt_mask=tgt_mask,
+            tgt_key_padding_mask=tgt_key_padding_mask,
             memory_mask=memory_mask,
             memory_key_padding_mask=memory_key_padding_mask,
             incremental_state=call_state,
             return_incremental_state=True,
-            time_features=step_time_features,
-            position_offset=decoded_len,
+            time_features=time_features,
             cache_position=cache_position,
             cache_update_mask=cache_update_mask,
             return_dict=False,
         )
-        next_state["_decoded_len"] = decoded_len + step_tgt.size(1)
         return out, next_state
 
     def prefill(
@@ -460,7 +490,6 @@ class TransformerDecoder(BaseTransformer):
             return_dict=False,
             **kwargs,
         )
-        state["_decoded_len"] = int(state.get("_decoded_len", 0)) + tgt.size(1)
         return output, state
 
     def reorder_incremental_state(
@@ -492,10 +521,13 @@ class TransformerDecoder(BaseTransformer):
         verifier_fn=None,
         **kwargs,
     ):
+        state = DecoderState.coerce(incremental_state, num_layers=self.config.num_layers)
+        if state is None:
+            raise ValueError("speculative_decode requires an initialized incremental_state")
         return self._generation_engine.speculative_decode(
             draft_tokens,
             memory,
-            incremental_state,
+            state,
             verifier_fn=verifier_fn,
             **kwargs,
         )

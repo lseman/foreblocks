@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from copy import copy, deepcopy
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -60,13 +62,12 @@ def _safe_load_state(model: nn.Module, best_state: dict, *, verbose: bool) -> No
         model.load_state_dict(best_state)
     except RuntimeError:
         current = model.state_dict()
-        filtered = {
-            k: v
-            for k, v in best_state.items()
-            if not k.startswith(("_forecast_buffer", "_context_buffer"))
-            and k in current
-            and current[k].shape == v.shape
-        }
+        filtered = copy(best_state)
+        for key, value in best_state.items():
+            if key.startswith(("_forecast_buffer", "_context_buffer")) or key not in current:
+                del filtered[key]
+            elif key.rsplit(".", 1)[-1] != "_extra_state" and current[key].shape != value.shape:
+                del filtered[key]
         if filtered:
             if verbose:
                 dropped = len(best_state) - len(filtered)
@@ -74,12 +75,15 @@ def _safe_load_state(model: nn.Module, best_state: dict, *, verbose: bool) -> No
             model.load_state_dict(filtered, strict=False)
 
 
-def snapshot_state_dict(model: nn.Module) -> dict[str, torch.Tensor]:
-    """Return a non-aliasing CPU snapshot suitable for long-lived checkpoints."""
-    return {
-        name: tensor.detach().to(device="cpu", copy=True)
-        for name, tensor in model.state_dict().items()
-    }
+def snapshot_state_dict(model: nn.Module) -> dict:
+    """Snapshot tensor entries on CPU and retain module versions and extra state."""
+    state = model.state_dict()
+    for name, value in state.items():
+        if isinstance(value, torch.Tensor):
+            state[name] = value.detach().to(device="cpu", copy=True)
+        else:
+            state[name] = deepcopy(value)
+    return state
 
 
 def _log_arch_gradients(model: nn.Module) -> None:

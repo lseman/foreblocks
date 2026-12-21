@@ -59,6 +59,7 @@ if _TRITON_AVAILABLE:
         INTERLEAVED: tl.constexpr,
         CONJUGATE: tl.constexpr,
     ):
+        compute_dtype: tl.constexpr = tl.float64 if X.dtype.element_ty == tl.float64 else tl.float32
         pid_b = tl.program_id(0)
         pid_h = tl.program_id(1)
         pid_tb = tl.program_id(2)
@@ -68,38 +69,43 @@ if _TRITON_AVAILABLE:
             cache_t_offs = t_offs + tl.load(SEQLEN_OFFSETS + pid_b * stride_offset)
         else:
             cache_t_offs = t_offs + SEQLEN_OFFSETS
-        t_mask = (t_offs < T) & (cache_t_offs >= 0) & (cache_t_offs < TR)
+        cache_valid = (cache_t_offs >= 0) & (cache_t_offs < TR)
 
         x_base = X + pid_b * stride_xb + pid_h * stride_xh
         out_base = OUT + pid_b * stride_ob + pid_h * stride_oh
 
         if not INTERLEAVED:
             r_offs = tl.arange(0, BLOCK_R)
-            mask = t_mask[:, None] & (r_offs < R)[None, :]
+            mask = (t_offs < T)[:, None] & (r_offs < R)[None, :]
+            cache_mask = mask & cache_valid[:, None]
             cos = tl.load(
                 COS
                 + cache_t_offs[:, None] * stride_cos_t
                 + r_offs[None, :] * stride_cos_d,
-                mask=mask,
+                mask=cache_mask,
                 other=1.0,
-            ).to(tl.float32)
+            ).to(compute_dtype)
             sin = tl.load(
                 SIN
                 + cache_t_offs[:, None] * stride_sin_t
                 + r_offs[None, :] * stride_sin_d,
-                mask=mask,
+                mask=cache_mask,
                 other=0.0,
-            ).to(tl.float32)
+            ).to(compute_dtype)
             if CONJUGATE:
                 sin = -sin
 
             x0_ptr = x_base + t_offs[:, None] * stride_xt + r_offs[None, :] * stride_xd
             x1_ptr = x0_ptr + R * stride_xd
-            x0 = tl.load(x0_ptr, mask=mask, other=0.0).to(tl.float32)
-            x1 = tl.load(x1_ptr, mask=mask, other=0.0).to(tl.float32)
+            x0 = tl.load(x0_ptr, mask=mask, other=0.0).to(compute_dtype)
+            x1 = tl.load(x1_ptr, mask=mask, other=0.0).to(compute_dtype)
 
             y0 = x0 * cos - x1 * sin
             y1 = x0 * sin + x1 * cos
+
+            if IS_SEQLEN_OFFSETS_TENSOR:
+                y0 = tl.where(cache_valid[:, None], y0, x0)
+                y1 = tl.where(cache_valid[:, None], y1, x1)
 
             out0_ptr = (
                 out_base + t_offs[:, None] * stride_ot + r_offs[None, :] * stride_od
@@ -112,21 +118,22 @@ if _TRITON_AVAILABLE:
             d_offs = tl.arange(0, BLOCK_R * 2)
             d_swap = d_offs + ((d_offs + 1) % 2) * 2 - 1
             r_offs = d_offs // 2
-            mask = t_mask[:, None] & (r_offs < R)[None, :]
+            mask = (t_offs < T)[:, None] & (r_offs < R)[None, :]
+            cache_mask = mask & cache_valid[:, None]
             cos = tl.load(
                 COS
                 + cache_t_offs[:, None] * stride_cos_t
                 + r_offs[None, :] * stride_cos_d,
-                mask=mask,
+                mask=cache_mask,
                 other=1.0,
-            ).to(tl.float32)
+            ).to(compute_dtype)
             sin = tl.load(
                 SIN
                 + cache_t_offs[:, None] * stride_sin_t
                 + r_offs[None, :] * stride_sin_d,
-                mask=mask,
+                mask=cache_mask,
                 other=0.0,
-            ).to(tl.float32)
+            ).to(compute_dtype)
             if CONJUGATE:
                 sin = -sin
 
@@ -134,17 +141,19 @@ if _TRITON_AVAILABLE:
                 x_base + t_offs[:, None] * stride_xt + d_offs[None, :] * stride_xd,
                 mask=mask,
                 other=0.0,
-            ).to(tl.float32)
+            ).to(compute_dtype)
             x1 = tl.load(
                 x_base + t_offs[:, None] * stride_xt + d_swap[None, :] * stride_xd,
                 mask=mask,
                 other=0.0,
-            ).to(tl.float32)
+            ).to(compute_dtype)
             y = tl.where(
                 d_offs[None, :] % 2 == 0,
                 x0 * cos - x1 * sin,
                 x0 * cos + x1 * sin,
             )
+            if IS_SEQLEN_OFFSETS_TENSOR:
+                y = tl.where(cache_valid[:, None], y, x0)
             tl.store(
                 out_base + t_offs[:, None] * stride_ot + d_offs[None, :] * stride_od,
                 y,
@@ -177,8 +186,6 @@ def _launch_rope_bhtd(
         raise RuntimeError("Triton RoPE requires CUDA tensors")
 
     B, H, T, D = x.shape
-    if D % 2 != 0:
-        raise ValueError("RoPE head_dim must be even")
     if cos.dim() != 2 or sin.dim() != 2:
         raise ValueError("Triton RoPE expects 2D cos/sin caches")
     if cos.dtype != sin.dtype or x.dtype != cos.dtype:
@@ -201,12 +208,16 @@ def _launch_rope_bhtd(
             torch.int64,
         ):
             raise ValueError("tensor seqlen_offset must have shape [B] and int dtype")
+    elif seqlen_offset < 0:
+        raise ValueError("seqlen_offset must be nonnegative")
     elif seqlen_offset + T > TR:
         raise ValueError("cos/sin cache is shorter than seqlen_offset + T")
 
     out = x if inplace else torch.empty_like(x)
     if ro_dim < D and not inplace:
         out[..., ro_dim:].copy_(x[..., ro_dim:])
+    if x.numel() == 0 or ro_dim == 0:
+        return out
     block_t = _default_block_t(x, T) if block_t is None else block_t
     block_r = _next_power_of_2(R)
     grid = (B, H, triton.cdiv(T, block_t))

@@ -13,7 +13,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from ...utils.tensors import hard_one_hot
+from ...utils.tensors import architecture_weights, hard_one_hot
 from ..blocks.bridges import LearnedPoolingBridge
 from ..blocks.sequence import (
     ArchitectureNormalizer,
@@ -24,7 +24,7 @@ from ..blocks.transformers import (
     LightweightTransformerDecoder,
     LightweightTransformerEncoder,
 )
-from ..common.interpolation import deterministic_linear_interpolate_1d
+from ..common.interpolation import resize_memory_queries
 
 __all__ = [
     "MixedEncoder",
@@ -258,33 +258,31 @@ class MixedDecoder(nn.Module):
             self.memory_pool_bridges = None
 
     def get_decode_style_weights(self) -> torch.Tensor:
+        if self.decode_style in self.decode_style_names:
+            weights = next(self.parameters()).new_zeros(len(self.decode_style_names))
+            weights[self.decode_style_names.index(self.decode_style)] = 1
+            return weights
         tau = max(float(self.temperature), 1e-3)
-        if self.training:
-            if self.variant_gdas:
-                return F.gumbel_softmax(
-                    self.decode_style_alphas, tau=tau, hard=True, dim=0
-                )
-            return F.gumbel_softmax(
-                self.decode_style_alphas, tau=tau, hard=False, dim=0
-            )
-        probs = F.softmax(self.decode_style_alphas / tau, dim=0)
-        if self.variant_gdas:
-            return hard_one_hot(probs)
-        return probs
+        if not self.training and self.variant_gdas:
+            return hard_one_hot(self.decode_style_alphas)
+        return architecture_weights(
+            self.decode_style_alphas, tau, sample=self.training, hard=self.variant_gdas
+        )
 
     def get_decode_style_probs(self) -> torch.Tensor:
+        if self.decode_style in self.decode_style_names:
+            return self.get_decode_style_weights()
         return F.softmax(self.decode_style_alphas.detach(), dim=0)
 
     def resolve_decode_style(self) -> str:
-        probs = self.get_decode_style_probs()
-        idx = int(torch.argmax(probs).item())
+        if self.decode_style in self.decode_style_names:
+            return self.decode_style
+        idx = int(self.decode_style_alphas.argmax().item())
         return self.decode_style_names[idx]
 
     def freeze_decode_style(self, decode_style: str) -> None:
-        resolved = (
-            "informer" if str(decode_style).lower() == "informer" else "autoregressive"
-        )
-        self.decode_style = resolved
+        resolved = str(decode_style).lower()
+        self.decode_style = resolved if resolved in self.decode_style_names else "autoregressive"
         if hasattr(self, "decode_style_alphas"):
             self._parameters.pop("decode_style_alphas", None)
             try:
@@ -296,7 +294,7 @@ class MixedDecoder(nn.Module):
         ref = next(self.parameters())
         return ref.new_ones(1)
 
-    def _get_memory_query_weights(self) -> torch.Tensor | None:
+    def _get_memory_query_weights(self, *, probabilities_only: bool = False) -> torch.Tensor | None:
         if not (
             self.use_learned_memory_pooling
             and hasattr(self, "memory_query_alphas")
@@ -304,19 +302,13 @@ class MixedDecoder(nn.Module):
         ):
             return None
 
+        if not self.training and self.variant_gdas and not probabilities_only:
+            return hard_one_hot(self.memory_query_alphas)
         tau = max(float(self.temperature), 1e-3)
-        if self.training:
-            if self.variant_gdas:
-                return F.gumbel_softmax(
-                    self.memory_query_alphas, tau=tau, hard=True, dim=0
-                )
-            return F.gumbel_softmax(
-                self.memory_query_alphas, tau=tau, hard=False, dim=0
-            )
-        probs = F.softmax(self.memory_query_alphas / tau, dim=0)
-        if self.variant_gdas:
-            return hard_one_hot(probs)
-        return probs
+        return architecture_weights(
+            self.memory_query_alphas, tau, sample=self.training and not probabilities_only,
+            hard=self.variant_gdas
+        )
 
     def _build_shared_memory(
         self,
@@ -339,6 +331,11 @@ class MixedDecoder(nn.Module):
             source = source.unsqueeze(1)
 
         if self.memory_pool_bridges is not None:
+            hard_inference = self.variant_gdas and not self.training and not torch.is_grad_enabled()
+            if hard_inference:
+                chosen = int(self.memory_query_alphas.argmax().item())
+                pooled = self.memory_pool_bridges[chosen](source)
+                return self._resize_memory_queries(pooled, self.default_memory_num_queries)
             memory_weights = self._get_memory_query_weights()
             if memory_weights is None:
                 pooled = self.memory_pool_bridges[self.default_memory_query_idx](source)
@@ -346,7 +343,7 @@ class MixedDecoder(nn.Module):
                     pooled, self.default_memory_num_queries
                 )
 
-            if self.training and self.variant_gdas:
+            if self.variant_gdas and self.training:
                 chosen = int(torch.argmax(memory_weights.detach()).item())
                 pooled = self.memory_pool_bridges[chosen](source)
                 pooled = self._resize_memory_queries(
@@ -364,19 +361,7 @@ class MixedDecoder(nn.Module):
 
         return source
 
-    @staticmethod
-    def _resize_memory_queries(
-        memory: torch.Tensor, target_queries: int
-    ) -> torch.Tensor:
-        if memory.dim() != 3:
-            return memory
-        q = int(memory.size(1))
-        target = int(max(1, target_queries))
-        if q == target:
-            return memory
-        return deterministic_linear_interpolate_1d(
-            memory.transpose(1, 2), target
-        ).transpose(1, 2)
+    _resize_memory_queries = staticmethod(resize_memory_queries)
 
     def forward(
         self,
@@ -410,7 +395,7 @@ class MixedDecoder(nn.Module):
             else (
                 encoder_context
                 if encoder_context is not None
-                else torch.zeros_like(tgt[:, :1, :])
+                else tgt.new_zeros(batch_size, 1, self.latent_dim)
             )
         )
         trans_out, trans_new_state = self.transformer(

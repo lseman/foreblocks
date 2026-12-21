@@ -10,6 +10,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from darts.architecture.common.probability import routing_logits
+
 from .hardware import HardwareObjective
 from .darts_engine import compute_backward_loss
 from .edge_regularization import _add_edge_diversity_reg, _add_edge_sharpening
@@ -90,7 +92,7 @@ def compose_architecture_loss(
 
     if config.beta_darts_weight > 0.0 and arch_params:
         total_loss = total_loss + config.beta_darts_weight * sum(
-            parameter.pow(2).mean() for parameter in arch_params
+            routing_logits(parameter).square().mean() for parameter in arch_params
         )
 
     total_loss, diversity_pairs = _add_edge_diversity_reg(
@@ -121,7 +123,7 @@ def compose_architecture_loss(
             alpha = source.get("alpha")
             if not isinstance(alpha, torch.Tensor) or alpha.numel() <= 1:
                 continue
-            probs = F.softmax(alpha, dim=0)
+            probs = F.softmax(routing_logits(alpha), dim=0)
             entropy_terms.append(-(probs * torch.log(probs.clamp_min(1e-8))).sum())
 
         if entropy_terms:

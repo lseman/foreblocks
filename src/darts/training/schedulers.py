@@ -33,7 +33,7 @@ class TemperatureScheduler:
         if epoch < self.warmup_epochs:
             return self.initial_temp
 
-        anneal_span = max(total_epochs - self.warmup_epochs, 1)
+        anneal_span = max(total_epochs - self.warmup_epochs - 1, 1)
         progress = (epoch - self.warmup_epochs) / anneal_span
         progress = min(max(progress, 0.0), 1.0)
 
@@ -47,9 +47,7 @@ class TemperatureScheduler:
             "exponential": lambda: (
                 self.initial_temp
                 * np.exp(
-                    np.log(self.final_temp / self.initial_temp)
-                    / anneal_span
-                    * (epoch - self.warmup_epochs)
+                    np.log(self.final_temp / self.initial_temp) * progress
                 )
             ),
             "linear": lambda: (
@@ -72,7 +70,7 @@ class TemperatureScheduler:
         """
         if epoch < self.warmup_epochs:
             return self.initial_drnas_concentration
-        anneal_span = max(total_epochs - self.warmup_epochs, 1)
+        anneal_span = max(total_epochs - self.warmup_epochs - 1, 1)
         progress = (epoch - self.warmup_epochs) / anneal_span
         progress = min(max(progress, 0.0), 1.0)
         return (

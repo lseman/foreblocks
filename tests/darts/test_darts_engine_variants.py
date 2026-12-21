@@ -316,14 +316,17 @@ class TestGradientNormBalance(unittest.TestCase):
         )
 
         # Raw gradients are arch=2 and weight=1, so balancing scales arch by 0.5.
-        bilevel.step_architecture(
-            arch * 2.0 + weight,
-            GradScaler(enabled=False),
-            gradient_balance_params=[weight],
-            gradient_balance_epoch=1,
-        )
-
-        self.assertAlmostEqual(arch.item(), 0.9, places=6)
+        for scaler in (GradScaler(enabled=False), GradScaler("cpu", init_scale=1024)):
+            with torch.no_grad():
+                arch.fill_(1.0)
+            arch.grad = weight.grad = None
+            bilevel.step_architecture(
+                arch * 2.0 + weight,
+                scaler,
+                gradient_balance_params=[weight],
+                gradient_balance_epoch=1,
+            )
+            self.assertAlmostEqual(arch.item(), 0.9, places=6)
 
 
 class TestForwardBidirectional(unittest.TestCase):
@@ -407,3 +410,254 @@ class TestBuildEngineConfig(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_overflow_preserves_architecture_ema_and_adam_history():
+    def run(device, overflow):
+        params = [nn.Parameter(torch.tensor(1.0, device=device)) for _ in range(2)]
+        optimizer = torch.optim.Adam(params, lr=0.01, fused=device == "cuda")
+        bilevel = BilevelOptimizer(
+            arch_optimizer=optimizer, arch_scheduler=None, arch_params=params,
+            edge_arch_params=params, component_arch_params=[], use_bilevel_optimization=False,
+            train_arch_loader=None, val_loader=[], train_model_loader=[], arch_grad_ema_beta=0.8,
+        )
+        scaler = GradScaler(device, init_scale=16.0)
+        schedule = ["first", "last"] if not overflow else [
+            "raw_overflow", "first", "correction_overflow", "last"
+        ]
+        for event in schedule:
+            optimizer.zero_grad(set_to_none=True)
+            loss = params[0] * (float("inf") if event == "raw_overflow" else 2.0)
+            if event != "first":
+                loss = loss - 3 * params[1]
+            correction = None
+            if event == "correction_overflow":
+                correction = [None, params[1].new_tensor(float("inf"))]
+            bilevel.step_architecture(loss, scaler, implicit_corrections=correction)
+            scaler.update()
+        result = []
+        for param in params:
+            result.extend([param, bilevel._arch_grad_ema[id(param)], *optimizer.state[param].values()])
+        return result, scaler.get_scale()
+
+    for device in (["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"]):
+        expected, initial_scale = run(device, False)
+        actual, reduced_scale = run(device, True)
+        assert reduced_scale == initial_scale / 4
+        for left, right in zip(actual, expected, strict=True):
+            torch.testing.assert_close(left, right, rtol=0, atol=0)
+
+
+def test_implicit_correction_updates_edges_used_on_only_one_side():
+    from darts.training.perturbation_hessian import compute_implicit_arch_gradient_correction
+
+    class RoutedModel(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.weight = nn.Parameter(torch.tensor(0.0))
+            self.plus = nn.Parameter(torch.tensor(1.0))
+            self.minus = nn.Parameter(torch.tensor(1.0))
+
+        def forward(self, x):
+            edge = self.minus if self.weight < 0 else self.plus
+            return x * self.weight + edge
+
+    model = RoutedModel()
+    edges = [model.plus, model.minus]
+    x = torch.tensor(1.0)
+    corrections = compute_implicit_arch_gradient_correction(
+        model=model, loss_fn=lambda prediction, _: prediction,
+        arch_x=x, arch_y=x, arch_model_kwargs=None, train_x=x, train_y=x,
+        train_model_kwargs=None, model_params=[model.weight], arch_params=edges,
+        xi=0.2, eps=0.1, device="cpu", use_amp=False,
+    )
+    torch.testing.assert_close(torch.stack(corrections), torch.tensor([-1., 1.]))
+    optimizer = torch.optim.SGD(edges, lr=0.1)
+    bilevel = BilevelOptimizer(
+        arch_optimizer=optimizer, arch_scheduler=None, arch_params=edges,
+        edge_arch_params=edges, component_arch_params=[], use_bilevel_optimization=False,
+        train_arch_loader=None, val_loader=[], train_model_loader=[],
+    )
+    bilevel.step_architecture(model(x), GradScaler("cpu", init_scale=16),
+                              implicit_corrections=corrections)
+    torch.testing.assert_close(torch.stack(edges), torch.tensor([1., 0.9]))
+    assert model.weight.item() == 0.
+
+
+def test_stochastic_implicit_probes_match_analytical_derivative_and_rng():
+    from darts.training.perturbation_hessian import compute_implicit_arch_gradient_correction
+
+    class NoisyModel(nn.Module):
+        def __init__(self, device):
+            super().__init__()
+            self.weight = nn.Parameter(torch.tensor(1., device=device))
+            self.alpha = nn.Parameter(torch.tensor(0., device=device))
+
+        def forward(self, x):
+            noise = torch.rand((), device="cpu").to(x) + torch.rand_like(x)
+            return self.weight * x + self.alpha * (noise + self.weight * x)
+
+    for device in (["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"]):
+        model = NoisyModel(device)
+        x = torch.tensor(1., device=device)
+        torch.manual_seed(73)
+        for _ in range(2):
+            model(x)
+        expected_next = (torch.rand(()), torch.rand_like(x))
+        torch.manual_seed(73)
+        correction, = compute_implicit_arch_gradient_correction(
+            model=model, loss_fn=lambda pred, _: pred, arch_x=x, arch_y=x,
+            arch_model_kwargs=None, train_x=x, train_y=x, train_model_kwargs=None,
+            model_params=[model.weight], arch_params=[model.alpha],
+            xi=0.1, eps=0.125, device=device, use_amp=False,
+        )
+        torch.testing.assert_close(correction, x.new_tensor(-0.1))
+        torch.testing.assert_close(torch.rand(()), expected_next[0], rtol=0, atol=0)
+        torch.testing.assert_close(torch.rand_like(x), expected_next[1], rtol=0, atol=0)
+
+
+def test_implicit_probe_uses_batch_statistics_without_updating_running_buffers():
+    from darts.training.perturbation_hessian import compute_implicit_arch_gradient_correction
+
+    class NormalizedModel(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.bn = nn.BatchNorm1d(2)
+            self.alpha = nn.Parameter(torch.tensor(0.5))
+
+        def forward(self, x):
+            return self.bn(x) * self.alpha
+
+    for device in (["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"]):
+        model = NormalizedModel().to(device)
+        x = torch.tensor([[2., 1.], [4., 7.], [3., 4.]], device=device)
+        y = torch.zeros_like(x)
+        before = {k: v.clone() for k, v in model.named_buffers()}
+        correction, = compute_implicit_arch_gradient_correction(
+            model=model, loss_fn=nn.functional.mse_loss, arch_x=x + 50, arch_y=y,
+            arch_model_kwargs=None, train_x=x, train_y=y, train_model_kwargs=None,
+            model_params=[model.bn.weight], arch_params=[model.alpha], xi=0.1,
+            eps=0.01, device=device, use_amp=False,
+        )
+        # Each feature's normalized variance is approximately one.
+        torch.testing.assert_close(correction, x.new_tensor(-0.1 * 2**0.5), atol=1e-5, rtol=1e-4)
+        for k, v in model.named_buffers():
+            torch.testing.assert_close(v, before[k], rtol=0, atol=0)
+        assert model.bn.track_running_stats
+        model(x)
+        assert model.bn.num_batches_tracked.item() == 1
+
+
+def test_auxiliary_mixed_op_preserves_fair_routes_and_gradient_statistics():
+    from darts.training.perturbation_hessian import _probe_state
+
+    edge = MixedOp(8, 8, 12, ["Identity", "TimeConv"], use_hierarchical=False)
+    edge.fair_weight_sampling = True
+    edge._fair_op_queue = [1, 0]
+    x = torch.randn(2, 12, 8, requires_grad=True)
+    with _probe_state(edge):
+        result = edge(x)
+    result.sum().backward()
+    assert edge._fair_op_queue == [1, 0]
+    assert not edge.usage_counter.any()
+    assert not edge.importance_observations.any()
+    edge(x).sum().backward()
+    assert edge._fair_op_queue == [1]
+    assert edge.usage_counter.sum().item() == edge.importance_observations.sum().item() == 1
+
+
+def test_half_precision_probe_normalizes_large_and_zero_gradients():
+    from darts.training.perturbation_hessian import _perturbations
+
+    for device in (["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"]):
+        for magnitude in (0., 512.):
+            grad = torch.tensor([magnitude, -magnitude], dtype=torch.float16, device=device)
+            delta, unused = _perturbations([grad, None], 0.125, device)
+            reference = nn.functional.normalize(grad.float(), dim=0) * 0.125
+            torch.testing.assert_close(delta, reference.half())
+            assert unused is None
+
+
+def test_curvature_penalty_preserves_caller_graph_and_quadratic_derivative():
+    from darts.training.perturbation_hessian import finite_difference_hessian_penalty
+
+    class Quadratic(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.weight = nn.Parameter(torch.tensor(2.))
+            self.alpha = nn.Parameter(torch.tensor(3.))
+
+        def forward(self, x):
+            noise = torch.rand_like(x) if self.training else 0.
+            return self.alpha * (self.weight.square() * x + noise)
+
+    for device in (["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"]):
+        for training in (False, True):
+            model = Quadratic().to(device).train(training)
+            x = model.weight.new_tensor(1.)
+            base = model(x)
+            penalty = finite_difference_hessian_penalty(
+                model=model, loss_fn=lambda prediction, _: prediction, arch_loss=base,
+                arch_x=x, arch_y=x, arch_model_kwargs=None, train_x=x, train_y=x,
+                train_model_kwargs=None, model_params=[model.weight], device=device,
+                eps=0.125, use_amp=False,
+            )
+            torch.testing.assert_close(penalty, 2 * model.alpha, atol=2e-4, rtol=1e-5)
+            grad_w, grad_a = torch.autograd.grad(base + penalty, (model.weight, model.alpha))
+            torch.testing.assert_close(grad_w, 2 * model.weight * model.alpha)
+            torch.testing.assert_close(grad_a, base / model.alpha + 2, atol=2e-4, rtol=1e-5)
+
+
+def test_curvature_probe_restores_shared_modules_and_tied_slots():
+    from darts.training.perturbation_hessian import finite_difference_hessian_penalty
+
+    class SharedModel(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.first = nn.Linear(1, 1, bias=False)
+            self.alias = self.first
+            self.tied = nn.Linear(1, 1, bias=False)
+            self.tied.weight = self.first.weight
+
+        def forward(self, x):
+            assert self.first.weight is self.tied.weight
+            return self.first(x) + self.alias(x) + self.tied(x)
+
+    model = SharedModel()
+    original = model.first.weight
+    x = torch.ones(1, 1)
+    target = torch.zeros_like(x)
+    base = nn.functional.mse_loss(model(x), target)
+    penalty = finite_difference_hessian_penalty(
+        model=model, loss_fn=nn.functional.mse_loss, arch_loss=base,
+        arch_x=x, arch_y=target, arch_model_kwargs=None, train_x=x, train_y=target,
+        train_model_kwargs=None, model_params=[original], device="cpu", eps=0.25, use_amp=False,
+    )
+    assert model.first.weight is model.alias.weight is model.tied.weight is original
+    torch.testing.assert_close(penalty, torch.tensor(18.))
+    torch.testing.assert_close(torch.autograd.grad(base + penalty, original)[0], 18 * original)
+
+
+def test_amp_correction_resolves_small_fp32_linear_displacements():
+    from darts.training.perturbation_hessian import compute_implicit_arch_gradient_correction
+
+    class LinearProbe(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.projection = nn.Linear(1, 1, bias=False)
+            nn.init.ones_(self.projection.weight)
+            self.alpha = nn.Parameter(torch.ones(()))
+
+        def forward(self, x):
+            return self.alpha * self.projection(x)
+
+    for device in (["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"]):
+        model = LinearProbe().to(device)
+        x = torch.ones(1, 1, device=device)
+        correction, = compute_implicit_arch_gradient_correction(
+            model=model, loss_fn=lambda prediction, _: prediction.sum(),
+            arch_x=x, arch_y=x, arch_model_kwargs=None, train_x=x, train_y=x,
+            train_model_kwargs=None, model_params=[model.projection.weight],
+            arch_params=[model.alpha], xi=0.1, eps=1e-4, device=device, use_amp=True,
+        )
+        torch.testing.assert_close(correction, x.new_tensor(-0.1), rtol=2e-4, atol=0)

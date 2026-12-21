@@ -57,42 +57,6 @@ class SoftpickAttentionImpl:
 
             parallel_softpick_attn = load_parallel_softpick_attention()
 
-            B, T_q, _ = query.shape
-            q, k, v, _ = self.context._prepare_qkv_attention(
-                query, key, value, layer_state
-            )
-
-            if cu_seqlens is None:
-                out = parallel_softpick_attn(
-                    q,
-                    k,
-                    v,
-                    scale=self.context.scale,
-                    cu_seqlens=None,
-                    head_first=False,
-                )
-                out = out.contiguous().view(B, T_q, self.context.d_model)
-            else:
-                T_k = k.size(2)
-                q_flat = q.reshape(B * T_q, self.context.n_heads, self.context.head_dim)
-                k_flat = k.reshape(B * T_k, self.context.n_heads, self.context.head_dim)
-                v_flat = v.reshape(B * T_k, self.context.n_heads, self.context.head_dim)
-                out = parallel_softpick_attn(
-                    q_flat,
-                    k_flat,
-                    v_flat,
-                    scale=self.context.scale,
-                    cu_seqlens=cu_seqlens,
-                    head_first=True,
-                )
-                out = (
-                    out.view(B, T_q, self.context.n_heads, self.context.head_dim)
-                    .contiguous()
-                    .view(B, T_q, self.context.d_model)
-                )
-
-            return self.context.out_proj(self.context.dropout(out)), None, layer_state
-
         except Exception as e:
             warnings.warn(
                 f"[MultiAttention] SoftPick failed ({e}), falling back to standard."
@@ -108,3 +72,44 @@ class SoftpickAttentionImpl:
                 layer_state=layer_state,
                 cu_seqlens=cu_seqlens,
             )
+
+        B, T_q, _ = query.shape
+        q, k, v, q_start_pos = self.context._prepare_qkv_attention(
+            query, key, value, layer_state
+        )
+        # The kernel uses one time extent for Q, K, and V and always applies
+        # a causal mask. Cached continuations can have a longer key sequence.
+        if (
+            is_causal and not need_weights and attn_mask is None
+            and key_padding_mask is None and q.shape[2] == k.shape[2]
+            and (layer_state is None or not ("dynamic_lengths" in layer_state or "static_cache" in layer_state))
+        ):
+            try:
+                if cu_seqlens is None:
+                    out = parallel_softpick_attn(
+                        q, k, v, scale=self.context.scale, head_first=True,
+                    )
+                else:
+                    def pack(tensor):
+                        return tensor.transpose(1, 2).flatten(0, 1).unsqueeze(0)
+
+                    out = parallel_softpick_attn(
+                        pack(q), pack(k), pack(v), scale=self.context.scale,
+                        cu_seqlens=cu_seqlens, head_first=False,
+                    )
+                    out = out.reshape(B, T_q, q.size(1), -1).transpose(1, 2)
+            except Exception as e:
+                warnings.warn(
+                    f"[MultiAttention] SoftPick failed ({e}), falling back to standard."
+                )
+            else:
+                return (
+                    self.context._finalize_projected_output(out, B, T_q, query=query),
+                    None,
+                    layer_state,
+                )
+
+        return self.context._fallback_standard.forward_prepared(
+            query, q, k, v, q_start_pos, attn_mask, key_padding_mask,
+            is_causal, need_weights, layer_state, cu_seqlens,
+        )

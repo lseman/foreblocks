@@ -25,7 +25,7 @@ from foreblocks.integrations.fla.backend import (
 )
 
 
-def can_use_fla_delta_rule(
+def can_use_fla_recurrent_delta_rule(
     q: torch.Tensor,
     k: torch.Tensor,
     v: torch.Tensor,
@@ -34,11 +34,7 @@ def can_use_fla_delta_rule(
 ) -> bool:
     if os.environ.get("FOREBLOCKS_DISABLE_FLA_DELTA_RULE", "") == "1":
         return False
-    if not is_fla_available("fla.ops.delta_rule"):
-        return False
-    if not (
-        q.is_cuda and k.is_cuda and v.is_cuda and beta.is_cuda and initial_state.is_cuda
-    ):
+    if not q.is_cuda or any(t.device != q.device for t in (k, v, beta, initial_state)):
         return False
     if q.ndim != 4 or k.shape != q.shape or v.shape != q.shape:
         return False
@@ -46,11 +42,19 @@ def can_use_fla_delta_rule(
         return False
     if initial_state.shape != q.shape[:2] + (q.shape[-1], q.shape[-1]):
         return False
-    return True
+    if q.dtype not in (torch.float16, torch.bfloat16, torch.float32):
+        return False
+    if k.dtype != q.dtype or v.dtype != q.dtype or not q.numel():
+        return False
+    if beta.dtype not in (q.dtype, torch.float32) or initial_state.dtype not in (q.dtype, torch.float32):
+        return False
+    return is_fla_available("fla.ops.delta_rule")
 
 
-def can_use_fla_recurrent_delta_rule(*args, **kwargs) -> bool:
-    return can_use_fla_delta_rule(*args, **kwargs)
+def can_use_fla_delta_rule(q, k, v, beta, initial_state) -> bool:
+    return q.dtype != torch.float32 and can_use_fla_recurrent_delta_rule(
+        q, k, v, beta, initial_state
+    )
 
 
 @torch.compiler.disable
@@ -64,7 +68,8 @@ def fla_delta_rule_forward(
     *,
     recurrent: bool = False,
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    if not can_use_fla_delta_rule(q, k, v, beta, initial_state):
+    supported = can_use_fla_recurrent_delta_rule if recurrent else can_use_fla_delta_rule
+    if not supported(q, k, v, beta, initial_state):
         raise RuntimeError("FLA delta rule is not available")
     fn = fla_fused_recurrent_delta_rule() if recurrent else fla_chunk_delta_rule()
     q_fla = q.transpose(1, 2).contiguous()

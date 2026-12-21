@@ -11,9 +11,13 @@ Core API:
 
 """
 
-from typing import Any, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 import torch
+
+
+if TYPE_CHECKING:
+    from foreblocks.nn.attention.variants.standard import StandardAttentionImpl
 
 
 class AttentionOwner(Protocol):
@@ -58,7 +62,7 @@ class AttentionOwner(Protocol):
     v_up_proj: Any
     window_size: int
     attention_dilation: int
-    _fallback_standard: "AttentionImpl"
+    _fallback_standard: "StandardAttentionImpl"
     _paged_stream_decode: Any
     _triton_paged_decode: Any
 
@@ -110,7 +114,9 @@ class MultiAttentionOwner:
         self._attention = attention
 
     def __getattr__(self, name: str) -> Any:
-        return getattr(self._attention, name)
+        if name.startswith("__"):
+            raise AttributeError(name)
+        return getattr(object.__getattribute__(self, "_attention"), name)
 
 
 @runtime_checkable

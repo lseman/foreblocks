@@ -61,7 +61,8 @@ def _mean_component_mode_probs(
 
         logits = getattr(component, logits_attr, None)
         if isinstance(logits, torch.Tensor) and logits.numel() == len(mode_names):
-            probs.append(F.softmax(logits.detach(), dim=0))
+            dtype = torch.promote_types(logits.dtype, torch.float32)
+            probs.append(F.softmax(logits.detach(), dim=0, dtype=dtype))
 
     if not probs:
         return None

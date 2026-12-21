@@ -46,6 +46,7 @@ class AttentionPositionConfig:
     rope_scaling_type: RopeScaling = RopeScaling.NONE
     rope_scaling_factor: float = 1.0
     rope_original_context_length: int = 4096
+    xpos_scale_base: float | None = None
 
 
 @dataclass(frozen=True)

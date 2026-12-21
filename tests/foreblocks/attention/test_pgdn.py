@@ -341,3 +341,40 @@ def test_fused_decode_matches_recurrence_across_cache_updates(monkeypatch, lengt
         for got, want in zip((actual, *fast_state), (expected, *slow_state)):
             torch.testing.assert_close(got, want, rtol=2e-5, atol=2e-6)
     assert fused.call_count == (4 if length <= 16 else 0)
+
+
+@pytest.mark.parametrize("device", DEVICES)
+def test_failed_chunk_preserves_pgdn_memory_history_and_positions(device, monkeypatch):
+    model = PreconditionedGatedDeltaNetBackend(
+        8, 2, dropout=0, use_short_conv=True, pos_encoding_type="rope"
+    ).to(device)
+    x = torch.randn(2, 4, 8, device=device)
+    padding = torch.tensor([[False, True, False, True], [False] * 4], device=device)
+    state = {}
+    model(x, key_padding_mask=padding, layer_state=state)
+    expected_state = state.copy()
+    expected = model(x, key_padding_mask=padding, layer_state=expected_state)[0]
+    before = state.copy()
+    histories = state["pgdn_conv"].copy()
+
+    def fail(*args):
+        raise RuntimeError("output projection failed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(model.core.o_proj, "forward", fail)
+        with pytest.raises(RuntimeError, match="projection failed"):
+            model(x, key_padding_mask=padding, layer_state=state)
+    assert all(state[key] is value for key, value in before.items())
+    assert all(state["pgdn_conv"][key] is value for key, value in histories.items())
+    torch.testing.assert_close(model(x, key_padding_mask=padding, layer_state=state)[0], expected)
+    torch.testing.assert_close(state, expected_state)
+
+
+@pytest.mark.parametrize("device", DEVICES)
+def test_pgdn_chunk_retains_only_final_statistic(device):
+    model = PreconditionedGatedDeltaNetBackend(32, 4, chunk_size=64).to(device)
+    with torch.no_grad():
+        _, _, state = model(torch.randn(2, 64, 32, device=device), layer_state={})
+    _, statistic = state["pgdn_state"]
+    assert statistic.is_contiguous()
+    assert statistic.untyped_storage().nbytes() == statistic.numel() * statistic.element_size()

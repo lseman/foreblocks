@@ -15,8 +15,8 @@ Core API:
 
 import torch
 
-from foreblocks.nn.attention.cache.kv import PagedKVProvider, StaticKVCache
-from foreblocks.nn.attention.preparation.masking import align_static_chunk_mask
+from foreblocks.nn.attention.cache.kv import PagedKVProvider
+from foreblocks.nn.attention.preparation.masking import align_cache_masks, align_dense_cache_masks, normalize_blocked_mask
 from foreblocks.nn.attention.variants.base import AttentionOwner
 
 
@@ -77,10 +77,39 @@ class StandardAttentionImpl:
         layer_state=None,
         **kwargs,
     ) -> tuple[torch.Tensor, torch.Tensor | None, dict | None]:
-        del kwargs
-        B, T_q, _ = query.shape
+        cu_seqlens = kwargs.get("cu_seqlens")
         q, k, v, q_start_pos = self.context._prepare_qkv_attention(
             query, key, value, layer_state
+        )
+        return self.forward_prepared(
+            query, q, k, v, q_start_pos, attn_mask, key_padding_mask,
+            is_causal, need_weights, layer_state, cu_seqlens, kwargs.get("max_segment_length"),
+        )
+
+    def forward_prepared(
+        self, query, q, k, v, q_start_pos, attn_mask, key_padding_mask,
+        is_causal, need_weights, layer_state, cu_seqlens=None, max_segment_length=None,
+    ):
+        """Run dense attention on projections already appended to the cache."""
+        B, T_q, _ = query.shape
+        # MultiAttention has already aligned physical rows to sequence
+        # boundaries. This also covers a packed Softpick kernel fallback.
+        if cu_seqlens is not None and cu_seqlens.numel() != B + 1:
+            out = self._try_varlen(q, k, v, cu_seqlens, max_segment_length, is_causal)
+            if out is not None:
+                projected = self.context._finalize_projected_output(out, B, T_q, query=query)
+                return projected, None, layer_state
+            positions = torch.arange(B * T_q, device=q.device)
+            segments = torch.bucketize(positions, cu_seqlens[1:], right=True).view(B, T_q)
+            blocked = (segments[:, :, None] != segments[:, None, :]).unsqueeze(1)
+            if attn_mask is not None:
+                blocked = blocked | normalize_blocked_mask(
+                    attn_mask, batch_size=B, num_heads=q.size(1),
+                    query_length=T_q, key_length=T_q,
+                )
+            attn_mask = blocked
+        attn_mask, key_padding_mask = align_dense_cache_masks(
+            layer_state, q, k, q_start_pos, attn_mask, key_padding_mask
         )
         out, weights = self.context._compute_attention(
             q,
@@ -97,6 +126,42 @@ class StandardAttentionImpl:
             weights,
             layer_state,
         )
+
+    def _try_varlen(self, q, k, v, offsets, max_length, is_causal):
+        context = self.context
+        if (
+            not max_length
+            or q.dtype not in (torch.float16, torch.bfloat16)
+            or q.size(-1) > 256
+            or q.size(-1) % 8
+            or (context.training and context.dropout_p)
+            or context.use_alibi
+            or context.use_learned_temp
+            or context.use_multiscale_mask
+            or context.logit_softcap is not None
+        ):
+            return None
+        try:
+            from torch.nn.attention.varlen import varlen_attn
+        except ImportError:
+            return None
+
+        offsets = offsets.to(torch.int32)
+        packed = [tensor.transpose(1, 2).flatten(0, 1) for tensor in (q, k, v)]
+        try:
+            out = varlen_attn(
+                *packed, offsets, offsets, max_length, max_length,
+                scale=context.scale,
+                window_size=(-1, 0 if is_causal and not context.cross_attention else -1),
+                enable_gqa=q.size(1) != k.size(1),
+            )
+        except torch.OutOfMemoryError:
+            raise
+        except (RuntimeError, NotImplementedError, TypeError):
+            # PyTorch builds and devices differ in supported FlashAttention kernels.
+            return None
+        out = out.reshape(q.size(0), q.size(2), q.size(1), v.size(-1)).transpose(1, 2)
+        return context._apply_gated_attention(context._apply_subquery_norm(out))
 
     def decode(
         self,
@@ -168,47 +233,42 @@ class StandardAttentionImpl:
                 torch.any(cache.seq_len != cache.logical_seq_len).item()
             )
 
+            if need_weights and (self.context.use_attention_matching_compaction or cache_is_compacted):
+                raise RuntimeError(
+                    "attention-matching KV compaction does not support need_weights=True."
+                )
+
+            has_masks = attn_mask is not None or key_padding_mask is not None
+            if cache_is_compacted and has_masks:
+                raise RuntimeError(
+                    "attention-matching KV compaction does not support external attention masks."
+                )
+
+            # Validate against the proposed append before allocating pages or
+            # advancing any row. A rejected mask can then be corrected and retried.
+            attn_mask_norm = key_padding_mask_norm = None
+            if has_masks or need_weights:
+                increment = T_k
+                if provider.update_mask is not None:
+                    increment = provider.update_mask.to(device=q.device, dtype=torch.bool) * T_k
+                next_lengths = cache.seq_len + increment
+                total_k = int(next_lengths.max().item()) if next_lengths.numel() else 0
+                attn_mask, key_padding_mask_norm = align_cache_masks(
+                    q, total_k, next_lengths, q_start_pos, provider.update_mask,
+                    attn_mask, key_padding_mask,
+                )
+                if attn_mask is not None:
+                    attn_mask_norm = self.context._normalize_attn_mask(
+                        attn_mask, B=B, H=self.context.n_heads, T_q=T_q, T_k=total_k
+                    ).to(q.device)
+
             if need_weights:
-                if self.context.use_attention_matching_compaction or cache_is_compacted:
-                    raise RuntimeError(
-                        "attention-matching KV compaction does not support need_weights=True."
-                    )
                 k, v = provider.get_kv(k, v, kv_latent=kv_latent)
                 if cache.use_latent_cache:
                     k = self.context._restore_latent_keys(k)
-                T_k_full = k.size(2)
-                cache_kpad = (
-                    torch.arange(T_k_full, device=q.device)
-                    .view(1, T_k_full)
-                    .ge(cache.logical_seq_len.view(B, 1))
-                )
-                if key_padding_mask is not None:
-                    key_padding_mask_full = key_padding_mask.bool()
-                    if key_padding_mask_full.ndim != 2:
-                        raise ValueError(
-                            "key_padding_mask must be [B, T_k_total] for paged decode"
-                        )
-                    if key_padding_mask_full.shape[0] != B:
-                        raise ValueError(
-                            f"key_padding_mask batch dim {key_padding_mask_full.shape[0]} != B={B}"
-                        )
-                    if key_padding_mask_full.shape[1] != T_k_full:
-                        raise ValueError(
-                            f"key_padding_mask length {key_padding_mask_full.shape[1]} != total cached length {T_k_full}"
-                        )
-                    key_padding_mask_full = key_padding_mask_full | cache_kpad
-                else:
-                    key_padding_mask_full = cache_kpad
-
                 out, weights = self.context._compute_attention(
-                    q,
-                    k,
-                    v,
-                    attn_mask,
-                    key_padding_mask_full,
-                    is_causal,
-                    need_weights,
-                    q_start_pos=q_start_pos,
+                    q, k, v, attn_mask_norm, key_padding_mask_norm,
+                    is_causal, need_weights, q_start_pos=q_start_pos,
                 )
                 return (
                     self.context._finalize_projected_output(out, B, T_q, query=query),
@@ -218,39 +278,8 @@ class StandardAttentionImpl:
 
             if T_k > 0:
                 provider.append_batch(k, v, kv_latent)
-
-            total_k = cache.max_seq_len()
-            if cache_is_compacted and (
-                attn_mask is not None or key_padding_mask is not None
-            ):
-                raise RuntimeError(
-                    "attention-matching KV compaction does not support external attention masks."
-                )
-            attn_mask_norm = None
-            if attn_mask is not None:
-                attn_mask_norm = self.context._normalize_attn_mask(
-                    attn_mask,
-                    B=B,
-                    H=self.context.n_heads,
-                    T_q=T_q,
-                    T_k=total_k,
-                )
-            key_padding_mask_norm = None
-            if key_padding_mask is not None:
-                key_padding_mask_norm = key_padding_mask.bool()
-                if key_padding_mask_norm.ndim != 2:
-                    raise ValueError(
-                        "key_padding_mask must be [B, T_k_total] for paged decode"
-                    )
-                if key_padding_mask_norm.shape[0] != B:
-                    raise ValueError(
-                        f"key_padding_mask batch dim {key_padding_mask_norm.shape[0]} != B={B}"
-                    )
-                if key_padding_mask_norm.shape[1] != total_k:
-                    raise ValueError(
-                        f"key_padding_mask length {key_padding_mask_norm.shape[1]} != total cached length {total_k}"
-                    )
-
+            if not has_masks:
+                total_k = cache.max_seq_len()
             owner = self.context
             out_bhqd = None
             if (
@@ -359,49 +388,7 @@ class StandardAttentionImpl:
         q, k, v, q_start_pos = self.context._prepare_qkv_attention(
             query, key, value, layer_state
         )
-        static_cache = (
-            layer_state.get("static_cache") if isinstance(layer_state, dict) else None
-        )
-        if isinstance(static_cache, StaticKVCache):
-            capacity = k.size(2)
-            local_attention = attn_mask is not None and attn_mask.size(-1) == T_q
-            local_padding = key_padding_mask is not None and key_padding_mask.shape == (
-                B,
-                T_q,
-            )
-            if capacity != T_q and (local_attention or local_padding):
-                positions = q_start_pos[:, None] + torch.arange(T_q, device=q.device)
-                if local_attention:
-                    mask = self.context._normalize_attn_mask(
-                        attn_mask, B, q.size(1), T_q, T_q
-                    )
-                    if mask.stride(1) == 0:
-                        mask = mask[:, :1]
-                    attn_mask = align_static_chunk_mask(mask, positions, capacity)
-                if local_padding:
-                    key_padding_mask = align_static_chunk_mask(
-                        key_padding_mask, positions, capacity
-                    )
-            static_padding = torch.arange(
-                k.size(2), device=k.device, dtype=torch.long
-            ).view(1, -1) >= static_cache.lengths.view(B, 1)
-            key_padding_mask = (
-                static_padding
-                if key_padding_mask is None
-                else (key_padding_mask.bool() | static_padding)
-            )
-        out, weights = self.context._compute_attention(
-            q,
-            k,
-            v,
-            attn_mask,
-            key_padding_mask,
-            is_causal,
-            need_weights,
-            q_start_pos=q_start_pos,
-        )
-        return (
-            self.context._finalize_projected_output(out, B, T_q, query=query),
-            weights,
-            layer_state,
+        return self.forward_prepared(
+            query, q, k, v, q_start_pos, attn_mask, key_padding_mask,
+            is_causal, need_weights, layer_state,
         )

@@ -33,6 +33,7 @@ from .genotype import (
     EdgeGenotype,
     Genotype,
     TransformerGenotype,
+    _edge_endpoints,
     apply_cell_choices,
     apply_norm_choice,
 )
@@ -66,6 +67,8 @@ def _collect_layer_components(module_obj, key: str):
 
 
 def _edge_selection_weights(edge):
+    if hasattr(edge, "operation_probabilities"):
+        return edge.operation_probabilities().detach().cpu()
     if hasattr(edge, "_get_weights") and hasattr(edge, "ops"):
         try:
             routed = edge._get_weights(top_k=None)
@@ -130,8 +133,7 @@ def _extract_encoder_patch_mode(module_obj) -> str:
     logits = getattr(module_obj, "patch_alpha_logits", None)
     mode_names = getattr(module_obj, "patch_mode_names", ("direct", "patch"))
     if isinstance(logits, torch.Tensor) and logits.numel() == len(mode_names):
-        probs = F.softmax(logits.detach(), dim=0)
-        top_idx = int(torch.argmax(probs).item())
+        top_idx = int(logits.argmax().item())
         if 0 <= top_idx < len(mode_names):
             return str(mode_names[top_idx])
 
@@ -273,8 +275,7 @@ def _extract_decoder_query_mode(model_obj) -> str:
         ),
     )
     if isinstance(logits, torch.Tensor) and logits.numel() == len(names):
-        probs = F.softmax(logits.detach(), dim=0)
-        return str(names[int(torch.argmax(probs).item())])
+        return str(names[int(logits.argmax().item())])
     resolver = getattr(model_obj, "resolve_decoder_query_mode", None)
     if callable(resolver):
         try:
@@ -518,15 +519,6 @@ def _print_decomposition_choice(module: nn.Module, label: str):
         )
 
 
-def _edge_endpoints(edge_idx: int) -> tuple[int, int]:
-    """(source, target) node of the *edge_idx*-th edge in a DARTS cell."""
-    target = 1
-    while edge_idx >= target:
-        edge_idx -= target
-        target += 1
-    return edge_idx, target
-
-
 def _select_norm(model: nn.Module, prob_fn) -> str | None:
     alpha = getattr(model, "norm_alpha", None)
     if alpha is None:
@@ -543,13 +535,16 @@ def _select_norm(model: nn.Module, prob_fn) -> str | None:
 def _select_cell(cell_idx: int, cell: nn.Module) -> CellGenotype:
     edge_weights = [_edge_selection_weights(edge) for edge in cell.edges]
     edge_importance = None
+    edge_logits = None
     if (
         hasattr(cell, "edge_importance")
         and cell.edge_importance is not None
         and len(cell.edge_importance) == len(cell.edges)
     ):
         with torch.no_grad():
-            edge_importance = torch.sigmoid(cell.edge_importance.detach()).cpu().tolist()
+            logits = cell.edge_importance.detach().cpu()
+            edge_logits = logits.tolist()
+            edge_importance = torch.sigmoid(logits).tolist()
     selected_indices, op_counts = _assign_cell_edges_with_diversity(
         cell, edge_weights, edge_importance=edge_importance
     )
@@ -572,6 +567,7 @@ def _select_cell(cell_idx: int, cell: nn.Module) -> CellGenotype:
                 # Registry name, so build_op can reconstruct the op.
                 operation=edge.available_ops[top_op_idx],
                 op_weight=confidence if math.isfinite(confidence) else None,
+                importance_logit=edge_logits[edge_idx] if edge_logits is not None else None,
                 importance=(
                     float(edge_importance[edge_idx])
                     if edge_importance is not None
@@ -612,6 +608,11 @@ def _select_decoder(model: nn.Module) -> TransformerGenotype | None:
     if top_decoder is None:
         return None
     geno = TransformerGenotype(decode_style=_extract_decoder_style(decoder))
+    if getattr(decoder, "memory_pool_bridges", None) is not None:
+        idx = int(decoder.memory_query_alphas.detach().argmax().item())
+        geno.memory_pool_queries = decoder.memory_query_options[idx]
+    elif hasattr(decoder, "memory_pool_bridges") or hasattr(decoder, "memory_pool"):
+        geno.memory_pool_queries = getattr(getattr(decoder, "memory_pool", None), "num_queries", 0)
     if isinstance(top_decoder, LightweightTransformerDecoder):
         geno.self_attention_type = _extract_self_attention_type(top_decoder)
         geno.self_attention_position = _extract_self_attention_position(top_decoder)
