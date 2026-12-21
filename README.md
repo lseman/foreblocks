@@ -10,7 +10,7 @@
 [![Python Versions](https://img.shields.io/pypi/pyversions/foreblocks.svg)](https://pypi.org/project/foreblocks/)
 [![License](https://img.shields.io/github/license/lseman/foreblocks)](LICENSE)
 
-**foreBlocks** is a modular PyTorch toolkit for time-series forecasting, experiment management, and companion utilities, including configurable transformer backbones with modern attention variants such as MoBA.
+**foreBlocks** is a modular PyTorch toolkit for time-series forecasting, experiment management, and companion utilities, including configurable transformer backbones with modern attention variants such as MoBA and weight-shared looped stacks.
 
 This repository is structured as three cooperating packages, all distributed in the same `foreblocks` wheel:
 
@@ -85,6 +85,8 @@ foreblocks-studio --host 0.0.0.0 --port 8080
 ## Documentation
 
 For detailed guides, examples, and API reference:
+
+To repeat a Transformer stack without increasing its physical layer count, set `num_layers=2, loop_steps=4` (eight layer invocations with two layer slots). See the [looped transformer guide](docs/transformer.md#looped-transformers).
 
 - [Getting Started](docs/getting-started.md) - Quickstart with a minimal training loop
 - [Overview](docs/overview.md) - Architecture and mental model
