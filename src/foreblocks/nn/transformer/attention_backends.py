@@ -161,8 +161,15 @@ class LazyAttentionBackendMixin:
         module = cache.get(name)
         if module is None:
             parameter = next(owner.parameters())
-            attention = owner.config.attention_config()
-            module = build_layer_attention_backend(name, attention).to(
+            from .sequence_mixers import SEQUENCE_MIXERS, build_sequence_mixer
+
+            if name in SEQUENCE_MIXERS:
+                module = build_sequence_mixer(name, owner.config)
+            else:
+                module = build_layer_attention_backend(
+                    name, owner.config.attention_config()
+                )
+            module = module.to(
                 device=parameter.device, dtype=parameter.dtype
             )
             module.train(owner.training)

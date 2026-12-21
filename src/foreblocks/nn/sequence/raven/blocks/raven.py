@@ -271,7 +271,13 @@ class Raven(nn.Module):
                 )
 
         batch_size, q_len, _ = hidden_states.shape
-        mode = "fused_recurrent" if q_len <= 64 else self.mode
+        # The short-sequence fused recurrent path is for inference. Keep
+        # chunk GSA (with backward support) for gradient-enabled calls.
+        mode = (
+            "fused_recurrent"
+            if q_len <= 64 and not torch.is_grad_enabled()
+            else self.mode
+        )
 
         last_state = get_layer_cache(self, past_key_values)
         seqlen_offset, max_seqlen = 0, q_len
