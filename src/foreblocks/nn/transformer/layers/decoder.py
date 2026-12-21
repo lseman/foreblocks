@@ -32,6 +32,7 @@ class TransformerDecoderLayer(
 ):
     def __init__(self, config: TransformerConfig | None = None, **overrides: Any):
         config = TransformerConfig.resolve(config, **overrides)
+        config.validate_for("decoder")
         options = config.moe_options
         expert_choice = str(options.get("routing_mode", "")).lower() == "expert_choice"
         if config.use_moe and not config.informer and (
