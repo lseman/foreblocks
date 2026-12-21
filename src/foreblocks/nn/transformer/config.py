@@ -73,6 +73,8 @@ class TransformerConfig:
         ``prob_sparse``, ``frequency``, ...). ``attention_pattern`` mixes it
         with standard attention across depth: ``hybrid`` uses it for every
         layer but the last, ``3to1`` for three of every four layers.
+        Encoder sequence mixers (``mamba2``, ``mamba3``, ``raven``) also use
+        ``attention`` for backend selection, with separate ``mixer_options``.
         ``attention_options`` sets any remaining field of the nested attention
         groups by name, e.g. ``{"window_size": 128, "qk_norm": True}``.
 
@@ -124,6 +126,8 @@ class TransformerConfig:
     attention_kernel: str = "auto"
     frequency_modes: int = 32
     attention_options: Mapping[str, Any] = field(default_factory=dict)
+    # Encoder sequence mixer options, separate from attention kernel settings.
+    mixer_options: Mapping[str, Any] = field(default_factory=dict, kw_only=True)
     # Positions.
     position: Position = "rope"
     position_scale: float = 1.0
@@ -208,6 +212,8 @@ class TransformerConfig:
                 raise ValueError(
                     "blocks defines independent layers and their attention order"
                 )
+            if self.mixer_options:
+                raise ValueError("explicit blocks own their mixer_options")
             if self.variate_attention or self.moe_latent:
                 raise ValueError(
                     "explicit blocks require token attention and full-width FFNs"
@@ -215,7 +221,15 @@ class TransformerConfig:
             if any(b.residual != blocks[0].residual for b in blocks):
                 raise ValueError("all blocks must use the same residual stream layout")
             for block in blocks:
-                if self.d_model % block.mixer.heads or block.norm.eps <= 0:
+                options = block.layer_options()
+                heads = options.get("n_heads", self.n_heads)
+                eps = options.get("norm_eps", self.norm_eps)
+                unknown = (
+                    options.get("attention_options", {}).keys() - ATTENTION_OPTIONS.keys()
+                )
+                if unknown:
+                    raise ValueError("unknown attention_options: " + ", ".join(sorted(unknown)))
+                if heads <= 0 or self.d_model % heads or eps <= 0:
                     raise ValueError(
                         "each block requires heads dividing d_model and a positive norm epsilon"
                     )
@@ -223,10 +237,11 @@ class TransformerConfig:
             object.__setattr__(self, "num_layers", len(blocks))
             # Stack-level reporting and final normalization follow the last block.
             for name, value in blocks[-1].layer_options().items():
-                if name not in {"moe_options", "attention_options"}:
+                if name not in {"moe_options", "attention_options", "mixer_options"}:
                     object.__setattr__(self, name, value)
         object.__setattr__(self, "attention_options", dict(self.attention_options))
         object.__setattr__(self, "moe_options", dict(self.moe_options))
+        object.__setattr__(self, "mixer_options", dict(self.mixer_options))
         object.__setattr__(self, "quantiles", tuple(float(q) for q in self.quantiles))
         _check_positive(self, "input_size", "output_size", "d_model", "n_heads")
         _check_positive(self, "num_layers", "ff_dim", "max_seq_len")
@@ -264,7 +279,40 @@ class TransformerConfig:
         unknown = sorted(set(self.attention_options) - ATTENTION_OPTIONS.keys())
         if unknown:
             raise ValueError("unknown attention_options: " + ", ".join(unknown))
-        _check_attention_name(self.attention)
+        from .sequence_mixers import SEQUENCE_MIXERS, validate_sequence_mixer_options
+
+        mixer_names = (
+            {block.attention_name for block in self.blocks}
+            if self.blocks is not None else {self.attention}
+        )
+        for name in mixer_names:
+            _check_attention_name(name)
+        has_sequence_mixer = bool(mixer_names & SEQUENCE_MIXERS.keys())
+        if self.blocks is not None:
+            for block in self.blocks:
+                options = block.layer_options()
+                mixer_options = options.get("mixer_options", {})
+                if block.attention_name in SEQUENCE_MIXERS:
+                    validate_sequence_mixer_options(
+                        block.attention_name, mixer_options, options["n_heads"]
+                    )
+                elif mixer_options:
+                    raise ValueError("mixer_options require a registered sequence mixer")
+        elif self.attention in SEQUENCE_MIXERS:
+            validate_sequence_mixer_options(
+                self.attention, self.mixer_options, self.n_heads
+            )
+        elif self.mixer_options:
+            raise ValueError("mixer_options require a registered sequence mixer")
+        if has_sequence_mixer:
+            if self.variate_attention:
+                raise ValueError("sequence mixers do not support variate_attention")
+            if self.share_layers and self.attention_pattern != "uniform":
+                raise ValueError(
+                    "sequence mixers require uniform attention or independent layers"
+                )
+            if self.residual == "mod":
+                raise ValueError("sequence mixers do not support MoD token routing")
         _check_moe_options(self.moe_options)
         if self.gradient_checkpointing and self.residual in {"mhc", "attention"}:
             raise ValueError(
@@ -317,6 +365,15 @@ class TransformerConfig:
         ):
             raise ValueError(f"{role} stack requires {role.title()}Block descriptions")
         if role == "decoder":
+            from .sequence_mixers import SEQUENCE_MIXERS
+
+            if any(
+                self.layer_attention(i) in SEQUENCE_MIXERS
+                for i in range(self.num_layers)
+            ):
+                raise ValueError(
+                    "sequence mixers are encoder-only; decoder state is not supported"
+                )
             if self.variate_attention:
                 raise ValueError("variate_attention is only supported by the encoder")
             if self.residual == "mhc" and self.kv_cache in {"static", "paged"}:
@@ -365,10 +422,13 @@ class TransformerConfig:
             if isinstance(block, DecoderBlock):
                 changes["cross_attention"] = block.cross_attention
             for name in ("attention_options", "moe_options"):
-                changes[name] = {**getattr(self, name), **changes[name]}
+                changes[name] = {**getattr(self, name), **changes.get(name, {})}
+            changes.setdefault("mixer_options", {})
         if self.attention_pattern != "uniform":
             changes["attention"] = self.layer_attention(index)
             changes["attention_pattern"] = "uniform"
+            if changes["attention"] != self.attention:
+                changes["mixer_options"] = {}
         if dropout is not None and dropout != self.dropout:
             changes["dropout"] = dropout
         return replace(self, **changes) if changes else self
@@ -443,7 +503,12 @@ def _check_attention_name(name: str) -> None:
     from foreblocks.nn.attention.variants.registry import ATTENTION_VARIANTS
     from foreblocks.nn.transformer.attention_backends import LAYER_ATTENTION_BACKENDS
 
-    known = set(LAYER_ATTENTION_BACKENDS) | set(ATTENTION_VARIANTS.names())
+    from .sequence_mixers import SEQUENCE_MIXERS
+
+    attention_names = set(LAYER_ATTENTION_BACKENDS) | set(ATTENTION_VARIANTS.names())
+    if name in attention_names and name in SEQUENCE_MIXERS:
+        raise ValueError(f"sequence mixer {name!r} conflicts with an attention backend")
+    known = attention_names | set(SEQUENCE_MIXERS)
     if name not in known:
         raise ValueError(
             f"unknown attention {name!r}; expected one of: {', '.join(sorted(known))}"

@@ -5,22 +5,37 @@ from typing import TYPE_CHECKING
 
 from .blocks import (
     AttnRes,
+    AttentionMixer,
     MHC,
     Block,
     DecoderBlock,
+    DenseFFN,
     EncoderBlock,
     GatedDeltaNet,
     GatedDeltaNet2,
     GQA,
     LayerNorm,
+    Mamba2,
+    Mamba3,
     MoE,
+    Raven,
     Residual,
     RMSNorm,
     RoPE,
     SwiGLU,
 )
 
+from .component_registry import (
+    BLOCK_COMPONENTS,
+    BlockComponentRegistry,
+    register_block_component,
+)
+
 if TYPE_CHECKING:
+    from foreblocks.nn.transformer.sequence_mixers import (
+        SEQUENCE_MIXERS as SEQUENCE_MIXERS,
+        register_sequence_mixer as register_sequence_mixer,
+    )
     from foreblocks.models.encoder_decoder import EncoderDecoder as EncoderDecoder
     from foreblocks.nn.transformer.base import BaseTransformer as BaseTransformer
     from foreblocks.nn.transformer.config import (
@@ -53,6 +68,8 @@ if TYPE_CHECKING:
     )
 
 _EXPORTS = {
+    "SEQUENCE_MIXERS": "foreblocks.nn.transformer.sequence_mixers",
+    "register_sequence_mixer": "foreblocks.nn.transformer.sequence_mixers",
     "EncoderDecoder": "foreblocks.models.encoder_decoder",
     "TransformerConfig": "foreblocks.nn.transformer.config",
     "GenerationConfig": "foreblocks.nn.transformer.config",
@@ -71,15 +88,23 @@ _EXPORTS = {
 __all__ = [
     *_EXPORTS,
     "AttnRes",
+    "AttentionMixer",
     "MHC",
     "EncoderBlock",
     "DecoderBlock",
+    "DenseFFN",
+    "BLOCK_COMPONENTS",
+    "BlockComponentRegistry",
+    "register_block_component",
     "Block",
     "GQA",
     "GatedDeltaNet",
     "GatedDeltaNet2",
     "LayerNorm",
+    "Mamba2",
+    "Mamba3",
     "MoE",
+    "Raven",
     "Residual",
     "RMSNorm",
     "RoPE",
