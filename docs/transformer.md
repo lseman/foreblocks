@@ -12,7 +12,7 @@ ForeBlocks ships a flexible encoder-decoder transformer stack centered on `Trans
 
 The current implementation supports:
 
-- multiple attention backends, mixed across depth
+- multiple attention backends and sequence mixers, mixed across depth
 - encoder patching (shared or per-channel) and variate mixing
 - one residual policy per model: standard, GateSkip, mHC, Mixture-of-Depths, or Attention Residuals
 - MoE feedforward blocks with multiple routers and load-balancing
@@ -57,7 +57,7 @@ Live objects are constructor arguments rather than config fields:
 | Group | Settings |
 | --- | --- |
 | Shape | `input_size`, `output_size`, `d_model`, `n_heads`, `n_kv_heads`, `num_layers`, `ff_dim`, `dropout`, `activation`, `swiglu`, `max_seq_len` |
-| Attention | `attention`, `attention_pattern`, `attention_kernel`, `frequency_modes`, `attention_options` |
+| Attention / sequence mixers | `attention`, `attention_pattern`, `attention_kernel`, `frequency_modes`, `attention_options`, `mixer_options`, `blocks` |
 | Positions | `position`, `position_scale`, `rope_base`, `rope_scaling`, `rope_scaling_factor`, `time_encoding` |
 | Normalization | `norm` (`rms`/`layer`), `norm_placement` (`pre`/`post`/`sandwich`), `norm_eps`, `final_norm` |
 | Mixture of experts | `moe_experts` (0 = dense), `moe_top_k`, `moe_latent`, `moe_latent_dim`, `moe_latent_ff_dim`, `moe_aux_weight`, `moe_options` |
@@ -97,6 +97,107 @@ encoder = TransformerEncoder(
     attention_options={"window_size": 128, "qk_norm": True},
 )
 ```
+
+## Composable hybrid encoders
+
+Use `EncoderBlock` (also available as `Block`) to specify the mixer, feed-forward,
+normalization and residual components at each depth. Mix softmax attention,
+linear attention and state-space models without changing the forecasting interface:
+
+```python
+from foreblocks.nn import transformer as tf
+
+blocks = [
+    tf.EncoderBlock(tf.Mamba2(heads=4, d_state=64), tf.SwiGLU(256)),
+    tf.EncoderBlock(tf.GatedDeltaNet2(heads=4), tf.DenseFFN(256)),
+    tf.EncoderBlock(tf.Mamba3(heads=4, d_state=16), tf.SwiGLU(256)),
+    tf.EncoderBlock(
+        tf.GQA(heads=4, kv_heads=2, qk_norm=True),
+        tf.MoE(tf.SwiGLU(256), num_experts=4, top_k=2),
+        norm=tf.LayerNorm(),
+    ),
+]
+
+encoder = tf.TransformerEncoder(
+    input_size=8, d_model=128, patching="none", blocks=blocks
+)
+snapshot = encoder.config.to_dict()
+restored = tf.TransformerEncoder(tf.TransformerConfig.from_dict(snapshot))
+restored.load_state_dict(encoder.state_dict())
+```
+
+`AttentionMixer("sliding_window", heads=4, options={"window_size": 128})`
+selects an existing registered attention backend without defining another block
+class. `Raven(heads=4, slots=64, top_k=16)` selects the existing optional
+FLA-backed Raven mixer (supported GPU/FLA checkout required).
+
+Mamba-2, Mamba-3 and Raven use the existing Foreblocks implementations, with
+transformer-owned residual, norm and FFN sublayers. They default to a
+bidirectional, shared-weight mean of forward and reverse scans, appropriate
+for a full historical encoder window. Set `bidirectional=False` for
+left-to-right sequence mixing (other attention layers can still be noncausal).
+This is not a claim that the resulting hybrid achieves state-of-the-art
+forecasting accuracy without benchmarking.
+
+For a uniform or patterned encoder, the flat API remains available:
+
+```python
+encoder = tf.TransformerEncoder(
+    input_size=8, d_model=128, n_heads=4, num_layers=4,
+    attention="mamba2", attention_pattern="3to1",
+    mixer_options={"d_state": 64, "bidirectional": True},
+)
+```
+
+`mixer_options` is reserved for sequence mixers, not attention kernels;
+explicit blocks specify their own options. Sequence mixers omit padded tokens
+from scans and return zero mixer updates at those positions. Mixed batches with
+padding use per-example compacted scans; the unpadded path is batched. Arbitrary
+pairwise attention masks, decoder/incremental state, variate-axis mixing and
+Mixture-of-Depths token routing are not supported by these adapters. The model
+still carries residual streams and one residual policy across depth as before.
+Explicit blocks remain independent layers.
+
+### Register a new component
+
+`BLOCK_COMPONENTS.names("mixer")` lists the declarative mixer descriptions;
+the other categories are `ffn`, `norm` and `residual`. Register a frozen
+dataclass and a translator returning that category's layer options. Registered
+names are serialized as `kind`; register custom types before deserializing.
+Nested dataclasses can provide a custom `decode(values)` callback.
+
+A custom sequence mixer can also register its construction factory. The factory
+receives the resolved per-layer `TransformerConfig` and `mixer_options` (except
+`bidirectional`, which is handled by the adapter); it returns an `nn.Module`
+mapping `[B,T,D]` to the same shape, without an outer residual connection.
+For example:
+
+```python
+from dataclasses import dataclass
+from torch import nn
+from foreblocks.nn import transformer as tf
+
+@dataclass(frozen=True)
+class CustomMixer:
+    heads: int = 1
+
+tf.register_sequence_mixer(
+    "custom_mixer", lambda config: nn.Linear(config.d_model, config.d_model)
+)
+tf.register_block_component(
+    "mixer", CustomMixer,
+    lambda spec: {
+        "attention": "custom_mixer", "n_heads": spec.heads,
+        "n_kv_heads": None, "position": "none",
+    },
+)
+
+block = tf.EncoderBlock(CustomMixer(), tf.SwiGLU(128))
+```
+
+The linear example only illustrates the extension interface. FFN, normalization
+and residual descriptions translate to the existing runtime policies; introducing
+a completely new policy also requires implementing its runtime builder.
 
 ## Residual policies
 
