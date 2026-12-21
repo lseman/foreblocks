@@ -22,6 +22,7 @@ override kwargs that :class:`ArchitectureConverter` accepts.
 
 from __future__ import annotations
 
+import copy
 import json
 from dataclasses import asdict, dataclass, field
 from typing import Any
@@ -56,6 +57,7 @@ class EdgeGenotype:
     operation: str
     op_weight: float | None = None
     importance: float = 1.0
+    importance_logit: float | None = None
 
 
 @dataclass
@@ -77,6 +79,7 @@ class TransformerGenotype:
     cross_attention_type: str | None = None
     cross_attention_position: str | None = None
     decode_style: str | None = None
+    memory_pool_queries: int | None = None  # Zero disables pooling. None uses the template.
 
 
 @dataclass
@@ -157,6 +160,15 @@ def resolve_op_name(name: str) -> str:
     )
 
 
+def _edge_endpoints(edge_idx: int) -> tuple[int, int]:
+    """(source, target) node of the *edge_idx*-th edge in a DARTS cell."""
+    target = 1
+    while edge_idx >= target:
+        edge_idx -= target
+        target += 1
+    return edge_idx, target
+
+
 def apply_cell_choices(
     model: nn.Module, cells: list[CellGenotype], *, reuse_trained_ops: bool
 ) -> None:
@@ -172,7 +184,10 @@ def apply_cell_choices(
             f"{len(model.cells)} — build the mixed model with the "
             "same num_cells as the search that produced this genotype."
         )
-    for cell, cell_geno in zip(model.cells, cells):
+    ordered_cells = sorted(cells, key=lambda item: item.cell_idx)
+    for idx, (cell, cell_geno) in enumerate(zip(model.cells, ordered_cells)):
+        if cell_geno.cell_idx != idx or cell_geno.num_nodes != cell.num_nodes:
+            raise ValueError(f"genotype cell index or node count does not match cell {idx}")
         if len(cell.edges) != len(cell_geno.edges):
             raise ValueError(
                 f"cell {cell_geno.cell_idx} has {len(cell_geno.edges)} "
@@ -180,7 +195,11 @@ def apply_cell_choices(
                 f"{len(cell.edges)} — num_nodes must match."
             )
         new_edges = nn.ModuleList()
-        for edge, edge_geno in zip(cell.edges, cell_geno.edges):
+        ordered_edges = sorted(cell_geno.edges, key=lambda item: item.edge_idx)
+        for edge_idx, (edge, edge_geno) in enumerate(zip(cell.edges, ordered_edges)):
+            if (edge_geno.edge_idx != edge_idx or
+                    (edge_geno.source, edge_geno.target) != _edge_endpoints(edge_idx)):
+                raise ValueError(f"genotype topology does not match cell {idx} edge {edge_idx}")
             name = resolve_op_name(edge_geno.operation)
             if reuse_trained_ops:
                 if name not in edge.available_ops:
@@ -192,9 +211,24 @@ def apply_cell_choices(
                 op = edge.ops[edge.available_ops.index(name)]
             else:
                 op = build_op(name, edge.input_dim, edge.latent_dim, edge.seq_length)
-            new_edges.append(FixedOp(op))
+                op.to(next(edge.parameters())).train(edge.training)
+            fixed_edge = FixedOp(op)
+            fixed_edge.training = edge.training
+            new_edges.append(fixed_edge)
+        if not reuse_trained_ops:
+            values = []
+            for record in ordered_edges:
+                if record.importance_logit is not None:
+                    values.append(record.importance_logit)
+                else:
+                    # Older genotypes stored only sigmoid probabilities.
+                    values.append(torch.logit(torch.tensor(record.importance, dtype=torch.float64),
+                                              eps=1e-15).item())
+            with torch.no_grad():
+                cell.edge_importance.copy_(cell.edge_importance.new_tensor(values))
+        cell._invalidate_edge_routing()
         cell.edges = new_edges
-        cell.selected_edge_specs = [asdict(e) for e in cell_geno.edges]
+        cell.selected_edge_specs = [asdict(e) for e in ordered_edges]
         cell.selected_op_distribution = dict(cell_geno.op_distribution)
 
 
@@ -227,7 +261,7 @@ def build_model_from_genotype(mixed_model: nn.Module, genotype: Genotype) -> nn.
     discrete choices onto it. Returns a new, discretized model; does not
     train it further.
     """
-    new_model = mixed_model
+    new_model = copy.deepcopy(mixed_model)
 
     if hasattr(new_model, "cells"):
         apply_cell_choices(new_model, genotype.cells, reuse_trained_ops=False)
@@ -269,6 +303,7 @@ def build_model_from_genotype(mixed_model: nn.Module, genotype: Genotype) -> nn.
             ),
             ffn_mode=_or_none(genotype.decoder.ffn_mode),
             decode_style=_or_none(genotype.decoder.decode_style),
+            memory_pool_queries=genotype.decoder.memory_pool_queries,
         ).to(device)
 
     if genotype.decoder_query_mode is not None and hasattr(

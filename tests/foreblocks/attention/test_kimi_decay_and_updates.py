@@ -120,3 +120,72 @@ def test_low_precision_gate_exp_uses_float32_intermediates(dtype):
     torch.testing.assert_close(alpha, torch.full_like(alpha, 0.1))
     alpha.float().sum().backward()
     assert model.A_log.grad.isfinite().all()
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
+def test_kimi_autocast_retains_fp32_state_range():
+    torch.manual_seed(83)
+    model = _KDA_Fast(8, 2, shortconv_mode="off", chunk_size=0).cuda()
+    x = torch.randn(2, 3, 8, device="cuda", requires_grad=True)
+    state = torch.full((2, 2, 4, 4), 1e7, device="cuda", requires_grad=True)
+    with torch.autocast("cuda", dtype=torch.float16):
+        output, next_state = model(x, state)
+    assert next_state.dtype == torch.float32
+    assert next_state.abs().max() > torch.finfo(torch.float16).max
+    assert output.isfinite().all() and next_state.isfinite().all()
+    grad, = torch.autograd.grad(next_state.sum(), state)
+    assert grad.isfinite().all() and grad.abs().max() > 0
+
+
+@pytest.mark.parametrize("chunk_size", [0, 64])
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
+def test_kimi_fla_retains_wider_state_on_padding(chunk_size, monkeypatch):
+    from unittest.mock import Mock
+
+    from foreblocks.integrations.fla.backend import is_fla_available
+    from foreblocks.nn.attention.algorithms.linear import kimi
+
+    if not is_fla_available("fla.ops.kda"):
+        pytest.skip("requires FLA KDA")
+    fused = Mock(wraps=kimi.fla_kda_forward)
+    monkeypatch.setattr(kimi, "fla_kda_forward", fused)
+    model = _KDA_Fast(64, 2, shortconv_mode="off", chunk_size=chunk_size).cuda().half()
+    x = torch.zeros(1, 3, 64, device="cuda", dtype=torch.float16)
+    state = torch.full((1, 2, 32, 32), 1e6, device="cuda")
+    padding = torch.ones(1, 3, device="cuda", dtype=torch.bool)
+    with torch.no_grad():
+        _, final = model(x, state=state, padding_mask=padding)
+    fused.assert_called_once()
+    torch.testing.assert_close(final, state)
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+@pytest.mark.parametrize("backend,state_key,conv_key", [
+    ("kimi", "S", "kimi_conv"),
+    ("gated_delta", "gdn_state", "gdn_conv"),
+    ("gated_deltanet2", "gdn2_state", "gdn2_conv"),
+])
+def test_empty_delta_chunk_preserves_stream(device, backend, state_key, conv_key):
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("requires CUDA")
+    from foreblocks.nn.attention.algorithms.linear import ModernLinearAttention
+
+    model = ModernLinearAttention(32, 2, backend=backend, chunk_size=4, dropout=0).to(device)
+    x = torch.randn(2, 3, 32, device=device)
+    empty = x[:, :0].detach().requires_grad_()
+    initial = {}
+    y = model(empty, empty, empty, is_causal=True, layer_state=initial)[0]
+    assert y.shape == empty.shape
+    assert initial[state_key].count_nonzero() == 0
+    assert torch.autograd.grad(y.sum(), empty)[0].shape == empty.shape
+    with torch.no_grad():
+        prefix = initial
+        model(x, x, x, is_causal=True, layer_state=prefix)
+        resumed = prefix.copy()
+        model(empty, empty, empty, is_causal=True, layer_state=resumed)
+        assert resumed[state_key] is prefix[state_key]
+        for name, history in prefix[conv_key].items():
+            assert resumed[conv_key][name] is history
+        expected = model(x, x, x, is_causal=True, layer_state=prefix)[0]
+        actual = model(x, x, x, is_causal=True, layer_state=resumed)[0]
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)

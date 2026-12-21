@@ -12,6 +12,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from darts.architecture.common.probability import routing_logits
+
 from ..utils.tensors import as_probability_vector as default_as_probability_vector
 
 
@@ -39,6 +41,7 @@ class ArchitectureRegularizer:
         self.reg_types = reg_types
         self.weights = weights or [1.0] * len(reg_types)
         self._as_probability_vector = as_probability_vector_fn
+        self._efficiency_costs = {}
         if len(self.reg_types) != len(self.weights):
             raise ValueError(
                 "Number of regularization weights must match regularization types"
@@ -119,15 +122,19 @@ class ArchitectureRegularizer:
 
     def _iter_arch_probs(self, arch_params: list[torch.Tensor]):
         for param in arch_params:
-            if param.dim() >= 1:
-                yield F.softmax(param.view(-1, param.size(-1)), dim=-1)
+            if param.dim() >= 1 and param.size(-1) > 0:
+                logits = routing_logits(param)
+                yield F.softmax(logits.reshape(-1, param.size(-1)), dim=-1)
 
     def _entropy_regularization(self, arch_params: list[torch.Tensor]) -> torch.Tensor:
         """Entropy regularization to encourage exploration."""
         total_entropy = self._zero_on_arch_device(arch_params)
         for probs in self._iter_arch_probs(arch_params):
             entropy = -(probs * torch.log(probs + 1e-8)).sum(dim=-1).mean()
-            total_entropy = total_entropy + 1.0 - entropy / np.log(probs.size(-1))
+            if probs.size(-1) > 1:
+                total_entropy = total_entropy + 1.0 - entropy / np.log(probs.size(-1))
+            else:
+                total_entropy = total_entropy + entropy * 0.0
         return total_entropy
 
     def _kl_divergence_regularization(
@@ -152,19 +159,24 @@ class ArchitectureRegularizer:
             total_l2 = total_l2 + torch.norm(param, p=2)
         return total_l2
 
+    def _module_probabilities(self, module):
+        if hasattr(module, "operation_probabilities"):
+            return module.operation_probabilities()
+        if hasattr(module, "get_alphas") and not hasattr(module, "edges"):
+            alphas = module.get_alphas()
+            if isinstance(alphas, torch.Tensor) and alphas.numel():
+                return self._as_probability_vector(alphas)
+        return None
+
     def _diversity_regularization(self, model: nn.Module) -> torch.Tensor:
         """Encourage diversity across different parts of the architecture."""
         diversity_loss = self._zero_on_model_device(model)
 
         all_weights = []
         for module in model.modules():
-            if hasattr(module, "get_alphas"):
-                try:
-                    alphas = module.get_alphas()
-                    if alphas.numel() > 0:
-                        all_weights.append(self._as_probability_vector(alphas))
-                except Exception:
-                    continue
+            probs = self._module_probabilities(module)
+            if probs is not None:
+                all_weights.append(probs)
 
         if len(all_weights) >= 2:
             for i in range(len(all_weights)):
@@ -213,16 +225,17 @@ class ArchitectureRegularizer:
         }
 
         for module in model.modules():
-            if hasattr(module, "get_alphas") and hasattr(module, "available_ops"):
-                try:
-                    alphas = module.get_alphas()
-                    probs = self._as_probability_vector(alphas)
-                    for i, op_name in enumerate(module.available_ops):
-                        if i < len(probs):
-                            cost = op_costs.get(op_name, 0.5)
-                            efficiency_loss = efficiency_loss + probs[i] * cost
-                except Exception:
-                    continue
+            if hasattr(module, "available_ops"):
+                probs = self._module_probabilities(module)
+                if probs is not None:
+                    names = tuple(module.available_ops)
+                    key = (names, probs.device, probs.dtype)
+                    if key not in self._efficiency_costs:
+                        with torch.inference_mode(False):
+                            self._efficiency_costs[key] = probs.new_tensor(
+                                [op_costs.get(name, 0.5) for name in names]
+                            )
+                    efficiency_loss = efficiency_loss + (probs * self._efficiency_costs[key]).sum()
 
         return efficiency_loss
 

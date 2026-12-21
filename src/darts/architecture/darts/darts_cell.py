@@ -15,6 +15,7 @@ import torch.nn.functional as F
 
 from ..blocks.primitives import RMSNorm
 from ..common.interpolation import deterministic_linear_interpolate_1d
+from ..common.probability import routing_logits
 from .mixed_op import MixedOp
 
 __all__ = ["DARTSCell"]
@@ -128,6 +129,7 @@ class DARTSCell(nn.Module):
         self._edge_indices = self._precompute_edge_indices()
         self._edge_routing: tuple[tuple[tuple[int, int], ...], ...] | None = None
         self._edge_routing_training: bool | None = None
+        self._cached_eval_route_key = None
         self.register_load_state_dict_post_hook(self._invalidate_edge_routing)
 
     def _select_operations(self, selected_ops):
@@ -175,7 +177,10 @@ class DARTSCell(nn.Module):
 
     def set_progressive_stage(self, stage: str) -> bool:
         """Set progressive stage and rebuild edge search spaces if needed."""
-        target_ops = self._ops_for_stage(stage)
+        return self.restore_search_space(stage, self._ops_for_stage(stage))
+
+    def restore_search_space(self, stage: str, target_ops: list[str]) -> bool:
+        """Apply an exact candidate pool, including pools created before scheduling."""
         needs_update = stage != self.progressive_stage or target_ops != list(
             self.available_ops
         )
@@ -183,29 +188,10 @@ class DARTSCell(nn.Module):
             return False
 
         self.progressive_stage = stage
-        self.available_ops = target_ops
+        self.available_ops = list(target_ops)
 
         for edge in self.edges:
-            edge_param = next(edge.parameters(), None)
-            edge_device = edge_param.device if edge_param is not None else None
-            edge_dtype = edge_param.dtype if edge_param is not None else None
-
-            edge.available_ops = list(target_ops)
-            if hasattr(edge, "_init_hierarchical_search"):
-                edge._init_hierarchical_search()
-            elif hasattr(edge, "_init_flat_search"):
-                edge._init_flat_search()
-            if hasattr(edge, "_profile_flops"):
-                edge._profile_flops()
-
-            if edge_device is not None:
-                edge.to(device=edge_device, dtype=edge_dtype)
-
-            edge.fallback_idx = (
-                edge.available_ops.index("Identity")
-                if "Identity" in edge.available_ops
-                else 0
-            )
+            edge.set_candidate_operations(target_ops)
 
         self._invalidate_edge_routing()
         return True
@@ -297,7 +283,9 @@ class DARTSCell(nn.Module):
     def prepare_edge_routing(self) -> None:
         """Resolve discrete incoming-edge topology outside the hot forward path."""
         with torch.no_grad():
-            scores = torch.sigmoid(self.edge_importance.detach()).cpu().tolist()
+            logits = self.edge_importance.detach().cpu()
+            scores = logits.double().sigmoid().tolist()
+            rank_scores = logits.tolist()
 
         if self.training and self.edges and getattr(self.edges[0], "op_gdas", False):
             gate_threshold = max(0.12, min(0.25, sum(scores) / max(len(scores), 1)))
@@ -307,7 +295,7 @@ class DARTSCell(nn.Module):
         routing: list[tuple[tuple[int, int], ...]] = []
         for node_idx in range(1, self.num_nodes):
             candidates = [
-                (scores[edge_idx], edge_idx, input_idx)
+                (rank_scores[edge_idx], edge_idx, input_idx)
                 for input_idx in range(node_idx)
                 for edge_idx in [self._get_edge_index(node_idx, input_idx)]
                 if scores[edge_idx] > gate_threshold
@@ -323,6 +311,15 @@ class DARTSCell(nn.Module):
             )
         self._edge_routing = tuple(routing)
         self._edge_routing_training = self.training
+        self._cached_eval_route_key = self._eval_route_key() if not self.training else None
+
+    def _eval_route_key(self):
+        if torch.is_inference(self.edge_importance):
+            return None
+        return (
+            id(self.edge_importance), self.edge_importance._version,
+            self.edge_importance.dtype, self._max_in_edges_for_node(self.num_nodes - 1),
+        )
 
     def _invalidate_edge_routing(self, *_args) -> None:
         """Discard topology derived from parameters that may have changed."""
@@ -440,6 +437,19 @@ class DARTSCell(nn.Module):
         residual_weight = torch.sigmoid(self.residual_weights[node_idx])
         return residual_weight * node_output + (1 - residual_weight) * residual_input
 
+    def _sample_cell_routes(self) -> dict[int, tuple[torch.Tensor, int]]:
+        """Resolve independent CUDA choices in one host transfer per cell."""
+        active = [
+            (idx, self.edges[idx]) for incoming in self._edge_routing for idx, _ in incoming
+            if isinstance(self.edges[idx], MixedOp) and self.edges[idx].op_gdas
+            and not self.edges[idx].fair_weight_sampling
+        ]
+        if len(active) < 2:
+            return {}
+        probabilities = [edge.sample_gdas_probabilities() for _, edge in active]
+        indices = torch.stack([p.detach().argmax() for p in probabilities]).tolist()
+        return {idx: (p, choice) for (idx, _), p, choice in zip(active, probabilities, indices)}
+
     def forward(self, x):
         """Enhanced forward pass with progressive search"""
         if not isinstance(x, torch.Tensor):
@@ -447,11 +457,18 @@ class DARTSCell(nn.Module):
 
         x_proj = self.input_proj(x)
         nodes = [x_proj]
-        if self._edge_routing is None or self._edge_routing_training != self.training:
+        # Training refreshes at architecture-update boundaries. In evaluation,
+        # also track changes to the importance parameter and the effective budget.
+        stale_eval = not self.training and (
+            getattr(self, "_cached_eval_route_key", None) is None
+            or self._cached_eval_route_key != self._eval_route_key()
+        )
+        if self._edge_routing is None or self._edge_routing_training != self.training or stale_eval:
             self.prepare_edge_routing()
         _edge_weights = torch.sigmoid(self.edge_importance)  # tracked for backprop
         residual_pattern = self._get_residual_pattern_weights()
 
+        selections = self._sample_cell_routes() if self.training and x_proj.is_cuda else {}
         for node_idx in range(1, self.num_nodes):
             node_inputs, edge_indices = [], []
             selected_edges = self._edge_routing[node_idx - 1]
@@ -474,13 +491,14 @@ class DARTSCell(nn.Module):
 
             for edge_idx, input_idx, edge_weight in candidate_edges:
                 edge = self.edges[edge_idx]
+                kwargs = {"gdas_selection": selections[edge_idx]} if edge_idx in selections else {}
                 # Use gradient checkpointing if enabled
                 if self.training and self.use_checkpoint:
                     out = torch.utils.checkpoint.checkpoint(
-                        edge, nodes[input_idx], use_reentrant=False
+                        edge, nodes[input_idx], use_reentrant=False, **kwargs
                     )
                 else:
-                    out = edge(nodes[input_idx])
+                    out = edge(nodes[input_idx], **kwargs)
 
                 # Apply edge weight
                 out = out * edge_weight
@@ -541,7 +559,7 @@ class DARTSCell(nn.Module):
 
         # Add aggregation entropy if using weighted aggregation
         if self.agg_weights is not None:
-            probs = F.softmax(self.agg_weights, dim=0)
+            probs = F.softmax(routing_logits(self.agg_weights), dim=0)
             agg_entropy = -(probs * torch.log(probs + 1e-8)).sum()
             total -= 0.005 * agg_entropy
 

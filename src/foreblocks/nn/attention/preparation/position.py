@@ -90,8 +90,12 @@ class _AttentionPositions:
         table_length = None
         if cache is not None and self.rotary_emb.scale is None:
             table_length = cache.max_cache_len
+        xpos_center = None
+        if layer_state is not None and self.rotary_emb.scale is not None:
+            # Stored keys retain the scale used at insertion across decode steps.
+            xpos_center = layer_state.setdefault("xpos_center", k.size(-2) // 2)
         return self._apply_rope(
-            q, k, seqlen_offset=seqlen_offset, table_length=table_length
+            q, k, seqlen_offset=seqlen_offset, table_length=table_length, xpos_center=xpos_center
         )
 
     def _sype_position_transform(
@@ -130,22 +134,27 @@ class _AttentionPositions:
         k: torch.Tensor,
         seqlen_offset=0,
         table_length=None,
+        xpos_center=None,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         from foreblocks.nn.embeddings.rotary import (
             apply_rotary_emb,  # keep as-is for API compatibility
         )
 
-        B, H, T, D = q.shape
+        span = max(q.size(-2), k.size(-2))
         if table_length is not None:
             max_len = table_length
         elif isinstance(seqlen_offset, int):
-            max_len = T + seqlen_offset
+            max_len = span + seqlen_offset
         else:
-            max_len = T + int(seqlen_offset.max().item())
+            # Rank-two positions already specify each token individually.
+            extent = 1 if seqlen_offset.ndim == 2 else span
+            max_len = extent + int(seqlen_offset.max().item()) if seqlen_offset.numel() else span
 
         # Update cached cos/sin up to max_len
         self.rotary_emb._update_cos_sin_cache(
             max_len,
+            grow=table_length is None,
+            xpos_center=xpos_center,
             device=q.device,
             dtype=q.dtype,
         )
@@ -156,10 +165,21 @@ class _AttentionPositions:
         else:
             cos_k, sin_k = self.rotary_emb._cos_k_cached, self.rotary_emb._sin_k_cached
 
+        if isinstance(seqlen_offset, torch.Tensor) and seqlen_offset.ndim == 2:
+            from foreblocks.nn.embeddings.rotary import apply_rotary_emb_torch
+
+            # StaticKVCache.update validates writes before committing them.
+            idx = seqlen_offset.clamp(0, max_len - 1)
+            return (
+                apply_rotary_emb_torch(q.transpose(1, 2), cos_q[idx], sin_q[idx],
+                                       self.rotary_emb.interleaved).transpose(1, 2),
+                apply_rotary_emb_torch(k.transpose(1, 2), cos_k[idx], sin_k[idx],
+                                       self.rotary_emb.interleaved).transpose(1, 2),
+            )
+
         use_triton_rope = (
             q.is_cuda
             and k.is_cuda
-            and (not bool(self.rotary_emb.interleaved))
             and cos_q.dim() == 2
             and sin_q.dim() == 2
             and cos_k.dim() == 2
@@ -168,13 +188,13 @@ class _AttentionPositions:
         if use_triton_rope:
             try:
                 if cos_k is cos_q and sin_k is sin_q:
-                    # Common path (no rotary scale): one fused launch does q and k
                     q_tr, k_tr = triton_apply_rope(
                         q,
                         k,
                         cos_q,
                         sin_q,
                         seqlen_offset=seqlen_offset,
+                        interleaved=self.rotary_emb.interleaved,
                     )
                 else:
                     # Scaled RoPE: different cos/sin for k. Use the dedicated
@@ -188,6 +208,7 @@ class _AttentionPositions:
                         cos_k,
                         sin_k,
                         seqlen_offset=seqlen_offset,
+                        interleaved=self.rotary_emb.interleaved,
                     )
                 return q_tr, k_tr
             except Exception:

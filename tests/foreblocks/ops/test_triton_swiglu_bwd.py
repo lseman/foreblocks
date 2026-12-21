@@ -52,10 +52,11 @@ def test_gradcheck_float32():
     from foreblocks.kernels.activations.swiglu import TritonSwiGLUGate
 
     B, T, D = 1, 2, 16
+    torch.manual_seed(42)
     a = torch.randn(B, T, D, device="cuda", dtype=torch.float32, requires_grad=True)
     b = torch.randn(B, T, D, device="cuda", dtype=torch.float32, requires_grad=True)
     assert torch.autograd.gradcheck(
-        TritonSwiGLUGate.apply, (a, b), eps=1e-3, atol=1e-2, fast_mode=True
+        TritonSwiGLUGate.apply, (a, b), eps=1e-3, atol=1e-2, fast_mode=False
     )
 
 

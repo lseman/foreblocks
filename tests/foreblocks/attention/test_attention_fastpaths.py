@@ -1,5 +1,6 @@
 """Cached SDPA and registered causal backends retain eager semantics."""
 
+from contextlib import nullcontext
 from unittest.mock import patch
 
 import pytest
@@ -530,3 +531,541 @@ def test_fused_attention_softmax_handles_blocked_and_nonfinite_rows(dtype, monke
         expected = softmax.attention_softmax(scores, dtype)
     torch.testing.assert_close(actual, expected, equal_nan=True)
     assert torch.count_nonzero(actual[0]) == 0
+
+
+def test_masked_flash_fallback_keeps_broadcast_storage(monkeypatch):
+    from foreblocks.nn.attention.execution.backends import _flash_attention_runner
+
+    torch.manual_seed(7)
+    q = torch.randn(2, 4, 13, 8, requires_grad=True)
+    kv = torch.randn(2, 2, 17, 8, requires_grad=True)
+    padding = torch.rand(2, 1, 1, 17) > 0.5
+    blocked = padding.expand(2, 4, 13, 17)
+    sdpa = torch.nn.functional.scaled_dot_product_attention
+    expected = sdpa(q, kv, kv, attn_mask=~blocked, enable_gqa=True)
+
+    def check_mask(*args, attn_mask, **kwargs):
+        assert attn_mask.shape == (2, 1, 1, 17)
+        return sdpa(*args, attn_mask=attn_mask, **kwargs)
+
+    monkeypatch.setattr(torch.nn.functional, "scaled_dot_product_attention", check_mask)
+    actual = _flash_attention_runner(q, kv, kv, attention_mask=blocked)
+    torch.testing.assert_close(actual, expected)
+    for a, b in zip(
+        torch.autograd.grad(actual.sum(), (q, kv)),
+        torch.autograd.grad(expected.sum(), (q, kv)),
+    ):
+        torch.testing.assert_close(a, b)
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+@pytest.mark.parametrize("latent", [False, True])
+def test_paused_dynamic_cache_matches_independent_rows_and_gradients(device, latent):
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("requires CUDA")
+    torch.manual_seed(52)
+    model = (
+        MultiAttention(
+            AttentionConfig.from_legacy_kwargs(
+                d_model=16,
+                n_heads=4,
+                n_kv_heads=2,
+                dropout=0,
+                use_mla=latent,
+                use_paged_cache=False,
+                pos_encoding_type="rope",
+                attn_implementation="sdpa",
+            )
+        )
+        .to(device)
+        .eval()
+    )
+    x = torch.randn(2, 6, 16, device=device, requires_grad=True)
+    state = {}
+    model(x[:, :2], is_causal=True, layer_state=state)
+    state["cache_update_mask"] = torch.tensor([True, False], device=device)
+    model(x[:, 2:4], is_causal=True, layer_state=state)
+    del state["cache_update_mask"]
+    actual = model(x[:, 4:], is_causal=True, layer_state=state)[0]
+    reference = torch.cat(
+        [model(seq, is_causal=True)[0][:, -2:] for seq in (x[:1], x[1:, [0, 1, 4, 5]])]
+    )
+    torch.testing.assert_close(actual, reference, atol=1e-5, rtol=1e-4)
+    upstream = torch.randn_like(actual)
+    grad = torch.autograd.grad(actual, x, upstream)[0]
+    expected_grad = torch.autograd.grad(reference, x, upstream)[0]
+    torch.testing.assert_close(grad, expected_grad, atol=1e-5, rtol=1e-4)
+    assert state["dynamic_lengths"].tolist() == [6, 4]
+
+
+def test_softpick_kernel_failure_appends_once(monkeypatch):
+    model = MultiAttention(
+        AttentionConfig.from_legacy_kwargs(
+            attention_type="softpick", d_model=16, n_heads=4, dropout=0,
+            use_mla=False, use_paged_cache=False,
+        )
+    ).eval()
+    monkeypatch.setitem(model.backends, "softpick", True)
+
+    def fail_kernel(*args, **kwargs):
+        raise RuntimeError("kernel failure")
+
+    monkeypatch.setattr(
+        "foreblocks.integrations.softpick.load_parallel_softpick_attention",
+        lambda: fail_kernel,
+    )
+    x = torch.randn(2, 5, 16)
+    state, reference = {}, {}
+    for chunk in (x[:, :3], x[:, 3:]):
+        with (nullcontext() if state else pytest.warns(UserWarning, match="kernel failure")):
+            actual = model(chunk, layer_state=state, is_causal=True)[0]
+        expected = model._fallback_standard.forward(
+            chunk, chunk, chunk, None, None, True, False, layer_state=reference,
+        )[0]
+        torch.testing.assert_close(actual, expected)
+        for key in ("k", "v"):
+            torch.testing.assert_close(state[key], reference[key])
+
+
+@pytest.mark.parametrize("packed", [False, True])
+def test_softpick_kernel_receives_grouped_heads_in_declared_layout(monkeypatch, packed):
+    model = MultiAttention(
+        AttentionConfig.from_legacy_kwargs(
+            attention_type="softpick", d_model=16, n_heads=4, n_kv_heads=2,
+            dropout=0, use_mla=False, use_paged_cache=False,
+        )
+    ).eval()
+    monkeypatch.setitem(model.backends, "softpick", True)
+    x = torch.randn(2, 3, 16)
+    q, k, v, _ = model._prepare_qkv_attention(x, x, x, None)
+    offsets = torch.tensor([0, 3, 6]) if packed else None
+    calls = []
+
+    def kernel(q_arg, k_arg, v_arg, *, scale, head_first, cu_seqlens=None):
+        calls.append(head_first)
+        assert cu_seqlens is offsets
+        for arg, expected in zip((q_arg, k_arg, v_arg), (q, k, v)):
+            if packed:
+                expected = expected.transpose(1, 2).reshape(1, 6, expected.size(1), 4)
+            torch.testing.assert_close(arg, expected)
+        return q_arg
+
+    monkeypatch.setattr(
+        "foreblocks.integrations.softpick.load_parallel_softpick_attention",
+        lambda: kernel,
+    )
+    actual = model(x, is_causal=True, cu_seqlens=offsets)[0]
+    assert calls == [not packed]
+    torch.testing.assert_close(actual, model._finalize_projected_output(q, 2, 3, query=x))
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+@pytest.mark.parametrize("variant", ["standard", "softpick"])
+@pytest.mark.parametrize("cross_rows", [False, True])
+def test_packed_attention_matches_independent_segments(device, variant, cross_rows, monkeypatch):
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("requires CUDA")
+    model = MultiAttention(AttentionConfig.from_legacy_kwargs(
+        attention_type=variant, d_model=16, n_heads=4, n_kv_heads=2,
+        dropout=0, use_mla=False, use_paged_cache=False,
+    )).to(device).eval()
+    monkeypatch.setitem(model.backends, "softpick", False)
+    x = torch.randn(2, 4, 16, device=device, requires_grad=True)
+    flat = x.reshape(1, 8, 16)
+    offsets = [0, 2, 5, 8] if cross_rows else [0, 2, 4, 5, 8]
+    with (pytest.warns(UserWarning, match="SoftPick unavailable") if variant == "softpick" else nullcontext()):
+        out, weights, _ = model(
+            x, is_causal=True, cu_seqlens=torch.tensor(offsets, device=device),
+            need_weights=True,
+        )
+    expected = torch.cat([
+        model._fallback_standard.forward(
+            flat[:, a:b], flat[:, a:b], flat[:, a:b], None, None, True, True,
+        )[0] for a, b in zip(offsets, offsets[1:])
+    ], dim=1).reshape_as(x)
+    torch.testing.assert_close(out, expected)
+    upstream = torch.randn_like(out)
+    torch.testing.assert_close(
+        torch.autograd.grad(out, x, upstream)[0],
+        torch.autograd.grad(expected, x, upstream)[0],
+    )
+    assert weights.shape[-1] == (8 if cross_rows else 4)
+
+
+def test_softpick_kernel_failure_keeps_packed_sequences_isolated(monkeypatch):
+    model = MultiAttention(AttentionConfig.from_legacy_kwargs(
+        attention_type="softpick", d_model=16, n_heads=4, dropout=0,
+        use_mla=False, use_paged_cache=False,
+    )).eval()
+    monkeypatch.setitem(model.backends, "softpick", True)
+
+    def fail_kernel(*args, **kwargs):
+        raise RuntimeError("packed kernel failure")
+
+    monkeypatch.setattr("foreblocks.integrations.softpick.load_parallel_softpick_attention",
+                        lambda: fail_kernel)
+    x = torch.randn(1, 6, 16, requires_grad=True)
+    with pytest.warns(UserWarning, match="packed kernel failure"):
+        output = model(x, is_causal=True, cu_seqlens=torch.tensor([0, 3, 6]))[0]
+    later = x[:, 3:]
+    reference = model._fallback_standard.forward(later, later, later, None, None, True, False)[0]
+    torch.testing.assert_close(output[:, 3:], reference)
+    gradient = torch.autograd.grad(output[:, 3:].sum(), x)[0]
+    assert torch.count_nonzero(gradient[:, :3]) == 0
+
+
+@pytest.mark.parametrize("offsets", [[0, 4, 8], [0, 8], [0, 2, 4, 6, 8]])
+def test_complete_packed_rows_skip_segment_mask(offsets):
+    model = MultiAttention(AttentionConfig.from_legacy_kwargs(
+        d_model=16, n_heads=4, dropout=0, use_mla=False,
+        use_paged_cache=False, attn_implementation="sdpa",
+    )).eval()
+    x = torch.randn(2, 4, 16, requires_grad=True)
+    reference_input = x.reshape(len(offsets) - 1, -1, 16)
+    padding = torch.tensor([[False, True, False, False], [False, False, False, True]])
+    expected = model(reference_input, is_causal=True,
+                     key_padding_mask=padding.reshape(reference_input.shape[:2]))[0].reshape_as(x)
+    with patch("torch.bucketize", side_effect=AssertionError("redundant packed mask")):
+        actual = model(x, is_causal=True, cu_seqlens=torch.tensor(offsets), key_padding_mask=padding)[0]
+    torch.testing.assert_close(actual, expected)
+    upstream = torch.randn_like(actual)
+    torch.testing.assert_close(torch.autograd.grad(actual, x, upstream)[0],
+                               torch.autograd.grad(expected, x, upstream)[0])
+
+
+@pytest.mark.parametrize("causal", [True, False])
+def test_native_varlen_cuda_matches_segment_outputs_and_gradients(causal):
+    if not torch.cuda.is_available() or not torch.backends.cuda.is_flash_attention_available():
+        pytest.skip("requires CUDA FlashAttention")
+    pytest.importorskip("torch.nn.attention.varlen")
+    if torch.cuda.get_device_capability()[0] < 8:
+        pytest.skip("requires Ampere or newer")
+    torch.manual_seed(23)
+    model = MultiAttention(AttentionConfig.from_legacy_kwargs(
+        d_model=64, n_heads=4, n_kv_heads=2, dropout=0, use_mla=False,
+        use_paged_cache=False, attn_implementation="sdpa",
+    )).cuda().half().train()
+    x = torch.randn(2, 8, 64, device="cuda", dtype=torch.float16, requires_grad=True)
+    offsets = torch.tensor([0, 3, 3, 12, 16], dtype=torch.int32, device="cuda")
+    with patch("torch.bucketize", side_effect=AssertionError("dense packed fallback")):
+        actual = model(x, is_causal=causal, cu_seqlens=offsets)[0]
+    flat = x.reshape(1, 16, 64)
+    expected = torch.cat([model(flat[:, a:b], is_causal=causal)[0]
+                          for a, b in [(0, 3), (3, 12), (12, 16)]], dim=1).reshape_as(x)
+    torch.testing.assert_close(actual, expected, rtol=0.004, atol=0.001)
+    upstream = torch.randn_like(actual)
+    torch.testing.assert_close(torch.autograd.grad(actual, x, upstream)[0],
+                               torch.autograd.grad(expected, x, upstream)[0],
+                               rtol=0.006, atol=0.002)
+
+
+@pytest.mark.parametrize("segments", [256, 257, 1024])
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+def test_packed_layout_validates_both_sides_of_host_cutoff(segments, device):
+    from foreblocks.nn.attention.preparation.masking import packed_layout
+
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("requires CUDA")
+    # Include empty segments and use a noncontiguous offsets view.
+    storage = torch.zeros(2 * (segments + 1), device=device, dtype=torch.int32)
+    offsets = storage[::2]
+    offsets[-3:] = torch.tensor([2, 4, 8], device=device)
+    assert packed_layout(offsets, 2, 4) == (4, True)
+    offsets[-2] = 5
+    assert packed_layout(offsets, 2, 4) == (3, False)
+    offsets[-3] = 6
+    with pytest.raises(ValueError, match="nondecreasing"):
+        packed_layout(offsets, 2, 4)
+
+
+@pytest.mark.parametrize("variant", ["sliding_window", "dilated_sliding_window", "dilated_window", "nsa", "prob_sparse", "moba", "sype", "softpick"])
+def test_sparse_attention_query_head_gate_receives_query(variant):
+    model = MultiAttention(AttentionConfig.from_legacy_kwargs(
+        attention_type=variant, d_model=16, n_heads=4, dropout=0,
+        use_mla=False, use_paged_cache=False, use_gated_attention=True,
+        gated_attn_mode="query_head",
+    )).eval()
+    x = torch.randn(2, 12, 16)
+    out = model(x, is_causal=True)[0]
+    weight_grad, = torch.autograd.grad(out.sum(), model.gate_proj.weight)
+    assert out.shape == x.shape
+    assert torch.isfinite(weight_grad).all() and weight_grad.abs().sum() > 0
+
+
+@pytest.mark.parametrize("variant", ["sliding_window", "dilated_sliding_window", "nsa", "prob_sparse"])
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+@pytest.mark.parametrize("need_weights", [False, True])
+def test_sparse_attention_resumed_row_excludes_unused_keys(variant, device, need_weights):
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("requires CUDA")
+    torch.manual_seed(63)
+    model = MultiAttention(AttentionConfig.from_legacy_kwargs(
+        attention_type=variant, d_model=16, n_heads=4, dropout=0,
+        use_mla=False, use_paged_cache=False, window_size=16,
+    )).to(device).eval()
+    x = torch.randn(2, 5, 16, device=device, requires_grad=True)
+    state = {}
+    model(x[:, :2], layer_state=state)
+    state["cache_update_mask"] = torch.tensor([True, False], device=device)
+    model(x[:, 2:4], layer_state=state)
+    del state["cache_update_mask"]
+    actual = model(x[:, 4:], layer_state=state, need_weights=need_weights)[0][1:]
+    expected = model(x[1:, [0, 1, 4]], need_weights=need_weights)[0][:, -1:]
+    torch.testing.assert_close(actual, expected)
+    upstream = torch.randn_like(actual)
+    torch.testing.assert_close(torch.autograd.grad(actual, x, upstream)[0],
+                               torch.autograd.grad(expected, x, upstream)[0])
+
+
+def test_causal_nsa_preserves_prefix_with_grouped_heads_and_partial_blocks():
+    model = MultiAttention(AttentionConfig.from_legacy_kwargs(
+        attention_type="nsa", d_model=16, n_heads=4, n_kv_heads=2, nsa_block_size=4,
+        dropout=0, use_mla=False, use_paged_cache=False,
+    )).eval()
+    x = torch.randn(2, 10, 16, requires_grad=True)
+    full = model(x, is_causal=True)[0]
+    prefix = model(x[:, :6], is_causal=True)[0]
+    torch.testing.assert_close(full[:, :6], prefix)
+    grad = torch.autograd.grad(full[:, :6].sum(), x)[0]
+    assert torch.isfinite(grad).all()
+    assert torch.count_nonzero(grad[:, 6:]) == 0
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+@pytest.mark.parametrize("topk", [1, 2, 16])
+def test_moba_resumed_rows_route_by_absolute_position(device, topk):
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("requires CUDA")
+    torch.manual_seed(68)
+    model = MultiAttention(AttentionConfig.from_legacy_kwargs(
+        attention_type="moba", d_model=32, n_heads=4, n_kv_heads=2,
+        dropout=0, use_mla=False, use_paged_cache=False, moba_block_size=3, moba_topk=topk,
+    )).to(device).eval()
+    x = torch.randn(2, 13, 32, device=device, requires_grad=True)
+    state = {}
+    model(x[:, :7], layer_state=state, is_causal=True, need_weights=True)
+    state["cache_update_mask"] = torch.tensor([True, False], device=device)
+    model(x[:, 7:10], layer_state=state, is_causal=True, need_weights=True)
+    del state["cache_update_mask"]
+    actual, weights, _ = model(x[:, 10:], layer_state=state, is_causal=True, need_weights=True)
+    expected = []
+    for i, seq in enumerate([x[:1], x[1:, [0, 1, 2, 3, 4, 5, 6, 10, 11, 12]]]):
+        out, ref_weights, _ = model(seq, is_causal=True, need_weights=True)
+        expected.append(out[:, -3:])
+        torch.testing.assert_close(weights[i, :, :, :seq.size(1)], ref_weights[0, :, -3:])
+        assert not weights[i, :, :, seq.size(1):].any()
+        if topk == 1:
+            last_block = (seq.size(1) - 1) // 3 * 3
+            assert not weights[i, :, -1, :last_block].any()
+    expected = torch.cat(expected)
+    torch.testing.assert_close(actual, expected)
+    upstream = torch.randn_like(actual)
+    torch.testing.assert_close(torch.autograd.grad(actual, x, upstream)[0],
+                               torch.autograd.grad(expected, x, upstream)[0])
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+def test_long_probsparse_prefix_and_cached_decode_match(device):
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("requires CUDA")
+    model = MultiAttention(AttentionConfig.from_legacy_kwargs(
+        attention_type="prob_sparse", d_model=32, n_heads=4, n_kv_heads=2, dropout=0,
+        use_mla=False, use_paged_cache=False,
+    )).to(device).eval()
+    x = torch.randn(2, 128, 32, device=device, requires_grad=True)
+    full = model(x, is_causal=True)[0]
+    state = {}
+    prefix = model(x[:, :99], layer_state=state, is_causal=True)[0]
+    resumed = model(x[:, 99:], layer_state=state, is_causal=True)[0]
+    torch.testing.assert_close(torch.cat((prefix, resumed), 1), full, atol=2e-6, rtol=1e-5)
+    grad = torch.autograd.grad(full[:, :99].sum(), x)[0]
+    assert torch.count_nonzero(grad[:, 99:]) == 0
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+def test_long_probsparse_padding_and_returned_weights(device):
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("requires CUDA")
+    model = MultiAttention(AttentionConfig.from_legacy_kwargs(
+        attention_type="prob_sparse", d_model=32, n_heads=4, n_kv_heads=2,
+        dropout=0, use_mla=False, use_paged_cache=False,
+    )).to(device).eval()
+    x = torch.randn(2, 128, 32, device=device, requires_grad=True)
+    pad = torch.zeros(2, 128, dtype=torch.bool, device=device)
+    pad[0, ::3] = True
+    pad[1] = True
+    output, weights, _ = model(x, key_padding_mask=pad, need_weights=True)
+    _, _, v, _ = model._prepare_qkv_attention(x, x, x, None)
+    expected = model._finalize_projected_output(weights @ model._repeat_kv(v), 2, 128, query=x)
+    torch.testing.assert_close(output, expected, atol=2e-6, rtol=1e-5)
+    assert torch.count_nonzero(weights.masked_select(pad[:, None, None])) == 0
+    assert torch.isfinite(torch.autograd.grad(output.sum(), x)[0]).all()
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+@pytest.mark.parametrize("latent", [False, True])
+@pytest.mark.parametrize("variant", ["standard", "sliding_window", "dilated_sliding_window"])
+def test_paged_resume_excludes_unpopulated_keys(device, latent, variant):
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("requires CUDA")
+    torch.manual_seed(123)
+    model = MultiAttention(AttentionConfig.from_legacy_kwargs(
+        attention_type=variant, d_model=16, n_heads=4, dropout=0, use_mla=latent,
+        use_paged_cache=True, window_size=16,
+    )).to(device).eval()
+    x = torch.randn(2, 5, 16, device=device)
+    state = {}
+    with torch.no_grad():
+        model(x[:, :2], layer_state=state)
+        state["cache_update_mask"] = torch.tensor([True, False], device=device)
+        model(x[:, 2:4], layer_state=state)
+        del state["cache_update_mask"]
+        actual, weights, _ = model(x[:, 4:], layer_state=state, need_weights=True)
+        ref = model(x[1:, [0, 1, 4]], need_weights=True)[0][:, -1:]
+    torch.testing.assert_close(actual[1:], ref)
+    assert torch.count_nonzero(weights[1, :, :, 3:]) == 0
+
+
+@pytest.mark.parametrize("need_weights", [False, True])
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+def test_paged_causal_chunk_masks_preserve_history(device, need_weights):
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("requires CUDA")
+    model = MultiAttention(AttentionConfig.from_legacy_kwargs(
+        d_model=32, n_heads=4, n_kv_heads=2, dropout=0, use_mla=False, use_paged_cache=True,
+    )).to(device).eval()
+    x = torch.randn(2, 7, 32, device=device)
+    chunk_mask = torch.eye(2, device=device, dtype=torch.bool)
+    padding = torch.tensor([[False, True], [False, False]], device=device)
+    with torch.no_grad():
+        state = {}
+        model(x[:, :5], layer_state=state, is_causal=True)
+        actual = model(x[:, 5:], layer_state=state, is_causal=True,
+                       attn_mask=chunk_mask, key_padding_mask=padding, need_weights=need_weights)[0]
+        mask = torch.zeros(7, 7, device=device, dtype=torch.bool)
+        mask[5:, 5:] = chunk_mask
+        expected = model(x, is_causal=True, attn_mask=mask,
+                         key_padding_mask=torch.nn.functional.pad(padding, (5, 0)),
+                         need_weights=need_weights)[0]
+    torch.testing.assert_close(actual, expected[:, 5:], atol=2e-6, rtol=1e-5)
+
+
+@pytest.mark.parametrize("need_weights", [False, True])
+@pytest.mark.parametrize("mask_name", ["attn_mask", "key_padding_mask"])
+@pytest.mark.parametrize("latent", [False, True])
+def test_rejected_paged_masks_preserve_history_on_retry(need_weights, mask_name, latent):
+    model = MultiAttention(AttentionConfig.from_legacy_kwargs(
+        d_model=16, n_heads=4, dropout=0, use_mla=latent, use_paged_cache=True,
+    )).eval()
+    x = torch.randn(2, 5, 16)
+    state, clean = {}, {}
+    with torch.no_grad():
+        for history in (state, clean):
+            model(x[:, :3], layer_state=history, is_causal=True)
+        cache = state["paged_cache"]
+        pages = [list(row) for row in cache.block_table]
+        mask = torch.ones(3, 5, dtype=torch.bool)
+        with pytest.raises(ValueError):
+            model(x[:, 3:], layer_state=state, is_causal=True, need_weights=need_weights,
+                  **{mask_name: mask})
+        assert cache.seq_len.tolist() == cache.logical_seq_len.tolist() == [3, 3]
+        assert cache.block_table == pages
+        actual = model(x[:, 3:], layer_state=state, is_causal=True, need_weights=need_weights)
+        expected = model(x[:, 3:], layer_state=clean, is_causal=True, need_weights=need_weights)
+        torch.testing.assert_close(actual[0], expected[0])
+        if need_weights:
+            torch.testing.assert_close(actual[1], expected[1])
+
+
+@pytest.mark.parametrize("paged", [False, True])
+@pytest.mark.parametrize("variant", ["sliding_window", "dilated_sliding_window", "nsa", "moba", "prob_sparse"])
+def test_sparse_rejected_mask_retry_matches_clean_decode(paged, variant):
+    model = MultiAttention(AttentionConfig.from_legacy_kwargs(
+        attention_type=variant, d_model=16, n_heads=4, dropout=0, use_mla=False,
+        use_paged_cache=paged,
+    )).eval()
+    x = torch.randn(2, 6, 16)
+    with torch.no_grad():
+        state, reference = {}, {}
+        for history in (state, reference):
+            model(x[:, :4], layer_state=history, is_causal=True)
+        for mask in (torch.zeros(3, 6), torch.zeros(2, 7)):
+            with pytest.raises(ValueError):
+                model(x[:, 4:], layer_state=state, is_causal=True, key_padding_mask=mask)
+        local = torch.tensor([[True, False], [False, True]])
+        actual = model(x[:, 4:], layer_state=state, is_causal=True, key_padding_mask=local)[0]
+        expected = model(x[:, 4:], layer_state=reference, is_causal=True,
+                         key_padding_mask=torch.nn.functional.pad(local, (4, 0)))[0]
+        torch.testing.assert_close(actual, expected)
+        if paged:
+            assert state["paged_cache"].seq_len.tolist() == [6, 6]
+        else:
+            assert state["k"].size(-2) == 6
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+@pytest.mark.parametrize("encoding", ["rope", "alibi"])
+@pytest.mark.parametrize("backend", ["sdpa", "eager"])
+@pytest.mark.parametrize("variant", [
+    "standard", "sliding_window", "dilated_sliding_window", "nsa", "moba", "prob_sparse",
+])
+def test_noncontiguous_static_overwrites_match_separate_queries(device, encoding, backend, variant):
+    from foreblocks.nn.attention.cache.kv import StaticKVCache
+
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("requires CUDA")
+    model = MultiAttention(AttentionConfig.from_legacy_kwargs(
+        d_model=16, n_heads=4, dropout=0, use_mla=False, use_paged_cache=False,
+        pos_encoding_type=encoding, attn_implementation=backend, attention_type=variant,
+        window_size=2, nsa_block_size=2, moba_block_size=2, moba_topk=2,
+    )).to(device).eval()
+    x = torch.randn(2, 7, 16, device=device)
+    positions = torch.tensor([[1, 4], [0, 3]], device=device)
+    with torch.no_grad():
+        batch, serial = [
+            {"static_cache": StaticKVCache(2, 4, 8, 4, device=device, dtype=x.dtype)}
+            for _ in range(2)
+        ]
+        for state in (batch, serial):
+            model(x[:, :5], is_causal=True, layer_state=state)
+        batch["cache_position"] = positions
+        actual = model(x[:, 5:], is_causal=True, layer_state=batch)[0]
+        reference = []
+        for i in range(2):
+            serial["cache_position"] = positions[:, i:i+1]
+            reference.append(model(x[:, 5+i:6+i], is_causal=True, layer_state=serial)[0])
+    torch.testing.assert_close(actual, torch.cat(reference, 1), rtol=1e-5, atol=2e-6)
+    torch.testing.assert_close(batch["static_cache"].keys, serial["static_cache"].keys)
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+def test_static_cache_holes_remain_invisible_after_restore_and_beam_selection(device):
+    from foreblocks.nn.attention.cache.kv import StaticKVCache
+
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("requires CUDA")
+    model = MultiAttention(AttentionConfig.from_legacy_kwargs(
+        d_model=16, n_heads=4, dropout=0, use_mla=False, use_paged_cache=False,
+    )).to(device).eval()
+    cache = StaticKVCache(2, 4, 8, 4, device=device, dtype=torch.float32)
+    positions = torch.tensor([[0, 4], [1, 3]], device=device)
+    x = torch.randn(2, 2, 16, device=device)
+    with torch.no_grad():
+        _, weights, _ = model(x, layer_state={"static_cache": cache, "cache_position": positions},
+                              is_causal=True, need_weights=True)
+        expected = torch.zeros_like(cache.occupied).scatter_(1, positions, True)
+        torch.testing.assert_close(cache.occupied, expected)
+        assert not weights.masked_select(~expected[:, None, None]).any()
+        torch.testing.assert_close(weights.sum(-1), torch.ones_like(weights[..., 0]))
+        snapshot = cache.state_dict()
+        beams = torch.tensor([1, 0, 1], device=device)
+        restored = StaticKVCache.from_state_dict(snapshot, device=device).reorder_cache(beams)
+        torch.testing.assert_close(restored.occupied, expected[beams])
+        restored.truncate_rows(torch.tensor([2, 3, 4], device=device))
+        restored.crop(3)
+        assert not restored.occupied[:, 3:].any()
+        restored.reset()
+        assert not restored.occupied.any()
+        legacy = {key: val for key, val in snapshot.items() if key != "occupied"}
+        legacy_cache = StaticKVCache.from_state_dict(legacy, device=device)
+        torch.testing.assert_close(legacy_cache.occupied, torch.arange(8, device=device) < cache.lengths[:, None])

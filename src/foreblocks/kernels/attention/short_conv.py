@@ -134,6 +134,6 @@ def streaming_short_conv(x, weight, bias=None, history=None, *, activation=None)
         output = causal_depthwise_conv1d(joined, weight, bias)[..., K - 1 :]
     else:
         output = F.conv1d(joined, weight.unsqueeze(1), bias, groups=D)
-    next_history = joined[..., -(K - 1) :].clone() if K > 1 else joined[..., :0]
+    next_history = joined[..., T:].clone(memory_format=torch.contiguous_format)
     output = output.transpose(1, 2).contiguous()
     return (F.silu(output) if activation == "silu" else output), next_history

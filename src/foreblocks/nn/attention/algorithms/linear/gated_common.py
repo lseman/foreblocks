@@ -8,7 +8,9 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from foreblocks.kernels.normalization.rms_norm import rms_norm_fallback
 from foreblocks.nn.attention.algorithms.linear.base import (
+    normalize_head_direction,
     mask_padded_tokens,
     streaming_causal_conv1d,
     validate_key_padding_mask,
@@ -84,14 +86,9 @@ class HeadRMSNorm(nn.Module):
                 "HeadRMSNorm input is incompatible with its head dimensions"
             )
         shape = x.shape
-        value = x.reshape(-1, heads, x.size(-2), dim)
-        value = (
-            value.float() if value.dtype in (torch.float16, torch.bfloat16) else value
-        )
-        output = value * value.square().mean(-1, keepdim=True).add(self.eps).rsqrt()
-        # Broadcast per-head weights rather than repeating them for each batch.
-        output = output * self.weight[None, :, None, :]
-        return output.to(torch.promote_types(x.dtype, self.weight.dtype)).reshape(shape)
+        batch = x.size(0) if x.ndim == 4 else x.size(0) // heads
+        value = x.reshape(batch, heads, x.size(-2), dim)
+        return rms_norm_fallback(value, self.weight[None, :, None, :], self.eps).reshape(shape)
 
 
 class _DeltaCrossMixin:
@@ -112,30 +109,40 @@ class _DeltaCrossMixin:
 
     def _summarize_memory(self, key, value, key_padding_mask, write_rate):
         owner = cast(_GatedDeltaOwner, cast(object, self))
+        if key.ndim != 3 or value.shape != key.shape:
+            raise ValueError("Delta cross-attention keys and values must share shape [B,T,D]")
         batch, length, _ = key.shape
         validate_key_padding_mask(key_padding_mask, batch, length, key.device)
-        key = mask_padded_tokens(key, key_padding_mask)
-        value = mask_padded_tokens(value, key_padding_mask)
-        k = owner.k_proj(key).unflatten(-1, (owner.h, owner.dk)).transpose(1, 2)
+        masked_key = mask_padded_tokens(key, key_padding_mask)
+        value = masked_key if value is key else mask_padded_tokens(value, key_padding_mask)
+        k = owner.k_proj(masked_key).unflatten(-1, (owner.h, owner.dk)).transpose(1, 2)
         v = owner.v_proj(value).unflatten(-1, (owner.h, owner.dv)).transpose(1, 2)
         work = torch.promote_types(key.dtype, torch.float32)
         with torch.autocast(key.device.type, enabled=False):
             k = self._l2_norm(k.to(work))
             v = v.to(work)
-            state = k.new_zeros(batch, owner.h, owner.dk, owner.dv)
+            if length == 0:
+                return k.new_zeros(batch, owner.h, owner.dk, owner.dv)
+            state = None
             for start in range(0, length, 64):
                 kc = k[:, :, start : start + 64]
                 vc = v[:, :, start : start + 64]
-                # Each write subtracts the reads of all earlier writes in this chunk.
-                coeff = (write_rate * (kc @ kc.transpose(-1, -2))).tril(-1)
-                rhs = write_rate * (vc - kc @ state)
-                updates = torch.linalg.solve_triangular(
-                    coeff, rhs, upper=False, unitriangular=True
-                )
-                state = state + kc.transpose(-1, -2) @ updates
+                rhs = write_rate * (vc if state is None else vc - kc @ state)
+                if kc.size(2) == 1:
+                    updates = rhs
+                else:
+                    # Each write subtracts the reads of earlier writes in this chunk.
+                    coeff = (write_rate * (kc @ kc.transpose(-1, -2))).tril(-1)
+                    updates = torch.linalg.solve_triangular(
+                        coeff, rhs, upper=False, unitriangular=True
+                    )
+                delta = kc.transpose(-1, -2) @ updates
+                state = delta if state is None else state + delta
         return state
 
     def _read_memory(self, query, state):
+        if query.ndim != 3 or query.size(0) != state.size(0):
+            raise ValueError("Delta cross-attention query batch must match encoder memory")
         owner = cast(_GatedDeltaOwner, cast(object, self))
         q = owner.q_proj(query).unflatten(-1, (owner.h, owner.dk)).transpose(1, 2)
         with torch.autocast(query.device.type, enabled=False):
@@ -156,11 +163,23 @@ class _DeltaCrossMixin:
 
     @staticmethod
     def _l2_norm(value: torch.Tensor, eps: float = 1e-6) -> torch.Tensor:
-        return F.normalize(value, p=2.0, dim=-1, eps=eps)
+        return normalize_head_direction(value, eps)
 
 
 class GatedDeltaExecutionMixin(_DeltaCrossMixin):
     """Projection and recurrent execution for self-attention backends."""
+
+    def _load_from_state_dict(self, state_dict, prefix, *args):
+        # Older scalar-value gates had no hidden units and always returned zero.
+        down, up = prefix + "g_down.weight", prefix + "g_up.weight"
+        if (
+            self.g_up.out_features == 1
+            and down in state_dict and state_dict[down].shape == (0, self.g_down.in_features)
+            and up in state_dict and state_dict[up].shape == (1, 0)
+        ):
+            state_dict[down] = self.g_down.weight.detach().clone()
+            state_dict[up] = torch.zeros_like(self.g_up.weight)
+        super()._load_from_state_dict(state_dict, prefix, *args)
 
     def _project(
         self,
@@ -177,6 +196,14 @@ class GatedDeltaExecutionMixin(_DeltaCrossMixin):
             k_raw = owner.k_conv(k_raw, conv_cache, "k", padding_mask)
             v_raw = owner.v_conv(v_raw, conv_cache, "v", padding_mask)
         return q_raw, k_raw, v_raw
+
+    def _empty_recurrent(self, x, state, projected_value):
+        owner = cast(_GatedDeltaOwner, cast(object, self))
+        if state is None:
+            dtype = torch.promote_types(x.dtype, torch.float32)
+            state = x.new_zeros((x.size(0), owner.h, owner.dk, owner.dv), dtype=dtype)
+        value = owner.v_proj(x) if projected_value is None else projected_value
+        return owner.o_proj(value), state
 
     def _init_state(
         self, batch_heads: int, device: torch.device, dtype: torch.dtype
@@ -242,19 +269,20 @@ class DeltaCrossAttention(_DeltaCrossMixin, nn.Module):
                 amp_dtype,
                 self.write_rate,
             )
-        if (
+        cache_hit = (
             cached is not None
             and all(a is b for a, b in zip(cached[0], sources))
             and cached[1] == stamp
-        ):
+        )
+        if cache_hit:
             summary = cached[2]
         else:
             summary = self._summarize_memory(
                 key, value, key_padding_mask, self.write_rate
             )
-            if cacheable:
-                layer_state._delta_memory = (sources, stamp, summary)
         out = self._read_memory(query, summary)
+        if cacheable and not cache_hit:
+            layer_state._delta_memory = (sources, stamp, summary)
         return out, None, layer_state
 
 

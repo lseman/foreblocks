@@ -17,11 +17,7 @@ import math
 import torch
 import torch.nn as nn
 
-from foreblocks.kernels.normalization import (
-    TRITON_AVAILABLE,
-    RMSNormTritonFunction,
-    _should_use_triton,
-)
+from foreblocks.kernels.normalization.rms_norm import _normalized_values, rms_norm
 
 
 class RMSNorm(nn.Module):
@@ -57,29 +53,12 @@ class RMSNorm(nn.Module):
         # that removing the learned multiplicative gamma led to no performance degradation.
         # This simplifies the RMS normalization to a satisfying l2norm(x) * sqrt(dim)."
         if self.use_simple_rmsnorm:
-            value = x.float() if x.dtype in (torch.float16, torch.bfloat16) else x
-            variance = value.square().mean(dim=-1, keepdim=True)
-            return (
-                value * torch.rsqrt(variance + self.eps) * math.sqrt(self.d_model)
-            ).to(x.dtype)
+            return (_normalized_values(x, self.eps) * math.sqrt(self.d_model)).to(x.dtype)
 
-        if (
-            self.elementwise_affine
-            and _should_use_triton(x, min_numel=2048)
-            and TRITON_AVAILABLE
-        ):
-            return RMSNormTritonFunction.apply(x, self.weight, self.eps)
-
-        # FP16 rsqrt backward can overflow even when the final derivative is
-        # finite. Match the Triton path's FP32 reduction and intermediates.
-        value = x.float() if x.dtype in (torch.float16, torch.bfloat16) else x
-        variance = value.square().mean(dim=-1, keepdim=True)
-        x_norm = value * torch.rsqrt(variance + self.eps)
         if self.weight is not None:
-            return (x_norm * self.weight).to(
-                torch.promote_types(x.dtype, self.weight.dtype)
-            )
-        return x_norm.to(x.dtype)
+            return rms_norm(x, self.weight, self.eps, min_numel=2048)
+
+        return _normalized_values(x, self.eps).to(x.dtype)
 
     def extra_repr(self) -> str:
         return (
@@ -117,16 +96,12 @@ class AdaptiveRMSNorm(nn.Module):
             )
 
         if not self.global_rms:
-            if _should_use_triton(x, min_numel=2048) and TRITON_AVAILABLE:
-                base = RMSNormTritonFunction.apply(x, self.weight, self.eps)
-            else:
-                var = x.pow(2).mean(dim=-1, keepdim=True)
-                base = x * torch.rsqrt(var + self.eps)
-                base = base * self.weight
+            base = rms_norm(x, self.weight, self.eps, min_numel=2048)
         else:
-            var = x.pow(2).mean(dim=(-2, -1), keepdim=True)
-            base = x * torch.rsqrt(var + self.eps)
-            base = base * self.weight
+            normalized = _normalized_values(x, self.eps, dim=(-2, -1))
+            base = (normalized * self.weight).to(
+                torch.promote_types(x.dtype, self.weight.dtype)
+            )
 
         y = base * self.alpha
         if self.beta is not None:

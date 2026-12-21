@@ -9,6 +9,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from darts.architecture.common.probability import routing_logits
+
 
 def _add_edge_diversity_reg(
     *,
@@ -169,7 +171,7 @@ def _add_edge_sharpening(
                     ),
                     1e-6,
                 )
-                g_probs = F.softmax(edge.group_alphas / gt, dim=0)
+                g_probs = F.softmax(routing_logits(edge.group_alphas) / gt, dim=0)
                 g_ent = -(g_probs * torch.log(g_probs + 1e-8)).sum() / np.log(
                     max(g_probs.numel(), 2)
                 )
@@ -186,7 +188,7 @@ def _add_edge_sharpening(
                         1e-6,
                     )
                     for alpha in edge.op_alphas.values():
-                        o_probs = F.softmax(alpha / ot, dim=0)
+                        o_probs = F.softmax(routing_logits(alpha) / ot, dim=0)
                         o_ent = -(o_probs * torch.log(o_probs + 1e-8)).sum() / np.log(
                             max(o_probs.numel(), 2)
                         )
@@ -200,7 +202,7 @@ def _add_edge_sharpening(
                     ),
                     1e-6,
                 )
-                probs = F.softmax(edge._alphas / ot, dim=0)
+                probs = F.softmax(routing_logits(edge._alphas) / ot, dim=0)
                 ent = -(probs * torch.log(probs + 1e-8)).sum() / np.log(
                     max(probs.numel(), 2)
                 )
@@ -215,6 +217,8 @@ def _add_edge_sharpening(
 
 def _extract_edge_probs(edge) -> torch.Tensor | None:
     """Return per-operation probability vector for a single DARTS edge."""
+    if hasattr(edge, "operation_probabilities"):
+        return edge.operation_probabilities()
     if (
         hasattr(edge, "use_hierarchical")
         and edge.use_hierarchical
@@ -239,5 +243,5 @@ def _extract_edge_probs(edge) -> torch.Tensor | None:
             float(getattr(edge, "op_temperature", getattr(edge, "temperature", 1.0))),
             1e-6,
         )
-        return F.softmax(edge._alphas / temp, dim=0)
+        return F.softmax(routing_logits(edge._alphas) / temp, dim=0)
     return None

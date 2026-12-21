@@ -19,6 +19,7 @@ import math
 import torch
 import torch.nn.functional as F
 
+from foreblocks.nn.attention.preparation.masking import align_dense_cache_masks, query_positions
 from foreblocks.nn.attention.variants.base import AttentionOwner
 from foreblocks.nn.attention.variants.sliding_window import (
     SlidingWindowAttentionImpl,
@@ -45,6 +46,9 @@ class NSAAttentionImpl:
         q, k, v, q_start_pos = self.context._prepare_qkv_attention(
             query, key, value, layer_state
         )
+        attn_mask, key_padding_mask = align_dense_cache_masks(
+            layer_state, q, k, q_start_pos, attn_mask, key_padding_mask
+        )
         out, weights = self._nsa_attention(
             q,
             k,
@@ -55,7 +59,7 @@ class NSAAttentionImpl:
             need_weights,
             q_start_pos,
         )
-        return self.context._finalize_projected_output(out, B, T_q), weights, layer_state
+        return self.context._finalize_projected_output(out, B, T_q, query=query), weights, layer_state
 
     def _nsa_attention(
         self,
@@ -78,6 +82,10 @@ class NSAAttentionImpl:
                 is_causal,
                 need_weights,
             )
+
+        if k.size(1) != q.size(1):
+            k = self.context._repeat_kv(k)
+            v = self.context._repeat_kv(v)
 
         compressed_out, block_scores, block_mask, block_size = (
             self._nsa_compressed_branch(
@@ -139,7 +147,7 @@ class NSAAttentionImpl:
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, int]:
         B, H, T_q, D = q.shape
         T_k = k.size(2)
-        block_size = max(1, min(self.context.nsa_block_size, T_k if T_k > 0 else 1))
+        block_size = max(1, self.context.nsa_block_size)
         n_blocks = (T_k + block_size - 1) // block_size
         T_pad = n_blocks * block_size
         pad = T_pad - T_k
@@ -153,7 +161,7 @@ class NSAAttentionImpl:
         k_blocks = k_pad.view(B, H, n_blocks, block_size, D)
         v_blocks = v_pad.view(B, H, n_blocks, block_size, D)
 
-        token_valid = torch.ones(B, T_pad, device=q.device, dtype=torch.bool)
+        token_valid = (torch.arange(T_pad, device=q.device) < T_k).expand(B, -1)
         if key_padding_mask is not None:
             kpm = key_padding_mask.bool()
             if pad > 0:
@@ -176,20 +184,21 @@ class NSAAttentionImpl:
             block_start = (torch.arange(n_blocks, device=q.device) * block_size).view(
                 1, 1, 1, n_blocks
             )
-            block_mask = block_mask | (block_start > q_pos)
+            if q_start_pos is not None:
+                q_pos = query_positions(q_start_pos, T_q)[:, None, :, None]
+            # A pooled block is causal only once its last token is visible.
+            block_mask = block_mask | (block_start + block_size - 1 > q_pos)
 
         if attn_mask is not None:
             full = self.context._normalize_attn_mask(attn_mask, B, H, T_q, T_k)
             if pad > 0:
                 full = F.pad(full, (0, pad), value=True)
-            block_all_masked = full.view(B, H, T_q, n_blocks, block_size).all(dim=-1)
-            block_mask = block_mask | block_all_masked
+            blocked_valid = full & token_valid[:, None, None, :]
+            block_mask = block_mask | blocked_valid.reshape(B, H, T_q, n_blocks, block_size).any(-1)
 
         scores_blocks = scores_blocks.masked_fill(block_mask, float("-inf"))
-        w_blocks = F.softmax(scores_blocks, dim=-1)
-        w_blocks = torch.where(
-            torch.isfinite(w_blocks), w_blocks, torch.zeros_like(w_blocks)
-        )
+        empty = block_mask.all(-1, keepdim=True)
+        w_blocks = F.softmax(scores_blocks.masked_fill(empty, 0), dim=-1).masked_fill(empty, 0)
         w_blocks = self.context._dropout_weights(w_blocks)
 
         out = torch.matmul(w_blocks, v_comp)
@@ -214,14 +223,19 @@ class NSAAttentionImpl:
         topk_ratio = max(0.0, float(self.context.nsa_topk_ratio))
         topk_blocks = max(1, min(n_blocks, int(math.ceil(topk_ratio * n_blocks))))
 
-        safe_scores = block_scores.masked_fill(block_mask, -1e30)
+        safe_scores = block_scores.masked_fill(block_mask, float("-inf"))
         top_idx = torch.topk(safe_scores, k=topk_blocks, dim=-1).indices
 
         selected_blocks = torch.zeros(
             B, H, T_q, n_blocks, device=q.device, dtype=torch.bool
         )
-        selected_blocks.scatter_(dim=-1, index=top_idx, value=True)
-
+        # Size each query's selection from its visible blocks. Otherwise a
+        # longer suffix increases top-k even for earlier, unchanged queries.
+        visible = (~block_mask).sum(-1, keepdim=True)
+        budget = (visible * topk_ratio).ceil().clamp_min(1)
+        keep = torch.arange(topk_blocks, device=q.device) < budget
+        selected_blocks.scatter_(dim=-1, index=top_idx, src=keep)
+        selected_blocks &= ~block_mask
         token_to_block = (torch.arange(T_k, device=q.device) // block_size).clamp_max(
             n_blocks - 1
         )
@@ -233,9 +247,7 @@ class NSAAttentionImpl:
         if is_causal and not self.context.cross_attention:
             if q_start_pos is not None:
                 # Use absolute positions for causal mask during decoding
-                q_pos = torch.arange(T_q, device=q.device).view(1, 1, T_q, 1)
-                # q_start_pos is [B], reshape to [B, 1, 1, 1] for proper broadcasting
-                q_pos = q_pos + q_start_pos.view(-1, 1, 1, 1)
+                q_pos = query_positions(q_start_pos, T_q)[:, None, :, None]
                 k_pos = torch.arange(T_k, device=q.device).view(1, 1, 1, T_k)
                 causal = k_pos > q_pos
             else:
@@ -243,13 +255,11 @@ class NSAAttentionImpl:
                     torch.ones(T_q, T_k, device=q.device, dtype=torch.bool),
                     diagonal=1,
                 )
-        scores = scores.masked_fill(causal, float("-inf"))
+            scores = scores.masked_fill(causal, float("-inf"))
 
         scores = self.context._apply_masks(scores, attn_mask, key_padding_mask)
 
-        weights = F.softmax(scores, dim=-1)
-        weights = torch.where(
-            torch.isfinite(weights), weights, torch.zeros_like(weights)
-        )
+        empty = torch.isneginf(scores).all(-1, keepdim=True)
+        weights = F.softmax(scores.masked_fill(empty, 0), dim=-1).masked_fill(empty, 0)
         weights = self.context._dropout_weights(weights)
         return torch.matmul(weights, v)

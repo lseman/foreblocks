@@ -1,5 +1,6 @@
 """Sparse window kernels must preserve dense semantics and compact KV heads."""
 
+import io
 from unittest.mock import patch
 
 import pytest
@@ -96,6 +97,12 @@ def test_public_window_avoids_dense_mask_and_kv_repetition(name):
         actual = module(x, is_causal=True, need_weights=False)[0]
     assert actual.shape == x.shape
 
+    checkpoint = io.BytesIO()
+    torch.save(module, checkpoint)
+    checkpoint.seek(0)
+    restored = torch.load(checkpoint, weights_only=False)
+    torch.testing.assert_close(restored(x, is_causal=True, need_weights=False)[0], actual)
+
 
 @pytest.mark.parametrize("name", ["sliding_window", "dilated_sliding_window"])
 def test_public_sparse_outputs_and_parameter_gradients_match_manual(name):
@@ -126,3 +133,25 @@ def test_public_sparse_outputs_and_parameter_gradients_match_manual(name):
     torch.testing.assert_close(actual, expected, atol=1e-4, rtol=1e-4)
     for a, b in zip(actual_grads, expected_grads):
         torch.testing.assert_close(a, b, atol=2e-4, rtol=2e-4)
+
+
+def test_static_window_training_after_inference():
+    sparse = SparseWindowAttention()
+    x = torch.randn(1, 2, 17, 16, device="cuda", requires_grad=True)
+    with torch.inference_mode():
+        sparse(x, x, x, window=3, causal=True, scale=0.25)
+
+    actual = sparse(x, x, x, window=3, causal=True, scale=0.25)
+    positions = torch.arange(17, device=x.device)
+    distance = positions[:, None] - positions
+    expected = F.scaled_dot_product_attention(
+        x, x, x, attn_mask=(distance >= 0) & (distance < 3), scale=0.25
+    )
+    grad = torch.randn_like(actual)
+    torch.testing.assert_close(actual, expected, atol=3e-5, rtol=3e-5)
+    torch.testing.assert_close(
+        torch.autograd.grad(actual, x, grad)[0],
+        torch.autograd.grad(expected, x, grad)[0],
+        atol=3e-5,
+        rtol=3e-5,
+    )

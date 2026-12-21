@@ -18,10 +18,12 @@ def chunked_causal_linear_attn(
     *,
     initial_state: tuple[torch.Tensor, torch.Tensor] | None = None,
     output_final_state: bool = False,
+    clamp_denominator: bool = False,
 ) -> torch.Tensor | tuple[torch.Tensor, tuple[torch.Tensor, torch.Tensor]]:
     """Normalized causal attention with optional (key sum, key/value sum).
 
     States accumulate in at least FP32 and remain differentiable across chunks.
+    With clamp_denominator, eps sets a floor on the denominator. By default eps is added.
     Initial states are never modified; the default return remains output only.
     """
     if chunk_size <= 0:
@@ -32,19 +34,23 @@ def chunked_causal_linear_attn(
         raise ValueError("q, k, and v must share a device")
     B, H, T, F = q.shape
     Dh = v.shape[-1]
-    acc_dtype = torch.promote_types(q.dtype, torch.float32)
+    acc_dtype = torch.promote_types(torch.float32, q.dtype)
+    acc_dtype = torch.promote_types(acc_dtype, torch.promote_types(k.dtype, v.dtype))
     if initial_state is not None:
         z, S = initial_state
         if z.shape != (B, H, F) or S.shape != (B, H, F, Dh):
             raise ValueError("initial state shapes must be [B,H,F] and [B,H,F,D]")
         if z.device != q.device or S.device != q.device:
             raise ValueError("initial state must share the input device")
+        acc_dtype = torch.promote_types(acc_dtype, torch.promote_types(z.dtype, S.dtype))
         z, S = z.to(acc_dtype), S.to(acc_dtype)
     # Only dispatch single-token work automatically. The sequential Triton
     # scan can lose even at T=32-64; longer scans remain explicitly available
     # for hardware/workload-specific benchmarking.
     if (
-        q.shape[2] == 1
+        not clamp_denominator
+        and q.shape[2] == 1
+        and acc_dtype == torch.float32
         and not torch.is_grad_enabled()
         and can_use_fused_recurrent_linear_attn(q, k, v)
     ):
@@ -57,41 +63,40 @@ def chunked_causal_linear_attn(
             output_final_state=output_final_state,
         )
 
-    if initial_state is None:
-        S = q.new_zeros(B, H, F, Dh, dtype=acc_dtype)
-        z = q.new_zeros(B, H, F, dtype=acc_dtype)
-    if T == 0:
-        out = v.to(q.dtype)
-        return (out, (z, S)) if output_final_state else out
-
     # Autocast otherwise downcasts the FP32 state-update matrix products.
     with torch.autocast(q.device.type, enabled=False):
-        C = min(chunk_size, T)
-        tri = torch.tril(torch.ones(C, C, device=q.device, dtype=acc_dtype))
+        # An empty block still connects Q/K/V and any warm state to autograd.
+        C = max(1, min(chunk_size, T))
 
         outs = []
-        for s in range(0, T, C):
+        for s in range(0, max(1, T), C):
             e = min(s + C, T)
             c = e - s
             qi = q[:, :, s:e].to(acc_dtype)
             ki = k[:, :, s:e].to(acc_dtype)
             vi = v[:, :, s:e].to(acc_dtype)
 
-            num_inter = qi @ S
-            den_inter = qi @ z.unsqueeze(-1)
+            A = qi @ ki.transpose(-1, -2)
+            if c > 1:
+                A = A.tril()
+            numer = A @ vi
+            denom = A.sum(-1, keepdim=True)
+            has_history = initial_state is not None or s > 0
+            if has_history:
+                numer = qi @ S + numer
+                denom = qi @ z.unsqueeze(-1) + denom
 
-            A = (qi @ ki.transpose(-1, -2)) * tri[:c, :c]
-            num_intra = A @ vi
-            den_intra = A.sum(-1, keepdim=True)
-
-            out_i = (num_inter + num_intra) / (den_inter + den_intra + eps)
+            denom = denom.clamp_min(eps) if clamp_denominator else denom + eps
+            out_i = numer / denom
             outs.append(out_i.to(q.dtype))
 
-            if e < T or output_final_state:
-                S = S + ki.transpose(-1, -2) @ vi
-                z = z + ki.sum(2)
+            if e < T or (output_final_state and (c or not has_history)):
+                kv_sum = ki.transpose(-1, -2) @ vi
+                k_sum = ki.sum(2)
+                S = S + kv_sum if has_history else kv_sum
+                z = z + k_sum if has_history else k_sum
 
-        out = torch.cat(outs, dim=2)
+        out = outs[0] if len(outs) == 1 else torch.cat(outs, dim=2)
         return (out, (z, S)) if output_final_state else out
 
 

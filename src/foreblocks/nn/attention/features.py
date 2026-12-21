@@ -102,8 +102,11 @@ class _AttentionFeatures:
         self.gated_attn_mode = features.gated_attention_mode
 
         if self.use_gated_attention and self.gated_attn_mode == "query_head":
-            if self.attention_type != "standard":
-                raise ValueError("query_head gating requires standard attention")
+            if self.attention_type not in {
+                "standard", "sype", "sliding_window", "dilated_sliding_window", "dilated_window",
+                "nsa", "prob_sparse", "moba", "softpick",
+            }:
+                raise ValueError(f"query_head gating is unsupported for {self.attention_type} attention")
             self.gate_proj = nn.Linear(
                 self.d_model, self.n_heads, bias=features.gated_attention_bias
             )
@@ -165,7 +168,7 @@ class _AttentionFeatures:
         j = torch.arange(T_k, device=device).unsqueeze(0)  # [1, T_k]
 
         if query_offset is not None:
-            i = i + query_offset[:, None, None]
+            i = query_offset[:, :, None] if query_offset.ndim == 2 else i + query_offset[:, None, None]
 
         # Local window
         if is_causal:

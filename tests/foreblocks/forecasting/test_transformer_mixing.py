@@ -422,3 +422,50 @@ def test_contiguous_quantile_loss_all_missing_has_zero_loss_and_gradient() -> No
     assert loss.item() == 0.0
     loss.backward()
     assert torch.equal(predictions.grad, torch.zeros_like(predictions))
+
+
+def test_safe_padding_mask_compiles_with_mixed_padding_rows():
+    prepare = torch.compile(MixingTransformer._safe_padding_mask, backend="eager", fullgraph=True)
+    mask = torch.tensor([[True, True], [True, False], [False, False]])
+    prepared, fully = prepare(mask)
+    torch.testing.assert_close(prepared, torch.tensor([[False, True], [True, False], [False, False]]))
+    torch.testing.assert_close(fully, torch.tensor([True, False, False]))
+    assert mask[0, 0]
+
+
+def test_masked_variate_mean_handles_large_half_values_and_missing_variates():
+    encoder = TransformerEncoder(_config(input_size=3, variate_attention=True, variate_fuse="mean"))
+    states = torch.tensor([[[[60000.], [float("nan")]],
+                            [[60000.], [float("nan")]],
+                            [[float("nan")], [float("nan")]]]],
+                          dtype=torch.float16, requires_grad=True)
+    mask = states.detach().isnan().squeeze(-1)
+    actual = encoder._fuse_variate_hidden(states, mask)
+    torch.testing.assert_close(actual, states.new_tensor([[[60000.], [0.]]]))
+    gradient, = torch.autograd.grad(actual.sum(), states)
+    torch.testing.assert_close(gradient, (~mask).unsqueeze(-1).half() / 2)
+
+
+@pytest.mark.parametrize(("variate", "patching"), [
+    (False, "none"), (False, "shared"), (False, "channel"),
+    (True, "none"), (True, "shared"),
+])
+def test_encoder_padding_before_projection_preserves_outputs_and_gradients(variate, patching):
+    encoder = TransformerEncoder(_config(input_size=3, patching=patching, patch_len=3,
+                                         patch_stride=2, variate_attention=variate)).eval()
+    values = torch.randn(2, 7, 3)
+    mask = torch.zeros(2, 7, 3, dtype=torch.bool)
+    mask[:, 2] = True
+    if variate:
+        mask[:, 4, 1] = True
+    padding = mask.transpose(1, 2) if variate else mask[:, :, 0]
+
+    def run(fill):
+        src = values.masked_fill(mask, fill).requires_grad_()
+        out = encoder(src, src_key_padding_mask=padding, return_dict=False)
+        grads = torch.autograd.grad(out.square().sum(), (src, *encoder.parameters()), allow_unused=True)
+        return out, grads
+
+    output, grads = run(float("nan"))
+    torch.testing.assert_close((output, grads), run(0))
+    assert grads[0][mask].count_nonzero() == 0

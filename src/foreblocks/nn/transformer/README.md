@@ -189,6 +189,8 @@ calls. Existing half-precision states are promoted when read.
 Previously the standalone GDN2 backend ignored its RoPE setting. To reproduce
 that behavior for existing checkpoints, select `pos_encoding_type="none"`.
 
+For rotary self-attention, set `xpos_scale_base` to a positive value (for example, 512) to enable XPos query and key scaling. The default is `None`.
+
 For YaRN, set `rope_original_context_length` to the pretraining context length
 (default 4096). `rope_scaling_factor` controls the extension factor. The
 implementation uses the frequency blend in equations 17–20 and the logarithmic

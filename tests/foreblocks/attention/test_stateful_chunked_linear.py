@@ -174,3 +174,86 @@ def test_fused_recurrence_independent_input_strides():
     out, state = fused_recurrent_causal_linear_attn(q, k, v, output_final_state=True)
     for a, b in zip((out, *state), (expected, *ref_state)):
         torch.testing.assert_close(a, b)
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+@pytest.mark.parametrize("wide_input", ["key", "state"])
+def test_mixed_precision_cancellation_keeps_widest_state(device, wide_input):
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("requires CUDA")
+    q = torch.ones(1, 1, 1, 1, device=device)
+    # In FP32, 2**24 + 1 rounds to 2**24 and the denominator collapses to zero.
+    if wide_input == "key":
+        k = q.double() * (2**24 + 1)
+        z = q[:, :, 0] * -(2**24)
+    else:
+        k = q * -(2**24)
+        z = q[:, :, 0].double() * (2**24 + 1)
+    with torch.no_grad():
+        out, (final_z, final_s) = chunked_causal_linear_attn(
+            q, k, torch.zeros_like(q), initial_state=(z, q), output_final_state=True
+        )
+    torch.testing.assert_close(out, q / (1 + 1e-6))
+    torch.testing.assert_close(final_z, torch.ones_like(z, dtype=torch.float64))
+    torch.testing.assert_close(final_s, q.double())
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
+@pytest.mark.parametrize("fallback", [False, True])
+def test_rda_single_token_decode_keeps_double_state(monkeypatch, fallback):
+    from foreblocks.nn.attention.algorithms.linear import rda
+
+    if fallback:
+        monkeypatch.setattr(rda, "chunked_causal_linear_attn", None)
+    model = rda.RDABackend(8, 2, 0.0).cuda().eval()
+    x = torch.randn(2, 1, 8, device="cuda")
+    with torch.no_grad():
+        _, _, state = model.double()(x.double(), x.double(), x.double(), is_causal=True, layer_state={})
+        expected = model(x.double(), x.double(), x.double(), is_causal=True, layer_state=state.copy())
+        actual = model.float()(x, x, x, is_causal=True, layer_state=state)
+    torch.testing.assert_close(actual[0], expected[0].float())
+    for key in ("k_sum", "kv_sum"):
+        torch.testing.assert_close(actual[2][key], expected[2][key], atol=1e-6, rtol=1e-6)
+
+
+@pytest.mark.parametrize("missing", ["k_sum", "kv_sum"])
+def test_rda_rejects_incomplete_decode_state_without_advancing(missing):
+    from foreblocks.nn.attention.algorithms.linear import ModernLinearAttention
+
+    model = ModernLinearAttention(8, 2, backend="rda", dropout=0)
+    x = torch.randn(1, 2, 8)
+    state = {}
+    model(x, x, x, is_causal=True, layer_state=state)
+    del state[missing]
+    before = state.copy()
+    with pytest.raises(ValueError, match="both k_sum and kv_sum"):
+        model(x, x, x, is_causal=True, layer_state=state)
+    assert state.keys() == before.keys()
+    assert all(state[key] is value for key, value in before.items())
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+@pytest.mark.parametrize("warm", [False, True])
+def test_empty_chunk_output_gradients_and_state(device, warm):
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("requires CUDA")
+    q, k, v = [
+        torch.empty(2, 3, 0, width, device=device, requires_grad=True)
+        for width in (5, 5, 7)
+    ]
+    initial = (
+        torch.randn(2, 3, 5, device=device, requires_grad=True),
+        torch.randn(2, 3, 5, 7, device=device, requires_grad=True),
+    ) if warm else ()
+    out, state = chunked_causal_linear_attn(
+        q, k, v, initial_state=initial or None, output_final_state=True
+    )
+    assert out.shape == v.shape
+    inputs = (q, k, v, *initial)
+    for tensor, grad in zip(inputs, torch.autograd.grad(out.sum(), inputs)):
+        torch.testing.assert_close(grad, torch.zeros_like(tensor))
+    if warm:
+        assert all(actual is previous for actual, previous in zip(state, initial))
+    else:
+        for tensor in state:
+            torch.testing.assert_close(tensor, torch.zeros_like(tensor))

@@ -26,6 +26,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from .block_wrappers import _mean_component_mode_probs
 from .norms import NORM_NAMES
 
 
@@ -46,8 +47,7 @@ def _softmax_top(logits: torch.Tensor, names: tuple[str, ...]) -> str | None:
     """Return the argmax mode name from softmax(logits).  Returns None if logits is invalid."""
     if not isinstance(logits, torch.Tensor) or logits.numel() != len(names):
         return None
-    probs = F.softmax(logits.detach(), dim=0)
-    idx = int(torch.argmax(probs).item())
+    idx = int(logits.argmax().item())
     if 0 <= idx < len(names):
         return str(names[idx])
     return None
@@ -66,21 +66,11 @@ def _mean_softmax_top(
     Used for per-layer choices where we want the average decision across
     all transformer layers.
     """
-    probs_list: list[torch.Tensor] = []
-    for comp in components:
-        direct = getattr(comp, direct_attr, None)
-        if isinstance(direct, str) and direct in mode_names and direct != "auto":
-            ref = next(comp.parameters(), None)
-            p = ref.new_zeros(len(mode_names)) if ref is not None else torch.zeros(len(mode_names))
-            p[mode_names.index(direct)] = 1.0
-            probs_list.append(p)
-            continue
-        logits = getattr(comp, logits_attr, None)
-        if isinstance(logits, torch.Tensor) and logits.numel() == len(mode_names):
-            probs_list.append(F.softmax(logits.detach(), dim=0))
-    if not probs_list:
+    mean_probs = _mean_component_mode_probs(
+        components, direct_attr=direct_attr, logits_attr=logits_attr, mode_names=mode_names
+    )
+    if mean_probs is None:
         return None
-    mean_probs = torch.stack(probs_list, dim=0).mean(dim=0)
     idx = int(torch.argmax(mean_probs).item())
     if 0 <= idx < len(mode_names):
         return str(mode_names[idx])

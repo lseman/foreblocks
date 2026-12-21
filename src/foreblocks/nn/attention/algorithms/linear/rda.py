@@ -16,11 +16,8 @@ from __future__ import annotations
 import torch
 import torch.nn as nn
 
-from foreblocks.kernels.attention.linear import (
-    can_use_fused_recurrent_linear_attn,
-    fused_recurrent_causal_linear_attn,
-)
 from foreblocks.nn.attention.algorithms.linear.base import (
+    validate_head_dimensions,
     FeatureMapRegistry,
     RoPEMixin,
     mask_padded_tokens,
@@ -43,7 +40,26 @@ except Exception:
     fla_recurrent_linear_attn_forward = None  # type: ignore[assignment]
 
 
+def _causal_prefix_scan(q, k, v, prev_k=None, prev_kv=None):
+    acc_dtype = torch.promote_types(v.dtype, torch.float32)
+    if prev_k is not None:
+        acc_dtype = torch.promote_types(acc_dtype, torch.promote_types(prev_k.dtype, prev_kv.dtype))
+    with torch.autocast(device_type=v.device.type, enabled=False):
+        q_acc, k_acc, v_acc = (t.to(acc_dtype) for t in (q, k, v))
+        k_cum = k_acc.cumsum(dim=2)
+        kv_cum = (k_acc.unsqueeze(-1) * v_acc.unsqueeze(-2)).cumsum(dim=2)
+        if prev_k is not None:
+            k_cum = k_cum + prev_k.unsqueeze(2)
+            kv_cum = kv_cum + prev_kv.unsqueeze(2)
+        denom = (q_acc * k_cum).sum(dim=-1, keepdim=True)
+        numer = torch.einsum("bhlf,bhlfd->bhld", q_acc, kv_cum)
+        out = (numer / (denom + 1e-6)).to(v.dtype)
+    return out, k_cum[:, :, -1], kv_cum[:, :, -1]
+
+
 class RDABackend(RoPEMixin, nn.Module):
+    chunk_size = 128  # Default for full-module checkpoints predating this option.
+
     def __init__(
         self,
         d_model: int,
@@ -53,17 +69,19 @@ class RDABackend(RoPEMixin, nn.Module):
         num_features: int | None = None,
         pos_encoding_type: str = "sinusoidal",
         position_config: AttentionPositionConfig | None = None,
+        chunk_size: int = 128,
     ):
         super().__init__()
+        validate_head_dimensions(d_model, n_heads)
+        if chunk_size <= 0:
+            raise ValueError("chunk_size must be positive")
+        self.chunk_size = chunk_size
         self.d_model = d_model
         self.n_heads = n_heads
         self.d_head = d_model // n_heads
         self.scale = self.d_head**-0.5
         self.pos_encoding_type = pos_encoding_type
         self._init_pos_encoding(position_config)
-
-        if n_heads <= 0 or d_model % n_heads:
-            raise ValueError("n_heads must be positive and divide d_model")
 
         self.q_proj = nn.Linear(d_model, d_model, bias=False)
         self.k_proj = nn.Linear(d_model, d_model, bias=False)
@@ -86,6 +104,8 @@ class RDABackend(RoPEMixin, nn.Module):
         layer_state: dict | None = None,
     ) -> tuple[torch.Tensor, None, dict | None]:
         B, Lq, _ = query.shape
+        if key.ndim != 3 or key.size(0) != B or value.shape != key.shape:
+            raise ValueError("RDA keys and values must share [B,T,D] with the query batch size")
         Lk = key.shape[1]
         validate_linear_attention_mask(attn_mask, query, key, is_causal)
         if is_causal and Lq != Lk:
@@ -126,6 +146,8 @@ class RDABackend(RoPEMixin, nn.Module):
             v = v.masked_fill(pad_mask, 0.0)
 
         # ── Incremental recurrent decode ────────────────────────────────
+        if is_causal and Lq == 0:
+            return self.out_proj(v.transpose(1, 2).reshape(B, 0, self.d_model)), None, layer_state
         if layer_state is not None and is_causal:
             result = self._incremental(q_prime, k_prime, v, layer_state)
             layer_state["rda_position"] = offset + (
@@ -149,22 +171,21 @@ class RDABackend(RoPEMixin, nn.Module):
             ):
                 # Chunk-parallel scan: differentiable, no O(B·H·T·F·Dh) intermediate.
                 out_heads = chunked_causal_linear_attn(
-                    q_prime, k_prime, v, chunk_size=128, eps=1e-6
+                    q_prime, k_prime, v, chunk_size=self.chunk_size, eps=1e-6
                 )
             else:
                 # Fallback — creates O(B·H·T·F·Dh) intermediate (import unavailable)
-                k_cum = torch.cumsum(k_prime, dim=2)
-                kv_cum = torch.cumsum(k_prime.unsqueeze(-1) * v.unsqueeze(-2), dim=2)
-                denom = torch.sum(q_prime * k_cum, dim=-1, keepdim=True)
-                numer = torch.einsum("bhlf,bhlfd->bhld", q_prime, kv_cum)
-                out_heads = numer / (denom + 1e-6)
+                out_heads, _, _ = _causal_prefix_scan(q_prime, k_prime, v)
         else:
             # Non-causal: fused einsum, O(B·H·L·d²) without O(L²) intermediate
-            k_sum = k_prime.sum(dim=2)
-            kv_sum = torch.einsum("bhlf,bhld->bhfd", k_prime, v)
-            denom = torch.matmul(q_prime, k_sum.unsqueeze(-1))
-            numer = torch.matmul(q_prime, kv_sum)
-            out_heads = numer / (denom + 1e-6)
+            acc_dtype = torch.promote_types(v.dtype, torch.float32)
+            with torch.autocast(device_type=v.device.type, enabled=False):
+                q_acc, k_acc, v_acc = (t.to(acc_dtype) for t in (q_prime, k_prime, v))
+                k_sum = k_acc.sum(dim=2)
+                kv_sum = torch.einsum("bhlf,bhld->bhfd", k_acc, v_acc)
+                denom = torch.matmul(q_acc, k_sum.unsqueeze(-1))
+                numer = torch.matmul(q_acc, kv_sum)
+                out_heads = (numer / (denom + 1e-6)).to(v.dtype)
 
         out = out_heads.transpose(1, 2).contiguous().view(B, Lq, self.d_model)
         out = self.dropout(self.out_proj(out))
@@ -181,53 +202,31 @@ class RDABackend(RoPEMixin, nn.Module):
     ) -> tuple[torch.Tensor, None, dict]:
         prev_k = layer_state.get("k_sum")
         prev_kv = layer_state.get("kv_sum")
-
-        if (
-            q_prime.size(2) == 1
-            and not torch.is_grad_enabled()
-            and can_use_fused_recurrent_linear_attn(q_prime, k_prime, v)
-        ):
-            out_heads, (next_k, next_kv) = fused_recurrent_causal_linear_attn(
-                q_prime,
-                k_prime,
-                v,
-                initial_state=(prev_k, prev_kv) if prev_k is not None else None,
-                output_final_state=True,
-            )
-            layer_state.update(k_sum=next_k, kv_sum=next_kv)
-            B, _, Lq, _ = out_heads.shape
-            out = out_heads.transpose(1, 2).contiguous().view(B, Lq, self.d_model)
-            return self.dropout(self.out_proj(out)), None, layer_state
+        if (prev_k is None) != (prev_kv is None):
+            raise ValueError("RDA decode state requires both k_sum and kv_sum")
 
         if chunked_causal_linear_attn is not None:
             out_heads, (next_k, next_kv) = chunked_causal_linear_attn(
                 q_prime,
                 k_prime,
                 v,
-                chunk_size=128,
+                chunk_size=self.chunk_size,
                 eps=1e-6,
                 initial_state=(prev_k, prev_kv) if prev_k is not None else None,
                 output_final_state=True,
             )
-            layer_state.update(k_sum=next_k, kv_sum=next_kv)
         else:
-            acc_dtype = torch.promote_types(q_prime.dtype, torch.float32)
-            q_acc, k_acc, v_acc = (t.to(acc_dtype) for t in (q_prime, k_prime, v))
-            k_cum = torch.cumsum(k_acc, dim=2)
-            kv_cum = torch.cumsum(k_acc.unsqueeze(-1) * v_acc.unsqueeze(-2), dim=2)
-
             if prev_k is not None:
-                k_cum = k_cum + prev_k.unsqueeze(2)
-                kv_cum = kv_cum + prev_kv.unsqueeze(2)
-
-            denom = torch.sum(q_acc * k_cum, dim=-1, keepdim=True)
-            numer = torch.einsum("bhlf,bhlfd->bhld", q_acc, kv_cum)
-            out_heads = (numer / (denom + 1e-6)).to(v.dtype)
-
-            layer_state["k_sum"] = k_cum[:, :, -1]
-            layer_state["kv_sum"] = kv_cum[:, :, -1]
+                state_shape = (*q_prime.shape[:2], q_prime.size(-1))
+                if prev_k.shape != state_shape or prev_kv.shape != (*state_shape, v.size(-1)):
+                    raise ValueError("RDA initial state shapes must match the batch, heads and features")
+            out_heads, next_k, next_kv = _causal_prefix_scan(
+                q_prime, k_prime, v, prev_k, prev_kv
+            )
+            next_k, next_kv = next_k.clone(), next_kv.clone()
 
         B, _, Lq, _ = out_heads.shape
         out = out_heads.transpose(1, 2).contiguous().view(B, Lq, self.d_model)
         out = self.dropout(self.out_proj(out))
+        layer_state.update(k_sum=next_k, kv_sum=next_kv)
         return out, None, layer_state

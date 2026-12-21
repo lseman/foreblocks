@@ -1,24 +1,23 @@
 import torch
 import torch.nn as nn
 
-try:
-    from foreblocks.kernels.normalization import (
-        TRITON_AVAILABLE,
-        RMSNormTritonFunction,
-        _should_use_triton,
-    )
-except Exception:  # pragma: no cover - foreblocks namespace may exclude transformer
-    TRITON_AVAILABLE = False
-    RMSNormTritonFunction = None
-
-    def _should_use_triton(x, min_numel: int = 2048) -> bool:
-        return False
-
+from foreblocks.kernels.normalization.rms_norm import _normalized_values, rms_norm, rms_norm_fallback
 
 # Input-normalization modes searched by ``SearchableNorm``, in ``norm_alpha``
 # index order. Anything that maps a ``norm_alpha`` index to a name (derivation,
 # genotype rebuild, inspection) must use this tuple, not a local literal.
 NORM_NAMES = ("revin", "instance_norm", "rms_norm", "identity")
+
+
+def _rms_norm(
+    x: torch.Tensor, weight: torch.Tensor | None, eps: float, *, sampled: bool = False
+) -> torch.Tensor:
+    if weight is None:
+        normalized = _normalized_values(x, eps)
+        return (normalized * x.shape[-1] ** 0.5).to(x.dtype)
+    if sampled and weight.dtype != x.dtype:
+        return rms_norm_fallback(x, weight, eps)
+    return rms_norm(x, weight, eps, min_numel=2048)
 
 
 class RMSNorm(nn.Module):
@@ -35,27 +34,11 @@ class RMSNorm(nn.Module):
 
     def forward_channels(self, x: torch.Tensor, channels: torch.Tensor) -> torch.Tensor:
         """Normalize a sampled subnetwork using its full model's learned scales."""
-        if self.scale is None:
-            return self.forward(x)
-        variance = x.square().mean(dim=-1, keepdim=True)
-        return x * torch.rsqrt(variance + self.eps) * self.scale.index_select(0, channels)
+        weight = None if self.scale is None else self.scale.index_select(0, channels)
+        return _rms_norm(x, weight, self.eps, sampled=True)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        # Simple RMSNorm: l2norm(x) * sqrt(dim), no learned gamma
-        if self.use_simple_rmsnorm:
-            variance = x.pow(2).mean(dim=-1, keepdim=True)
-            return x * torch.rsqrt(variance + self.eps) * torch.sqrt(
-                torch.tensor(x.shape[-1], dtype=x.dtype, device=x.device)
-            )
-
-        if (
-            _should_use_triton(x, min_numel=2048)
-            and TRITON_AVAILABLE
-            and RMSNormTritonFunction is not None
-        ):
-            return RMSNormTritonFunction.apply(x, self.scale, self.eps)
-        variance = x.pow(2).mean(dim=-1, keepdim=True)
-        return x * torch.rsqrt(variance + self.eps) * self.scale
+        return _rms_norm(x, self.scale, self.eps)
 
 
 class ChannelRMSNorm(nn.Module):
@@ -67,5 +50,3 @@ class ChannelRMSNorm(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.norm(x.transpose(1, 2)).transpose(1, 2)
-
-

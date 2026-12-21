@@ -209,6 +209,10 @@ def test_incremental_delta_cross_reuses_and_invalidates_encoder_summary():
         memory = memory.clone()
         step()
         assert len(calls) == 5
+        cross.write_rate *= 0.5
+        step()
+        step()
+        assert len(calls) == 6
     hook.remove()
     q = torch.randn(2, 3, 16, requires_grad=True)
     memory.requires_grad_()

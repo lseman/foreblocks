@@ -72,10 +72,8 @@ class ModernLinearAttention(nn.Module):
                 f"Unknown backend '{backend}'. Available: {sorted(_BACKEND_MAP.keys())}"
             )
 
-        if d_model % n_heads != 0:
-            raise ValueError(
-                f"d_model ({d_model}) must be divisible by n_heads ({n_heads})"
-            )
+        if mode not in {"chunk", "recurrent"}:
+            raise ValueError("mode must be chunk or recurrent")
 
         # Pass relevant kwargs to backend
         kwargs = dict(
@@ -85,6 +83,7 @@ class ModernLinearAttention(nn.Module):
             pos_encoding_type=pos_encoding_type,
         )
         if backend == "rda":
+            kwargs["chunk_size"] = chunk_size if mode == "chunk" else 1
             kwargs["feature_map"] = state
             kwargs["num_features"] = backend_kwargs.get("num_features")
         elif backend == "gla":
@@ -124,8 +123,6 @@ class ModernLinearAttention(nn.Module):
                 if name in backend_kwargs:
                     kwargs[name] = backend_kwargs[name]
         elif backend == "pgdn":
-            if mode not in {"chunk", "recurrent"}:
-                raise ValueError("PGDN mode must be chunk or recurrent")
             kwargs["chunk_size"] = chunk_size if mode == "chunk" else 0
             kwargs["conv_kernel"] = backend_kwargs.get(
                 "conv_kernel", backend_kwargs.get("conv_size", 4)

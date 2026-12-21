@@ -9,7 +9,10 @@ import torch
 
 from foreblocks.nn.attention.multihead import MultiAttention
 from foreblocks.nn.attention.variants.registry import ATTENTION_VARIANTS
-from foreblocks.nn.transformer.attention_backends import LazyAttentionBackendMixin
+from foreblocks.nn.transformer.attention_backends import (
+    LAYER_ATTENTION_BACKENDS,
+    LazyAttentionBackendMixin,
+)
 from foreblocks.nn.transformer.config import TransformerConfig
 from foreblocks.nn.transformer.layers.base import BaseTransformerLayer
 from foreblocks.nn.transformer.runtime.execution import (
@@ -134,10 +137,14 @@ class TransformerDecoderLayer(
             state = {"self_attn": None, "cross_attn": None}
 
         self_attn_mod = self._self_attn()
-        # A single cached step attends to every cached key; no mask is needed.
-        self_attn_mask = (
-            None if layer_state is not None and tgt.size(1) == 1 else tgt_mask
-        )
+        self_padding = tgt_key_padding_mask
+        backend = LAYER_ATTENTION_BACKENDS.get(self.layer_attention_type)
+        if backend is not None and backend.uses_recurrent_state and layer_state is not None:
+            update_mask = layer_state.self_attention.cache_update_mask
+            if update_mask is not None:
+                # Padding skips both recurrence and short-convolution history.
+                skipped = (~update_mask[:, None]).expand(tgt.shape[:2])
+                self_padding = skipped if self_padding is None else self_padding | skipped
         strategy = self._make_exec_strategy(
             tgt, streams=streams, attention_residual_state=attention_residual_state
         )
@@ -147,18 +154,24 @@ class TransformerDecoderLayer(
                 x_in,
                 x_in,
                 x_in,
-                self_attn_mask,
-                tgt_key_padding_mask,
+                tgt_mask,
+                self_padding,
                 is_causal=self.is_causal,
                 layer_state=state["self_attn"],
             )
             return out, updated
 
         def cross_core(x_in: torch.Tensor) -> tuple[torch.Tensor, dict | None]:
+            source = memory
+            if (isinstance(self.cross_attn, MultiAttention) and memory_key_padding_mask is not None
+                    and memory_key_padding_mask.dtype == torch.bool):
+                # Delta cross-attention masks inside its cached summary. Dense
+                # cross-attention needs clean inputs before its KV projections.
+                source = memory.masked_fill(memory_key_padding_mask.unsqueeze(-1), 0)
             out, _, updated = self.cross_attn(
                 x_in,
-                memory,
-                memory,
+                source,
+                source,
                 memory_mask,
                 memory_key_padding_mask,
                 layer_state=state["cross_attn"],

@@ -20,47 +20,48 @@ class RotaryPositionalEncoding(nn.Module):
         self.max_seq_len = int(max_seq_len) * 2
         self.base = float(base)
 
-        if self.rotary_dim > 0:
-            inv_freq = 1.0 / (
-                self.base
-                ** (
-                    torch.arange(0, self.rotary_dim, 2, dtype=torch.float32)
-                    / self.rotary_dim
-                )
-            )
-        else:
-            inv_freq = torch.zeros(0, dtype=torch.float32)
-        self.register_buffer("inv_freq", inv_freq, persistent=False)
+        # Integer indices survive module.half() and module.bfloat16() exactly.
+        self.register_buffer(
+            "_frequency_indices", torch.arange(0, self.rotary_dim, 2), persistent=False
+        )
 
         self._device_cache: dict[str, dict[str, torch.Tensor]] = {}
         self._init_cache(self.max_seq_len)
 
+    def _apply(self, fn, recurse=True):
+        # Device and dtype conversions visit buffers but not the expanded tables.
+        self._device_cache.clear()
+        return super()._apply(fn, recurse=recurse)
+
     def _cache_key(self, device: torch.device) -> str:
         if device.type == "cuda":
-            index = 0 if device.index is None else int(device.index)
+            index = torch.cuda.current_device() if device.index is None else device.index
             return f"cuda:{index}"
         return device.type
 
     def _compute_chunk(
-        self, start: int, end: int, device: torch.device
+        self, start: int, end: int, device: torch.device, dtype: torch.dtype = torch.float32
     ) -> tuple[torch.Tensor, torch.Tensor]:
         if self.rotary_dim == 0:
             empty = torch.zeros(
-                end - start, 0, device=device, dtype=self.inv_freq.dtype
+                end - start, 0, device=device, dtype=dtype
             )
             return empty, empty
 
-        t = torch.arange(start, end, device=device, dtype=self.inv_freq.dtype)
-        freqs = torch.einsum("i,j->ij", t, self.inv_freq.to(device))
+        t = torch.arange(start, end, device=device, dtype=dtype)
+        indices = self._frequency_indices.to(device=device, dtype=dtype)
+        inv_freq = 1.0 / (self.base ** (indices / self.rotary_dim))
+        freqs = t[:, None] * inv_freq
         cos = freqs.cos()
         sin = freqs.sin()
         return cos, sin
 
+    @torch.inference_mode(False)
     def _init_cache(self, max_len: int) -> None:
-        cos, sin = self._compute_chunk(0, int(max_len), self.inv_freq.device)
+        cos, sin = self._compute_chunk(0, int(max_len), self._frequency_indices.device)
         self.register_buffer("cached_cos", cos, persistent=False)
         self.register_buffer("cached_sin", sin, persistent=False)
-        key = self._cache_key(self.inv_freq.device)
+        key = self._cache_key(self._frequency_indices.device)
         self._device_cache[key] = {"cos": self.cached_cos, "sin": self.cached_sin}
 
     def _ensure_cache(
@@ -69,8 +70,9 @@ class RotaryPositionalEncoding(nn.Module):
         key = self._cache_key(device)
 
         if key not in self._device_cache:
-            base_cos = self.cached_cos.to(device)
-            base_sin = self.cached_sin.to(device)
+            with torch.inference_mode(False):
+                dtype = torch.promote_types(self.cached_cos.dtype, torch.float32)
+                base_cos, base_sin = self._compute_chunk(0, self.max_seq_len, device, dtype)
             self._device_cache[key] = {"cos": base_cos, "sin": base_sin}
 
         cache = self._device_cache[key]
@@ -80,9 +82,10 @@ class RotaryPositionalEncoding(nn.Module):
 
         if seq_len > cached_len:
             new_len = max(seq_len, cached_len * 2)
-            add_cos, add_sin = self._compute_chunk(cached_len, new_len, device)
-            cos = torch.cat([cos, add_cos], dim=0)
-            sin = torch.cat([sin, add_sin], dim=0)
+            with torch.inference_mode(False):
+                add_cos, add_sin = self._compute_chunk(cached_len, new_len, device, cos.dtype)
+                cos = torch.cat([cos, add_cos], dim=0)
+                sin = torch.cat([sin, add_sin], dim=0)
             cache["cos"] = cos
             cache["sin"] = sin
 
@@ -92,7 +95,7 @@ class RotaryPositionalEncoding(nn.Module):
         self, seq_len: int, device: torch.device = None
     ) -> tuple[torch.Tensor, torch.Tensor]:
         if device is None:
-            device = self.inv_freq.device
+            device = self._frequency_indices.device
         return self._ensure_cache(int(seq_len), device)
 
     def apply_rotary_pos_emb(
@@ -120,6 +123,16 @@ class RotaryPositionalEncoding(nn.Module):
             return torch.cat([rotated, x[..., rotary_dim:]], dim=-1)
         return rotated
 
+    def apply_pair(
+        self, q: torch.Tensor, k: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        if self.rotary_dim == 0:
+            return q, k
+        cos, sin = self.get_embeddings_for_length(max(q.size(-2), k.size(-2)), q.device)
+        if q.dtype == k.dtype:
+            cos, sin = cos.to(q.dtype), sin.to(q.dtype)
+        return self.apply_rotary_pos_emb(q, cos, sin), self.apply_rotary_pos_emb(k, cos, sin)
+
     def get_embeddings_for_length(
         self, seq_len: int, device: torch.device = None
     ) -> tuple[torch.Tensor, torch.Tensor]:
@@ -136,14 +149,19 @@ class PositionalEncoding(nn.Module):
         if d_model % 2 != 0:
             raise ValueError(f"d_model {d_model} must be even for positional encoding")
 
-        pe = torch.zeros(max_len, d_model)
-        position = torch.arange(0, max_len, dtype=torch.float).unsqueeze(1)
-        div_term = torch.exp(
-            torch.arange(0, d_model, 2, dtype=torch.float) * -(math.log(base) / d_model)
-        )
-        pe[:, 0::2] = torch.sin(position * div_term)
-        pe[:, 1::2] = torch.cos(position * div_term)
-        self.register_buffer("pe", pe.unsqueeze(0), persistent=False)
+        self.base = base
+        table = self._compute_extended_pe(max_len, None, torch.float32)
+        self.register_buffer("pe", table, persistent=False)
+
+    def _apply(self, fn, recurse=True):
+        previous_dtype = self.pe.dtype
+        super()._apply(fn, recurse=recurse)
+        if self.pe.dtype != previous_dtype:
+            # Rebuild from FP32 to avoid carrying rounding from a previous dtype.
+            self.pe = self._compute_extended_pe(
+                self.pe.size(1), self.pe.device, self.pe.dtype
+            )
+        return self
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         seq_len = x.size(1)
@@ -156,17 +174,17 @@ class PositionalEncoding(nn.Module):
         return x + pe_slice
 
     def _compute_extended_pe(
-        self, seq_len: int, device: torch.device, dtype: torch.dtype
+        self, seq_len: int, device: torch.device | None, dtype: torch.dtype
     ) -> torch.Tensor:
-        pe = torch.zeros(seq_len, self.d_model, device=device, dtype=dtype)
-        position = torch.arange(0, seq_len, dtype=dtype, device=device).unsqueeze(1)
+        pe = torch.zeros(seq_len, self.d_model, device=device, dtype=torch.float32)
+        position = torch.arange(0, seq_len, dtype=torch.float32, device=device).unsqueeze(1)
         div_term = torch.exp(
-            torch.arange(0, self.d_model, 2, dtype=dtype, device=device)
-            * -(math.log(10000.0) / self.d_model)
+            torch.arange(0, self.d_model, 2, dtype=torch.float32, device=device)
+            * -(math.log(self.base) / self.d_model)
         )
         pe[:, 0::2] = torch.sin(position * div_term)
         pe[:, 1::2] = torch.cos(position * div_term)
-        return pe.unsqueeze(0)
+        return pe.unsqueeze(0).to(dtype)
 
     def extend_max_len(self, new_max_len: int):
         if new_max_len > self.pe.size(1):

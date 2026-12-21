@@ -46,6 +46,7 @@ def test_output_matches_pytorch_reference():
 def test_gradcheck_float32():
     from foreblocks.kernels.normalization import FusedAddRMSNormFunction
 
+    torch.manual_seed(42)
     B, T, D = 2, 4, 32
     residual = torch.randn(
         B, T, D, device="cuda", dtype=torch.float32, requires_grad=True
@@ -60,7 +61,7 @@ def test_gradcheck_float32():
         eps=1e-3,
         atol=1e-2,
         rtol=1e-2,
-        fast_mode=True,
+        fast_mode=False,
         nondet_tol=1e-3,
     )
 
@@ -89,3 +90,20 @@ def test_fallback_for_large_d():
         residual, update, norm_layer=norm, p=0.0, training=False
     )
     assert out.shape == residual.shape
+
+
+def test_strided_weight_forward_and_backward():
+    from foreblocks.kernels.normalization.rms_norm import fused_add_rmsnorm
+
+    residual = torch.randn(2, 5, 24, device="cuda", requires_grad=True)
+    update = torch.randn_like(residual, requires_grad=True)
+    base = torch.randn(48, device="cuda", requires_grad=True)
+    weight = base[1::2]
+    actual = fused_add_rmsnorm(residual, update, weight, 1e-5)
+    x = residual + update
+    expected = x * x.square().mean(-1, keepdim=True).add(1e-5).rsqrt() * weight
+    torch.testing.assert_close(actual, expected)
+    grad = torch.randn_like(actual)
+    inputs = (residual, update, base)
+    torch.testing.assert_close(torch.autograd.grad(actual, inputs, grad),
+                               torch.autograd.grad(expected, inputs, grad))

@@ -8,6 +8,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from ...utils.tensors import architecture_weights
+
 __all__ = [
     "ArchitectureNormalizer",
     "SearchableDecomposition",
@@ -91,14 +93,14 @@ class SearchableDecomposition(nn.Module):
             groups=self.c_in,
             bias=False,
         )
-        nn.init.dirac_(self.learnable_filter.weight)
+        nn.init.dirac_(self.learnable_filter.weight, groups=self.learnable_filter.groups)
 
     def forward(self, x: torch.Tensor, temperature: float = 1.0) -> torch.Tensor:
         if x.dim() != 3:
             return x
 
         tau = max(float(temperature), 1e-3)
-        weights = F.softmax(self.alpha_logits / tau, dim=0)
+        weights = architecture_weights(self.alpha_logits, tau)
 
         x_t = x.transpose(1, 2)
         trend = self.avg_pool(x_t).transpose(1, 2)
@@ -302,25 +304,13 @@ class BaseMixedSequenceBlock(nn.Module):
             self._warned_no_grad_sampling = True
         return False
 
-    @staticmethod
-    def _sample_straight_through_gumbel(
-        logits: torch.Tensor, tau: float, dim: int = -1
-    ) -> torch.Tensor:
-        soft = F.gumbel_softmax(logits, tau=tau, hard=False, dim=dim)
-        hard_idx = soft.argmax(dim=dim, keepdim=True)
-        hard = torch.zeros_like(soft).scatter_(dim, hard_idx, 1.0)
-        return hard - soft.detach() + soft
-
     def _get_arch_weights(self, layer_idx: int | None = None) -> torch.Tensor:
         logits = self._get_layer_arch_logits()
         tau = max(float(self.temperature), 1e-3)
-        if self._should_use_stochastic_arch_sampling():
-            if self.variant_gdas:
-                weights = self._sample_straight_through_gumbel(logits, tau=tau, dim=-1)
-            else:
-                weights = F.gumbel_softmax(logits, tau=tau, hard=False, dim=-1)
-        else:
-            weights = F.softmax(logits / tau, dim=-1)
+        weights = architecture_weights(
+            logits, tau, dim=-1,
+            sample=self._should_use_stochastic_arch_sampling(), hard=self.variant_gdas,
+        )
 
         if (
             self.training
@@ -330,15 +320,9 @@ class BaseMixedSequenceBlock(nn.Module):
         ):
             keep = torch.full_like(weights, self.arch_path_keep_prob)
             mask = torch.bernoulli(keep)
-            if mask.dim() == 2:
-                zero_rows = mask.sum(dim=-1, keepdim=True) == 0
-                if zero_rows.any():
-                    top_idx = weights.argmax(dim=-1, keepdim=True)
-                    for r in torch.where(zero_rows.squeeze(-1))[0].tolist():
-                        mask[r, top_idx[r, 0]] = 1.0
-            elif mask.dim() == 1 and mask.sum().item() == 0:
-                mask[weights.argmax(dim=-1)] = 1.0
-
+            # GDAS selects one path per layer. Keep that path even if only
+            # inactive candidates survived dropout.
+            mask.scatter_(-1, weights.argmax(dim=-1, keepdim=True), 1.0)
             weights = weights * mask
             weights = weights / weights.sum(dim=-1, keepdim=True).clamp_min(1e-8)
 

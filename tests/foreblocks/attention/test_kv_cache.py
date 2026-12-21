@@ -348,3 +348,218 @@ def test_half_precision_duplicate_beams_preserve_storage_and_independence(latent
         reordered.append_step(x[0, :2].unsqueeze(0), x[0, :2].unsqueeze(0), 0)
         actual = reordered.gather_kv_for_seq(1)[0].squeeze(0)
     torch.testing.assert_close(actual, x[1])
+
+
+def test_static_cache_full_inactive_row_and_snapshot_isolation():
+    from foreblocks.nn.attention.cache.base import cache_state_dict, load_cache_state_dict
+    from foreblocks.nn.attention.cache.kv import StaticKVCache
+
+    cache = StaticKVCache(2, 1, 3, 2, device="cpu", dtype=torch.float32)
+    prefix = torch.randn(2, 1, 2, 2)
+    cache.update(prefix, prefix)
+    metadata = torch.tensor([1, 2])
+    snapshot = cache_state_dict({"kv": cache, "metadata": metadata})
+    token = torch.randn(2, 1, 1, 2)
+    cache.update(token, token, update_mask=torch.tensor([True, False]))
+    cache.update(-token, -token, update_mask=torch.tensor([False, True]))
+    assert cache.lengths.tolist() == [3, 3]
+    torch.testing.assert_close(cache.keys[:, :, :2], prefix)
+    torch.testing.assert_close(cache.keys[0, :, 2:], token[0])
+    torch.testing.assert_close(cache.keys[1, :, 2:], -token[1])
+    metadata.zero_()
+    restored = load_cache_state_dict(snapshot, device="cpu")
+    assert restored["kv"].lengths.tolist() == [2, 2]
+    assert restored["metadata"].tolist() == [1, 2]
+    restored["metadata"].zero_()
+    assert snapshot["metadata"].tolist() == [1, 2]
+
+
+@pytest.mark.parametrize("prefill", [0, 3])
+@pytest.mark.parametrize("latent", [False, True])
+def test_indexed_dense_cache_isolates_rows(prefill, latent):
+    project = torch.nn.Linear(5, 8, bias=False)
+    provider = DenseKVProvider(
+        {}, False, use_mla=latent, k_up_proj=project, v_up_proj=project
+    )
+    keys = torch.randn(2, 2, prefill + 2, 4)
+    z = torch.randn(2, prefill + 2, 5)
+    if prefill:
+        provider.get_kv(keys[:, :, :prefill], keys[:, :, :prefill], z[:, :prefill])
+    for row, added in ((0, 2), (1, 1)):
+        chunk = keys[row, :, prefill : prefill + added]
+        k, v = provider.get_kv(
+            chunk, chunk, z[row, prefill : prefill + added], batch_idx=row
+        )
+        length = prefill + added
+        expected = (
+            project(z[row, :length]).view(length, 2, 4).transpose(0, 1)
+            if latent
+            else keys[row, :, :length]
+        )
+        torch.testing.assert_close(k, expected)
+        torch.testing.assert_close(v, expected)
+    assert provider.get_start_positions(2, CPU).tolist() == [prefill + 2, prefill + 1]
+
+
+@pytest.mark.parametrize("latent", [False, True])
+def test_rewrite_validates_logical_length_before_replacing_history(latent):
+    cache = _cache(B=1, Hkv=1, D=2, block_size=2, max_blocks=3,
+                   latent_dim=2 if latent else None)
+    values = torch.randn(3, 2)
+
+    def rewrite(tokens, positions, length=None):
+        if latent:
+            cache.rewrite_seq_latent(0, tokens, positions, logical_seq_len=length)
+        else:
+            kv = tokens.unsqueeze(0)
+            cache.rewrite_seq_dense(0, kv, kv, positions, logical_seq_len=length)
+
+    rewrite(values, torch.arange(3), 9)
+    for invalid in (-1, 2**63):
+        with pytest.raises(ValueError, match="logical_seq_len"):
+            rewrite(values[:1], torch.tensor([2]), invalid)
+        torch.testing.assert_close(cache.gather_positions_for_seq(0), torch.arange(3))
+        assert cache.get_logical_seq_len(0) == 9
+    rewrite(values[-1:], torch.tensor([2]))
+    assert cache.get_seq_len(0) == 1
+    assert cache.get_logical_seq_len(0) == 9
+
+
+@pytest.mark.parametrize("latent", [False, True])
+def test_crop_compacted_prefix_reuses_pages_and_resumes_in_gap(latent):
+    cache = _cache(B=1, Hkv=1, D=2, block_size=2, max_blocks=3,
+                   latent_dim=2 if latent else None)
+    positions = torch.tensor([0, 2, 5, 7, 9])
+    values = torch.arange(10.).reshape(5, 2)
+    if latent:
+        cache.rewrite_seq_latent(0, values, positions, logical_seq_len=10)
+    else:
+        cache.rewrite_seq_dense(0, values[None], -values[None], positions, logical_seq_len=10)
+    original_pages = cache.block_table[0].copy()
+    cache.crop(6)
+    assert cache.block_table[0] == original_pages[:2]
+    assert cache.get_logical_seq_len(0) == 6
+    if latent:
+        cache.append_step_latent(values[-1], 0)
+        actual = cache.gather_latent_for_seq(0)
+    else:
+        cache.append_step(values[-1:], -values[-1:], 0)
+        actual = cache.gather_kv_for_seq(0)[0][0]
+    torch.testing.assert_close(actual, torch.cat((values[:3], values[-1:])))
+    torch.testing.assert_close(cache.gather_positions_for_seq(0), torch.tensor([0, 2, 5, 6]))
+
+
+@pytest.mark.parametrize("latent", [False, True])
+@pytest.mark.parametrize("window", [0, 3, 4, 12])
+def test_window_eviction_preserves_suffix_and_logical_append(latent, window):
+    c = _cache(B=1, Hkv=1, D=2, block_size=2, max_blocks=7,
+               latent_dim=2 if latent else None)
+    x = torch.randn(11, 2)
+    def append(values):
+        if latent:
+            c.append_step_latent(values, 0)
+        else:
+            c.append_step(values[None], -values[None], 0)
+    append(x[:9])
+    pages = c.block_table[0].copy()
+    c.device_block_table()
+    c.evict_to_window(window)
+    start = max(0, 9 - window)
+    if start % 2 == 0:
+        assert c.block_table[0] == pages[start // 2:]
+    append(x[9:])
+    actual = c.gather_latent_for_seq(0) if latent else c.gather_kv_for_seq(0)[0][0]
+    torch.testing.assert_close(actual, x[start:])
+    torch.testing.assert_close(c.gather_positions_for_seq(0), torch.arange(start, 11))
+
+
+@pytest.mark.parametrize("row_count", [1, 3])
+def test_paged_restore_rejects_missing_or_extra_rows(row_count):
+    cache = _cache(B=2, Hkv=1, D=2)
+    snapshot = cache.state_dict()
+    snapshot["sequences"] = snapshot["sequences"][:1] * row_count
+    with pytest.raises(ValueError, match="one sequence per batch row"):
+        PagedKVCache.from_state_dict(snapshot)
+
+
+@pytest.mark.parametrize("field", ["keys", "values", "lengths", "occupied"])
+def test_static_restore_rejects_broadcastable_snapshot_fields(field):
+    from foreblocks.nn.attention.cache.kv import StaticKVCache
+
+    cache = StaticKVCache(2, 2, 4, 3, device="cpu", dtype=torch.float32)
+    snapshot = cache.state_dict()
+    if field == "keys":
+        snapshot[field] = snapshot[field][:, :, :1]
+    else:
+        snapshot[field] = snapshot[field][:1]
+    with pytest.raises(ValueError, match=field):
+        StaticKVCache.from_state_dict(snapshot)
+
+
+def test_static_cache_subclass_views_follow_new_storage():
+    from foreblocks.nn.attention.cache.kv import StaticKVCache
+
+    class CacheWithView(StaticKVCache):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.first_slot = self.keys[:, :, 0]
+
+    original = CacheWithView(2, 1, 4, 2, device="cpu", dtype=torch.float32)
+    original.keys[1].fill_(2)
+    for cache in (CacheWithView.from_state_dict(original.state_dict()), original.to("cpu"),
+                  original.reorder_cache(torch.tensor([1, 0, 1]))):
+        assert cache.first_slot.data_ptr() == cache.keys.data_ptr()
+        assert cache.keys.data_ptr() != original.keys.data_ptr()
+        assert cache.first_slot.size(0) == cache.keys.size(0)
+
+
+def test_static_cache_rejected_value_dtype_leaves_existing_slot_intact():
+    from foreblocks.nn.attention.cache.kv import StaticKVCache
+
+    cache = StaticKVCache(1, 1, 3, 2, device="cpu", dtype=torch.float32)
+    data = torch.ones(1, 1, 1, 2)
+    cache.update(data, -data)
+    before = cache.state_dict()
+    position = torch.tensor([0])
+    with pytest.raises(ValueError, match="dtype"):
+        cache.update(3 * data, data.double(), cache_position=position)
+    torch.testing.assert_close(cache.state_dict(), before)
+    cache.update(3 * data, 2 * data, cache_position=position)
+    torch.testing.assert_close(cache.keys[:, :, :1], 3 * data)
+    torch.testing.assert_close(cache.values[:, :, :1], 2 * data)
+
+
+@pytest.mark.parametrize("latent", [True, False])
+def test_failed_paged_replacement_preserves_data_and_pages(latent):
+    cache = _cache(B=1, Hkv=1, D=2, block_size=2, max_blocks=3,
+                   latent_dim=2 if latent else None)
+    original = torch.randn(3, 2)
+    positions = torch.arange(3)
+    def replace(pos):
+        if latent:
+            cache.rewrite_seq_latent(0, original, pos, 3)
+        else:
+            cache.rewrite_seq_dense(0, original[None], -original[None], pos, logical_seq_len=3)
+
+    replace(positions)
+    before = cache.state_dict()
+    pages = cache.block_table[0].copy()
+    with pytest.raises(ValueError, match="strided"):
+        replace(positions.to_sparse())
+    with pytest.raises(NotImplementedError):
+        replace(positions.to("meta"))
+    assert cache.block_table[0] == pages
+    torch.testing.assert_close(cache.state_dict()["sequences"], before["sequences"])
+    replace(positions)
+    assert cache.num_used_blocks() == 2
+
+
+@pytest.mark.parametrize("length", [1, 5])
+def test_dense_paged_append_clears_beta_on_reused_pages(length):
+    cache = _cache(B=1, Hkv=2, D=2, block_size=2, max_blocks=3)
+    values = torch.randn(2, length, 2)
+    cache.rewrite_seq_dense(0, values, -values, torch.arange(length),
+                            torch.ones(2, length), logical_seq_len=length)
+    cache.reset_seq(0)
+    cache.append_step(values, -values, 0)
+    torch.testing.assert_close(cache.gather_beta_for_seq(0), torch.zeros(2, length))

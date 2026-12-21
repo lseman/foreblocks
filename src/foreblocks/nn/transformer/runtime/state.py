@@ -11,6 +11,14 @@ from foreblocks.nn.attention.cache.base import KVCacheProtocol
 
 
 class AttentionCacheState(dict[str, Any]):
+    def clear(self) -> None:
+        super().clear()
+        self.__dict__.pop("_delta_memory", None)
+
+    def __getstate__(self) -> dict[str, Any]:
+        # Encoder summaries hold live tensors and are rebuilt by cross-attention.
+        return {k: v for k, v in vars(self).items() if k != "_delta_memory"}
+
     @classmethod
     def from_mapping(cls, value: Mapping[str, Any] | None) -> AttentionCacheState:
         return value if isinstance(value, cls) else cls(value or {})

@@ -61,9 +61,10 @@ def _make_ssd_tensors(B, T, H, P, N, device=GPU):
 # ── Correctness Tests ───────────────────────────────────────────
 
 
-def test_ssd_forward_correctness():
+def _check_ssd_forward_correctness():
     """SSD forward: Triton vs torch vs sequential reference."""
     from foreblocks.ops.mamba.ssd import (
+        CHUNKED_SSD_TRITON_AVAILABLE,
         _chunked_ssd_forward_torch,
         chunked_ssd_forward,
         chunked_ssd_forward_reference,
@@ -118,58 +119,21 @@ def test_ssd_forward_correctness():
         use_triton=True,
     )
 
-    try:
-        y_triton_direct = chunked_ssd_forward_triton(
-            u.clone(),
-            dt.clone(),
-            A.clone(),
-            Bp.clone(),
-            Cp.clone(),
-            D.clone(),
-            chunk_size=64,
-        )
-    except Exception as e:
-        print(f"  triton_direct: SKIPPED ({e})")
-        y_triton_direct = None
+    outputs = {"torch": y_torch, "chunked": y_chunk, "triton_dispatch": y_triton}
+    if u.is_cuda and CHUNKED_SSD_TRITON_AVAILABLE:
+        for name, kernel in (
+            ("triton_direct", chunked_ssd_forward_triton),
+            ("triton_parallel", chunked_ssd_forward_triton_parallel),
+            ("triton_tiled", chunked_ssd_forward_triton_tiled),
+        ):
+            outputs[name] = kernel(u, dt, A, Bp, Cp, D, chunk_size=64)
+    else:
+        print("  Direct Triton SSD kernels require CUDA and Triton.")
 
-    try:
-        y_triton_parallel = chunked_ssd_forward_triton_parallel(
-            u.clone(),
-            dt.clone(),
-            A.clone(),
-            Bp.clone(),
-            Cp.clone(),
-            D.clone(),
-            chunk_size=64,
-        )
-    except Exception as e:
-        print(f"  triton_parallel: SKIPPED ({e})")
-        y_triton_parallel = None
-
-    try:
-        y_triton_tiled = chunked_ssd_forward_triton_tiled(
-            u.clone(),
-            dt.clone(),
-            A.clone(),
-            Bp.clone(),
-            Cp.clone(),
-            D.clone(),
-            chunk_size=64,
-        )
-    except Exception as e:
-        print(f"  triton_tiled: SKIPPED ({e})")
-        y_triton_tiled = None
-
-    print("  SSD forward correctness:")
-    print(f"    torch vs ref:     {_max_abs_err(y_torch, y_ref):.2e}")
-    print(f"    chunked vs ref:   {_max_abs_err(y_chunk, y_ref):.2e}")
-    print(f"    triton vs ref:    {_max_abs_err(y_triton, y_ref):.2e}")
-    if y_triton_direct is not None:
-        print(f"    triton_direct:    {_max_abs_err(y_triton_direct, y_ref):.2e}")
-    if y_triton_parallel is not None:
-        print(f"    triton_parallel:  {_max_abs_err(y_triton_parallel, y_ref):.2e}")
-    if y_triton_tiled is not None:
-        print(f"    triton_tiled:     {_max_abs_err(y_triton_tiled, y_ref):.2e}")
+    for name, output in outputs.items():
+        torch.testing.assert_close(output, y_ref, rtol=1e-4, atol=1e-5,
+                                   msg=lambda message: f"{name}: {message}")
+        print(f"    {name} vs reference: {_max_abs_err(output, y_ref):.2e}")
 
     # Check gradients
     grad = torch.randn_like(y_triton)
@@ -195,30 +159,22 @@ def test_ssd_forward_correctness():
     Bp3 = Bp.detach().requires_grad_(True)
     Cp3 = Cp.detach().requires_grad_(True)
     D3 = D.detach().requires_grad_(True)
-    y_torch_bwd = chunked_ssd_forward(
-        u3,
-        dt3,
-        A3,
-        Bp3,
-        Cp3,
-        D3,
-        chunk_size=64,
-        use_triton=False,
+    y_torch_bwd = chunked_ssd_forward_reference(
+        u3, dt3, A3, Bp3, Cp3, D3, chunk_size=64
     )
 
-    y_triton_bwd.backward(grad, retain_graph=True)
-    y_torch_bwd.backward(grad, retain_graph=True)
+    y_triton_bwd.backward(grad)
+    y_torch_bwd.backward(grad)
 
-    print("  SSD backward gradients (triton vs torch):")
-    grad_errs = {
-        "u": _max_abs_err(u2.grad, u3.grad),
-        "dt": _max_abs_err(dt2.grad, dt3.grad),
-        "B": _max_abs_err(Bp2.grad, Bp3.grad),
-        "C": _max_abs_err(Cp2.grad, Cp3.grad),
-        "D": _max_abs_err(D2.grad, D3.grad),
-    }
-    for name, err in grad_errs.items():
-        print(f"    d{name}: {err:.2e}")
+    print("  SSD backward gradients (Triton vs sequential reference):")
+    grad_errs = {}
+    for name, actual, reference in (
+        ("u", u2, u3), ("dt", dt2, dt3), ("A", A2, A3),
+        ("B", Bp2, Bp3), ("C", Cp2, Cp3), ("D", D2, D3),
+    ):
+        torch.testing.assert_close(actual.grad, reference.grad, rtol=1e-4, atol=1e-4)
+        grad_errs[name] = _max_abs_err(actual.grad, reference.grad)
+        print(f"    d{name}: {grad_errs[name]:.2e}")
 
     return {
         "ssd_fwd_err_triton": _max_abs_err(y_triton, y_ref),
@@ -226,7 +182,33 @@ def test_ssd_forward_correctness():
     }
 
 
-def test_dt_prep_correctness():
+def test_ssd_forward_correctness():
+    _check_ssd_forward_correctness()
+
+
+def _check_fused_dt_ssd():
+    """Compare fused timestep projection followed by SSD with the sequential reference."""
+    from foreblocks.kernels.mamba.fused_dt import fused_dt_fallback, fused_dt_triton
+    from foreblocks.ops.mamba.ssd import chunked_ssd_forward, chunked_ssd_forward_reference
+
+    torch.manual_seed(42)
+    u, _, a, b, c, d = _make_ssd_tensors(2, 65, 8, 16, 8)
+    hidden = torch.randn(2, 65, 16, device=GPU)
+    weight = torch.randn(8, 16, device=GPU)
+    bias = torch.randn(8, device=GPU)
+    dt = fused_dt_triton(hidden, weight, bias)
+    expected_dt = fused_dt_fallback(hidden, weight, bias)
+    actual = chunked_ssd_forward(u, dt, a, b, c, d, chunk_size=64, use_triton=GPU == "cuda")
+    expected = chunked_ssd_forward_reference(u, expected_dt, a, b, c, d, chunk_size=64)
+    torch.testing.assert_close(actual, expected, rtol=1e-4, atol=1e-4)
+    return {"fused_dt_ssd_err": _max_abs_err(actual, expected)}
+
+
+def test_fused_dt_ssd_correctness():
+    _check_fused_dt_ssd()
+
+
+def _check_dt_prep():
     """dt_prep: Triton vs fallback."""
     from foreblocks.kernels.mamba.gating import dt_prep_fallback, dt_prep_triton
 
@@ -238,12 +220,13 @@ def test_dt_prep_correctness():
     y_triton = dt_prep_triton(dt_raw.clone(), bias.clone())
     y_fallback = dt_prep_fallback(dt_raw.clone(), bias.clone())
 
+    torch.testing.assert_close(y_triton, y_fallback, atol=1e-5, rtol=1e-5)
     err = _max_abs_err(y_triton, y_fallback)
     print(f"  dt_prep forward error: {err:.2e}")
     return {"dt_prep_err": err}
 
 
-def test_fused_out_correctness():
+def _check_fused_out():
     """fused_out: Triton vs fallback."""
     from foreblocks.kernels.mamba.gating import fused_out_fallback, fused_out_triton
 
@@ -256,12 +239,21 @@ def test_fused_out_correctness():
     y_triton = fused_out_triton(y.clone(), z.clone(), w.clone())
     y_fallback = fused_out_fallback(y.clone(), z.clone(), w.clone())
 
+    torch.testing.assert_close(y_triton, y_fallback, atol=1e-5, rtol=1e-5)
     err = _max_abs_err(y_triton, y_fallback)
     print(f"  fused_out forward error: {err:.2e}")
     return {"fused_out_err": err}
 
 
-def test_full_block_correctness():
+def test_dt_prep_correctness():
+    _check_dt_prep()
+
+
+def test_fused_out_correctness():
+    _check_fused_out()
+
+
+def _check_full_block_correctness():
     """Full Mamba2 block: triton SSD vs torch SSD."""
     from foreblocks.ops.mamba.mamba2_combined import mamba2_split_conv1d_scan_combined
 
@@ -310,19 +302,22 @@ def test_full_block_correctness():
     err = _max_abs_err(y_triton, y_torch)
     print(f"  Full block forward error (triton vs torch SSD): {err:.2e}")
 
+    torch.testing.assert_close(y_triton, y_torch, atol=1e-4, rtol=1e-4)
     grad = torch.randn_like(y_triton)
-    y_triton.backward(grad, retain_graph=True)
-    y_torch.backward(grad, retain_graph=True)
+    actual, = torch.autograd.grad(y_triton, projected, grad)
+    expected, = torch.autograd.grad(y_torch, projected, grad)
+    torch.testing.assert_close(actual, expected, atol=1e-4, rtol=1e-4)
+    return {"full_block_err": err, "full_block_projected_grad_err": _max_abs_err(actual, expected)}
 
-    # Gradient errors are hard to match exactly between paths
-    print("  Full block gradient check: PASSED (both paths backward successfully)")
-    return {"full_block_err": err}
+
+def test_full_block_correctness():
+    _check_full_block_correctness()
 
 
 # ── Benchmarks ───────────────────────────────────────────────────
 
 
-def bench_ssd_forward_sweep():
+def bench_ssd_forward_sweep(iters=30):
     """SSD forward latency across sequence lengths."""
     from foreblocks.ops.mamba.ssd import (
         _chunked_ssd_forward_torch,
@@ -336,26 +331,28 @@ def bench_ssd_forward_sweep():
 
         torch_ms = _measure(
             lambda: _chunked_ssd_forward_torch(
-                u.clone(),
-                dt.clone(),
-                A.clone(),
-                Bp.clone(),
-                Cp.clone(),
-                D.clone(),
+                u,
+                dt,
+                A,
+                Bp,
+                Cp,
+                D,
                 chunk_size,
-            )
+            ),
+            iters=iters,
         )
 
         triton_ms = _measure(
             lambda: chunked_ssd_forward_triton(
-                u.clone(),
-                dt.clone(),
-                A.clone(),
-                Bp.clone(),
-                Cp.clone(),
-                D.clone(),
+                u,
+                dt,
+                A,
+                Bp,
+                Cp,
+                D,
                 chunk_size,
-            )
+            ),
+            iters=iters,
         )
 
         speedup = torch_ms / triton_ms if triton_ms > 0 else float("inf")
@@ -373,7 +370,7 @@ def bench_ssd_forward_sweep():
     return results
 
 
-def bench_ssd_backward_sweep():
+def bench_ssd_backward_sweep(iters=30):
     """SSD backward latency across sequence lengths."""
     from foreblocks.ops.mamba.ssd import (
         _chunked_ssd_backward_torch,
@@ -387,42 +384,44 @@ def bench_ssd_backward_sweep():
         chunk_size = 64
 
         out = _chunked_ssd_forward_torch(
-            u.clone(),
-            dt.clone(),
-            A.clone(),
-            Bp.clone(),
-            Cp.clone(),
-            D.clone(),
+            u,
+            dt,
+            A,
+            Bp,
+            Cp,
+            D,
             chunk_size,
         )
         gy = torch.randn_like(out)
 
         torch_ms = _measure(
             lambda: _chunked_ssd_backward_torch(
-                gy.clone(),
-                u.clone(),
-                dt.clone(),
-                A.clone(),
-                Bp.clone(),
-                Cp.clone(),
-                D.clone(),
+                gy,
+                u,
+                dt,
+                A,
+                Bp,
+                Cp,
+                D,
                 chunk_size,
                 needs_input_grad=(True, True, False, True, True, True),
-            )
+            ),
+            iters=iters,
         )
 
         triton_ms = _measure(
             lambda: chunked_ssd_backward_triton(
-                gy.clone(),
-                u.clone(),
-                dt.clone(),
-                A.clone(),
-                Bp.clone(),
-                Cp.clone(),
-                D.clone(),
+                gy,
+                u,
+                dt,
+                A,
+                Bp,
+                Cp,
+                D,
                 chunk_size,
                 needs_input_grad=(True, True, False, True, True, True),
-            )
+            ),
+            iters=iters,
         )
 
         speedup = torch_ms / triton_ms if triton_ms > 0 else float("inf")
@@ -441,7 +440,7 @@ def bench_ssd_backward_sweep():
     return results
 
 
-def bench_dt_prep_comparison():
+def bench_dt_prep_comparison(iters=30):
     """dt_prep: Triton vs fallback across sizes."""
     from foreblocks.kernels.mamba.gating import dt_prep_fallback, dt_prep_triton
 
@@ -450,8 +449,8 @@ def bench_dt_prep_comparison():
         dt_raw = torch.randn(2, T, D, device=GPU)
         bias = torch.randn(D, device=GPU)
 
-        torch_ms = _measure(lambda: dt_prep_fallback(dt_raw.clone(), bias.clone()))
-        triton_ms = _measure(lambda: dt_prep_triton(dt_raw.clone(), bias.clone()))
+        torch_ms = _measure(lambda: dt_prep_fallback(dt_raw, bias), iters=iters)
+        triton_ms = _measure(lambda: dt_prep_triton(dt_raw, bias), iters=iters)
 
         speedup = torch_ms / triton_ms if triton_ms > 0 else float("inf")
         results[f"T{T}_D{D}"] = {
@@ -467,7 +466,7 @@ def bench_dt_prep_comparison():
     return results
 
 
-def bench_full_block_sweep():
+def bench_full_block_sweep(iters=30):
     """Full Mamba2 block forward+backward across sequence lengths."""
     from foreblocks.ops.mamba.mamba2_combined import mamba2_split_conv1d_scan_combined
 
@@ -505,15 +504,17 @@ def bench_full_block_sweep():
             norm_eps=1e-5,
         )
 
-        def run_fwd_bwd(triton):
-            x = projected.clone()
-            r = residual.clone()
-            y = mamba2_split_conv1d_scan_combined(x, r, use_triton_ssd=triton, **args)  # type: ignore[arg-type]
-            gy = torch.randn_like(y)
-            y.backward(gy, retain_graph=True)
+        projected.requires_grad_()
+        gy = torch.randn_like(residual)
 
-        torch_ms = _measure(lambda: run_fwd_bwd(False))
-        triton_ms = _measure(lambda: run_fwd_bwd(True))
+        def run_fwd_bwd(triton):
+            y = mamba2_split_conv1d_scan_combined(
+                projected, residual, use_triton_ssd=triton, **args
+            )
+            torch.autograd.grad(y, projected, gy)
+
+        torch_ms = _measure(lambda: run_fwd_bwd(False), iters=iters)
+        triton_ms = _measure(lambda: run_fwd_bwd(True), iters=iters)
 
         speedup = torch_ms / triton_ms if triton_ms > 0 else float("inf")
         results[T] = {
@@ -529,7 +530,7 @@ def bench_full_block_sweep():
     return results
 
 
-def bench_fused_dt_comparison():
+def bench_fused_dt_comparison(iters=30):
     """fused_dt: Triton vs fallback across dt_rank sizes."""
     from foreblocks.kernels.mamba.fused_dt import fused_dt_fallback, fused_dt_triton
 
@@ -541,10 +542,12 @@ def bench_fused_dt_comparison():
         bias = torch.randn(H, device=GPU)
 
         torch_ms = _measure(
-            lambda: fused_dt_fallback(dt_hidden.clone(), weight.clone(), bias.clone())
+            lambda: fused_dt_fallback(dt_hidden, weight, bias),
+            iters=iters,
         )
         triton_ms = _measure(
-            lambda: fused_dt_triton(dt_hidden.clone(), weight.clone(), bias.clone())
+            lambda: fused_dt_triton(dt_hidden, weight, bias),
+            iters=iters,
         )
 
         speedup = torch_ms / triton_ms if triton_ms > 0 else float("inf")
@@ -600,31 +603,31 @@ def profile_full_block():
         norm_eps=1e-5,
     )
 
-    print("  Profiling forward + backward (triton SSD)...")
+    print(f"  Profiling forward + backward on {GPU}...")
     with torch.profiler.profile(
         activities=[
             torch.profiler.ProfilerActivity.CPU,
             torch.profiler.ProfilerActivity.CUDA,
         ]
         if GPU == "cuda"
-        else [],
+        else [torch.profiler.ProfilerActivity.CPU],
         record_shapes=True,
         profile_memory=True,
         with_stack=True,
     ) as prof:
         for _ in range(5):
             y = mamba2_split_conv1d_scan_combined(
-                projected.clone(), residual.clone(), use_triton_ssd=True, **args
+                projected.detach().requires_grad_(), residual, use_triton_ssd=GPU == "cuda", **args
             )  # type: ignore[arg-type]
             gy = torch.randn_like(y)
-            y.backward(gy, retain_graph=True)
+            y.backward(gy)
 
-    print(
-        prof.key_averages().table(
-            sort_by="cuda_time_total" if GPU == "cuda" else "cpu_time_total",
-            row_limit=20,
-        )
-    )
+    events = prof.key_averages()
+    has_device_timings = any(event.device_time_total > 0 for event in events)
+    if GPU == "cuda" and not has_device_timings:
+        print("  CUDA kernel timings unavailable. Showing CPU operator timings.")
+    sort_key = "device_time_total" if has_device_timings else "cpu_time_total"
+    print(events.table(sort_by=sort_key, row_limit=20))
     return prof
 
 
@@ -645,29 +648,37 @@ def main():
         "--iters", type=int, default=30, help="Iterations per measurement"
     )
     args = parser.parse_args()
+    if args.iters < 1:
+        parser.error("--iters must be positive")
 
     if GPU != "cuda":
         print("⚠ GPU not available. Running on CPU — results will be inaccurate.")
 
+    try:
+        import triton
+    except ImportError:
+        triton = None
+
     results = {
         "gpu": torch.cuda.get_device_name(0) if GPU == "cuda" else "CPU",
         "cuda_version": str(torch.version.cuda),
-        "triton_version": torch.__version__,
+        "torch_version": str(torch.__version__),
+        "triton_version": triton.__version__ if triton is not None else None,
     }
 
     if args.correctness:
         print("=" * 60)
         print("CORRECTNESS TESTS")
         print("=" * 60)
-        results.update(test_ssd_forward_correctness())
-        results.update(test_dt_prep_correctness())
-        results.update(test_fused_out_correctness())
-        results.update(test_full_block_correctness())
+        results.update(_check_ssd_forward_correctness())
+        results.update(_check_dt_prep())
+        results.update(_check_fused_out())
+        results.update(_check_full_block_correctness())
         print()
         print("=" * 60)
         print("FUSED SSD CORRECTNESS")
         print("=" * 60)
-        results.update(test_fused_ssd_correctness())
+        results.update(_check_fused_dt_ssd())
 
     elif args.profile:
         print("=" * 60)
@@ -679,49 +690,50 @@ def main():
         print("=" * 60)
         print("SSD FORWARD SWEEP")
         print("=" * 60)
-        results["ssd_fwd"] = bench_ssd_forward_sweep()
+        results["iterations_per_measurement"] = args.iters
+        results["ssd_fwd"] = bench_ssd_forward_sweep(iters=args.iters)
 
         print()
         print("=" * 60)
         print("SSD BACKWARD SWEEP")
         print("=" * 60)
-        results["ssd_bwd"] = bench_ssd_backward_sweep()
+        results["ssd_bwd"] = bench_ssd_backward_sweep(iters=args.iters)
 
         print()
         print("=" * 60)
         print("DT_PREP COMPARISON")
         print("=" * 60)
-        results["dt_prep"] = bench_dt_prep_comparison()
+        results["dt_prep"] = bench_dt_prep_comparison(iters=args.iters)
 
         print()
         print("=" * 60)
         print("FUSED_DT COMPARISON")
         print("=" * 60)
-        results["fused_dt"] = bench_fused_dt_comparison()
+        results["fused_dt"] = bench_fused_dt_comparison(iters=args.iters)
 
         print()
         print("=" * 60)
         print("FULL BLOCK SWEEP")
         print("=" * 60)
-        results["full_block"] = bench_full_block_sweep()
+        results["full_block"] = bench_full_block_sweep(iters=args.iters)
 
     else:
         # Default: quick correctness check
         print("=" * 60)
         print("QUICK CORRECTNESS CHECK")
         print("=" * 60)
-        results.update(test_dt_prep_correctness())
-        results.update(test_fused_out_correctness())
+        results.update(_check_dt_prep())
+        results.update(_check_fused_out())
         print()
         print("=" * 60)
         print("QUICK SSD FORWARD CHECK")
         print("=" * 60)
-        results.update(test_ssd_forward_correctness())
+        results.update(_check_ssd_forward_correctness())
         print()
         print("=" * 60)
         print("FUSED SSD CHECK")
         print("=" * 60)
-        results.update(test_fused_ssd_correctness())
+        results.update(_check_fused_dt_ssd())
 
     if args.output:
         with open(args.output, "w") as f:
@@ -733,3 +745,158 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+def test_strided_fused_dt_projection_and_gradients():
+    from foreblocks.kernels.mamba.fused_dt import fused_dt, fused_dt_fallback
+
+    torch.manual_seed(42)
+    for rank in (7, 257):
+        x = torch.randn(2, 9, rank * 2, device=GPU)[:, :, ::2].requires_grad_()
+        w = torch.randn(rank, 4, device=GPU).T.requires_grad_()
+        bias = torch.randn(8, device=GPU)[::2].requires_grad_()
+        for weight in (w, w.detach()):
+            actual = fused_dt(x, weight, bias)
+            expected = fused_dt_fallback(x, weight, bias)
+            torch.testing.assert_close(actual, expected, atol=1e-5, rtol=1e-5)
+            inputs = (x, w, bias) if weight.requires_grad else (x, bias)
+            grad = torch.randn_like(actual)
+            torch.testing.assert_close(torch.autograd.grad(actual, inputs, grad),
+                                       torch.autograd.grad(expected, inputs, grad))
+
+
+def test_small_positive_timesteps_survive_softplus():
+    from foreblocks.kernels.mamba.fused_dt import fused_dt
+    from foreblocks.kernels.mamba.gating import dt_prep
+
+    x = torch.tensor([[[-20., -18., -16.]]], device=GPU, requires_grad=True)
+    bias = torch.zeros(3, device=GPU)
+    expected = F.softplus(x)
+    for output in (dt_prep(x, bias, 0., 1.), fused_dt(x, torch.eye(3, device=GPU), bias, 0., 1.)):
+        torch.testing.assert_close(output, expected, atol=0, rtol=1e-6)
+        grad, = torch.autograd.grad(output.sum(), x)
+        torch.testing.assert_close(grad, x.sigmoid(), atol=0, rtol=1e-6)
+
+
+def test_dt_prep_strided_inputs_and_upstream_gradient():
+    from foreblocks.kernels.mamba.gating import dt_prep, dt_prep_fallback
+
+    torch.manual_seed(42)
+    x = torch.randn(2, 17, 18, device=GPU)[:, :, 1::2].requires_grad_()
+    bias = torch.randn(18, device=GPU)[::2].requires_grad_()
+    upstream = torch.randn(2, 9, 17, device=GPU).transpose(1, 2)
+    actual = dt_prep(x, bias)
+    expected = dt_prep_fallback(x, bias)
+    torch.testing.assert_close(actual, expected)
+    torch.testing.assert_close(torch.autograd.grad(actual, (x, bias), upstream),
+                               torch.autograd.grad(expected, (x, bias), upstream))
+
+
+def test_dt_prep_shared_bias_matches_reference_gradients():
+    from foreblocks.kernels.mamba.gating import dt_prep, dt_prep_bwd_triton, dt_prep_fallback
+
+    for device in {"cpu", GPU}:
+        x = torch.randn(2, 3, 5, device=device, requires_grad=True)
+        bias = torch.tensor(0.2, device=device, requires_grad=True)
+        grad = torch.randn_like(x)
+        actual = dt_prep(x, bias)
+        expected = dt_prep_fallback(x, bias)
+        torch.testing.assert_close(actual, expected)
+        reference = torch.autograd.grad(expected, (x, bias), grad)
+        torch.testing.assert_close(torch.autograd.grad(actual, (x, bias), grad), reference)
+        torch.testing.assert_close(dt_prep_bwd_triton(grad, x, bias), reference)
+
+
+def test_fused_dt_mixed_precision_bias_and_shared_bias_gradients():
+    from foreblocks.kernels.mamba.fused_dt import fused_dt, fused_dt_fallback
+
+    for shape in [(), (4,)]:
+        x = torch.randn(2, 7, 3, dtype=torch.float32, device=GPU, requires_grad=True)
+        w = torch.randn(4, 3, dtype=x.dtype, device=GPU, requires_grad=True)
+        bias = torch.randn(shape, dtype=torch.float64, device=GPU, requires_grad=True)
+        actual = fused_dt(x, w, bias)
+        expected = fused_dt_fallback(x, w, bias)
+        torch.testing.assert_close(actual, expected)
+        inputs = (x, w, bias)
+        grad = torch.randn_like(actual)
+        torch.testing.assert_close(torch.autograd.grad(actual, inputs, grad),
+                                   torch.autograd.grad(expected, inputs, grad))
+
+
+def test_fused_output_strided_weight_and_custom_epsilon():
+    from foreblocks.kernels.mamba.gating import fused_out, fused_out_fallback
+
+    torch.manual_seed(42)
+    y = torch.randn(2, 5, 16, device=GPU)[:, :, ::2].requires_grad_()
+    z = torch.randn_like(y).requires_grad_()
+    weight = torch.randn(16, device=GPU)[1::2].requires_grad_()
+    args = (y, z, weight)
+    actual = fused_out(*args, eps=0.2, group_size=4)
+    expected = fused_out_fallback(*args, eps=0.2, group_size=4)
+    torch.testing.assert_close(actual, expected)
+    grad = torch.randn_like(actual)
+    torch.testing.assert_close(torch.autograd.grad(actual, args, grad),
+                               torch.autograd.grad(expected, args, grad))
+
+
+def test_fused_output_large_groups_cover_all_channels():
+    from foreblocks.kernels.mamba.gating import fused_out, fused_out_fallback
+
+    torch.manual_seed(42)
+    for group in (4096, 4097):
+        y = torch.randn(1, 2, 2 * group, device=GPU, requires_grad=True)
+        z = torch.randn_like(y, requires_grad=True)
+        weight = torch.randn(2 * group, device=GPU, requires_grad=True)
+        inputs = (y, z, weight)
+        actual = fused_out(*inputs, group_size=group)
+        expected = fused_out_fallback(*inputs, group_size=group)
+        torch.testing.assert_close(actual, expected)
+        grad = torch.randn_like(actual)
+        torch.testing.assert_close(torch.autograd.grad(actual, inputs, grad),
+                                   torch.autograd.grad(expected, inputs, grad))
+
+
+def test_wide_half_output_gate_matches_fp32_normalization():
+    from foreblocks.kernels.mamba.gating import fused_out
+
+    for device in {"cpu", GPU}:
+        y = torch.full((1, 2, 4097), 512., dtype=torch.float16, device=device, requires_grad=True)
+        z = torch.ones_like(y, requires_grad=True)
+        w = torch.ones_like(y[0, 0], requires_grad=True)
+        actual = fused_out(y, z, w)
+        reference = y.float() * torch.rsqrt(y.float().square().mean(-1, keepdim=True) + 1e-5)
+        expected = (reference * w.float() * F.silu(z.float())).half()
+        torch.testing.assert_close(actual, expected)
+        grad = torch.randn_like(actual)
+        torch.testing.assert_close(torch.autograd.grad(actual, (y, z, w), grad),
+                                   torch.autograd.grad(expected, (y, z, w), grad))
+
+
+def test_output_gate_backward_reduces_broadcast_gradients():
+    from foreblocks.kernels.mamba.gating import fused_out_bwd_triton, fused_out_fallback
+
+    for device in {"cpu", GPU}:
+        y = torch.randn(1, 5, 8, device=device, requires_grad=True)
+        z = torch.randn(3, 1, 8, device=device, requires_grad=True)
+        weight = torch.randn((), device=device, requires_grad=True)
+        inputs = (y, z, weight)
+        result = fused_out_fallback(*inputs, group_size=4)
+        upstream = torch.randn_like(result)
+        expected = torch.autograd.grad(result, inputs, upstream)
+        actual = fused_out_bwd_triton(upstream, *inputs, group_size=4)
+        torch.testing.assert_close(actual, expected)
+
+
+def test_projected_timestep_backward_shared_bias():
+    from foreblocks.kernels.mamba.fused_dt import fused_dt_bwd_fallback, fused_dt_fallback
+
+    for device in {"cpu", GPU}:
+        x = torch.randn(2, 7, 3, device=device, requires_grad=True)
+        bias = torch.tensor(-0.3, dtype=torch.float64, device=device, requires_grad=True)
+        for weight in (None, torch.randn(4, 3, device=device, requires_grad=True)):
+            result = fused_dt_fallback(x, weight, bias)
+            upstream = torch.randn_like(result)
+            dx, dw, db = fused_dt_bwd_fallback(upstream, x, weight, bias)
+            inputs = (x, bias) if weight is None else (x, weight, bias)
+            actual = (dx, db) if weight is None else (dx, dw, db)
+            torch.testing.assert_close(actual, torch.autograd.grad(result, inputs, upstream))

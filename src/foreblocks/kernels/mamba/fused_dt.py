@@ -23,6 +23,7 @@ import torch.nn.functional as F
 try:
     import triton
     import triton.language as tl
+    from triton.language.extra import libdevice
 
     FUSED_DT_TRITON_AVAILABLE = True
 except Exception:
@@ -44,6 +45,7 @@ if FUSED_DT_TRITON_AVAILABLE:
         num_heads,
         dt_min,
         dt_max,
+        sb, st, sj, wh, wj, bh,
         BLOCK_DT: tl.constexpr,
     ):
         pid = tl.program_id(0)
@@ -59,22 +61,20 @@ if FUSED_DT_TRITON_AVAILABLE:
         if not (b_mask and t_mask and h_mask):
             return
 
-        bt_idx = b * T + t
-
         j = tl.arange(0, BLOCK_DT)
         mask_j = j < dt_rank
         dt_h = tl.load(
-            dt_hidden_ptr + (bt_idx * dt_rank + j), mask=mask_j, other=0.0
+            dt_hidden_ptr + (b * sb + t * st + j * sj), mask=mask_j, other=0.0
         ).to(tl.float32)
-        w = tl.load(dt_proj_weight_ptr + (h * dt_rank + j), mask=mask_j, other=0.0).to(
+        w = tl.load(dt_proj_weight_ptr + (h * wh + j * wj), mask=mask_j, other=0.0).to(
             tl.float32
         )
 
         v = tl.sum(dt_h * w)
-        bias = tl.load(dt_bias_ptr + h, mask=h_mask, other=0.0).to(tl.float32)
+        bias = tl.load(dt_bias_ptr + h * bh, mask=h_mask, other=0.0).to(tl.float32)
         v += bias
 
-        sp = tl.where(v > 20.0, v, tl.log(1.0 + tl.exp(v)))
+        sp = tl.where(v > 20.0, v, libdevice.log1p(tl.exp(v)))
         v = tl.maximum(sp, dt_min)
         v = tl.minimum(v, dt_max)
 
@@ -104,27 +104,48 @@ def fused_dt_bwd_fallback(
     dt_max: float = 1.0,
     compute_w_grad: bool = True,
     compute_bias_grad: bool = True,
-) -> tuple[torch.Tensor, torch.Tensor | None, torch.Tensor | None]:
+    compute_input_grad: bool = True,
+) -> tuple[torch.Tensor | None, torch.Tensor | None, torch.Tensor | None]:
     if dt_proj_weight is None:
         dt_raw = dt_hidden  # already [B, T, H]
     else:
         dt_raw = F.linear(dt_hidden, dt_proj_weight)
     v = dt_raw + dt_bias.view(1, 1, -1)
     sp = F.softplus(v)
-    pass_through = ((sp > dt_min) & (sp < dt_max)).to(grad_out.dtype)
-    d_dt_raw = grad_out * pass_through * torch.sigmoid(v)
+    pass_through = ((sp >= dt_min) & (sp <= dt_max)).to(grad_out.dtype)
+    grad = grad_out * pass_through * torch.sigmoid(v)
+    d_dt_raw = grad.sum_to_size(dt_raw.shape).to(dt_raw.dtype)
 
     if dt_proj_weight is None:
-        d_dt_hidden = d_dt_raw
+        d_dt_hidden = d_dt_raw if compute_input_grad else None
         d_dt_proj_weight = None
     else:
-        d_dt_hidden = F.linear(d_dt_raw, dt_proj_weight.T) if compute_w_grad else None
+        d_dt_hidden = F.linear(d_dt_raw, dt_proj_weight.T) if compute_input_grad else None
         d_dt_proj_weight = (
-            torch.einsum("bth,bhj->hj", d_dt_raw, dt_hidden) if compute_w_grad else None
+            torch.einsum("bth,btj->hj", d_dt_raw, dt_hidden) if compute_w_grad else None
         )
-    d_dt_bias = d_dt_raw.sum(dim=(0, 1)) if compute_bias_grad else None
+    d_dt_bias = None
+    if compute_bias_grad:
+        d_dt_bias = grad.sum_to_size(dt_bias.view(1, 1, -1).shape).reshape_as(dt_bias).to(dt_bias.dtype)
 
     return d_dt_hidden, d_dt_proj_weight, d_dt_bias
+
+
+def _can_fuse_dt(hidden, weight, bias) -> bool:
+    return (
+        FUSED_DT_TRITON_AVAILABLE
+        and weight is not None
+        and hidden.is_cuda
+        and hidden.device == weight.device == bias.device
+        and hidden.dtype == weight.dtype == bias.dtype
+        and hidden.dtype in (torch.float16, torch.bfloat16, torch.float32)
+        and hidden.ndim == 3
+        and weight.ndim == 2
+        and hidden.numel() > 0
+        and weight.numel() > 0
+        and hidden.shape[-1] == weight.shape[1] <= 256
+        and bias.shape == (weight.shape[0],)
+    )
 
 
 def fused_dt_triton(
@@ -134,14 +155,7 @@ def fused_dt_triton(
     dt_min: float = 1e-4,
     dt_max: float = 1.0,
 ) -> torch.Tensor:
-    if dt_proj_weight is None:
-        return fused_dt_fallback(dt_hidden, None, dt_bias, dt_min, dt_max)
-    if not (
-        FUSED_DT_TRITON_AVAILABLE
-        and dt_hidden.is_cuda
-        and dt_proj_weight.is_cuda
-        and dt_bias.is_cuda
-    ):
+    if not _can_fuse_dt(dt_hidden, dt_proj_weight, dt_bias):
         return fused_dt_fallback(dt_hidden, dt_proj_weight, dt_bias, dt_min, dt_max)
 
     B, T, dt_rank = dt_hidden.shape
@@ -162,6 +176,7 @@ def fused_dt_triton(
         num_heads,
         dt_min,
         dt_max,
+        *dt_hidden.stride(), *dt_proj_weight.stride(), dt_bias.stride(0),
         BLOCK_DT=BLOCK_DT,
         num_warps=num_warps,
     )
@@ -177,7 +192,8 @@ def fused_dt_bwd_triton(
     dt_max: float = 1.0,
     compute_w_grad: bool = True,
     compute_bias_grad: bool = True,
-) -> tuple[torch.Tensor, torch.Tensor | None, torch.Tensor | None]:
+    compute_input_grad: bool = True,
+) -> tuple[torch.Tensor | None, torch.Tensor | None, torch.Tensor | None]:
     return fused_dt_bwd_fallback(
         grad_out,
         dt_hidden,
@@ -187,6 +203,7 @@ def fused_dt_bwd_triton(
         dt_max,
         compute_w_grad,
         compute_bias_grad,
+        compute_input_grad,
     )
 
 
@@ -209,6 +226,7 @@ class _FusedDtFn(torch.autograd.Function):
             dt_bias,
             dt_min=ctx.dt_min,
             dt_max=ctx.dt_max,
+            compute_input_grad=needs[0],
             compute_w_grad=needs[1],
             compute_bias_grad=needs[2],
         )
@@ -228,12 +246,6 @@ def fused_dt(
     dt_min: float = 1e-4,
     dt_max: float = 1.0,
 ) -> torch.Tensor:
-    if (
-        dt_proj_weight is not None
-        and FUSED_DT_TRITON_AVAILABLE
-        and dt_hidden.is_cuda
-        and dt_proj_weight.is_cuda
-        and dt_bias.is_cuda
-    ):
+    if _can_fuse_dt(dt_hidden, dt_proj_weight, dt_bias):
         return _FusedDtFn.apply(dt_hidden, dt_proj_weight, dt_bias, dt_min, dt_max)
     return fused_dt_fallback(dt_hidden, dt_proj_weight, dt_bias, dt_min, dt_max)

@@ -21,6 +21,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from foreblocks.nn.attention.algorithms.linear.base import (
+    validate_head_dimensions,
     RoPEMixin,
     mask_padded_tokens,
     validate_key_padding_mask,
@@ -46,6 +47,7 @@ class GLABackend(RoPEMixin, nn.Module):
         position_config: AttentionPositionConfig | None = None,
     ):
         super().__init__()
+        validate_head_dimensions(d_model, n_heads)
         self.d_model = d_model
         self.n_heads = n_heads
         self.d_head = d_model // n_heads
@@ -53,8 +55,6 @@ class GLABackend(RoPEMixin, nn.Module):
         self.pos_encoding_type = pos_encoding_type
         self._init_pos_encoding(position_config)
 
-        if n_heads <= 0 or d_model % n_heads:
-            raise ValueError("n_heads must be positive and divide d_model")
         if mode not in {"chunk", "recurrent"}:
             raise ValueError("mode must be 'chunk' or 'recurrent'")
 
@@ -147,6 +147,14 @@ class GLABackend(RoPEMixin, nn.Module):
         layer_state: dict | None = None,
     ) -> tuple[torch.Tensor, None, dict | None]:
         B, L, _ = query.shape
+        if key.shape != query.shape or value.shape != query.shape:
+            raise ValueError("GLA query, key and value must have matching shapes")
+        state_shape = (B, self.n_heads, self.d_head, self.d_head)
+        saved_state = layer_state.get("gla_S") if layer_state is not None else None
+        if saved_state is not None and (
+            not isinstance(saved_state, torch.Tensor) or saved_state.shape != state_shape
+        ):
+            raise ValueError(f"gla_S must be a tensor with shape {state_shape}")
         validate_linear_attention_mask(attn_mask, query, key, True)
         validate_key_padding_mask(key_padding_mask, B, L, query.device)
         query, key, value = (
@@ -159,11 +167,7 @@ class GLABackend(RoPEMixin, nn.Module):
         gk = self.gk_proj(query).view(B, L, self.n_heads, self.d_head).transpose(1, 2)
 
         # L2 normalise (matches DeltaNet/Kimi/GatedDeltaNet Q/K-norm convention)
-        norm_dtype = (
-            torch.promote_types(q.dtype, torch.float32)
-            if key_padding_mask is not None
-            else q.dtype
-        )
+        norm_dtype = torch.promote_types(q.dtype, torch.float32)
         q = F.normalize(q.to(norm_dtype), p=2, dim=-1).to(q.dtype)
         k = F.normalize(k.to(norm_dtype), p=2, dim=-1).to(k.dtype)
 
@@ -184,18 +188,18 @@ class GLABackend(RoPEMixin, nn.Module):
             gk = gk.masked_fill(pad_mask, 0.0)
 
         # Recurrent state
-        S = None
-        if layer_state is not None:
-            raw = layer_state.get("gla_S")
-            if isinstance(raw, torch.Tensor):
-                S = raw.to(query.device, query.dtype)
+        S = (
+            query.new_zeros(state_shape)
+            if saved_state is None
+            else saved_state.to(query.device)
+        )
 
-        if S is None:
-            S = query.new_zeros((B, self.n_heads, self.d_head, self.d_head))
-
-        if can_use_fla_gla(q, k, v, gk, S):
+        if L == 0:
+            o, S_next = v, S
+        elif can_use_fla_gla(q, k, v, gk, S):
             o, S_next = fla_gla_forward(q, k, v, gk, S, self.scale, self.mode)
         else:
+            S = S.to(q.dtype)
             o, S_next = (
                 self._chunk_forward(q, k, v, gk, S)
                 if self.mode == "chunk"

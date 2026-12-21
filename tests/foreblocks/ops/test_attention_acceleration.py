@@ -113,6 +113,7 @@ def test_short_conv_cache_activation_and_backward(kernel, length, training, dtyp
     tol = 8e-2 if dtype == torch.bfloat16 else 2e-5
     torch.testing.assert_close(actual, expected, atol=tol, rtol=tol)
     torch.testing.assert_close(next_history, expected_history, atol=0, rtol=0)
+    assert next_history.untyped_storage().nbytes() == next_history.numel() * next_history.element_size()
     if training:
         gradient = torch.randn_like(actual)
         (actual * gradient).sum().add(next_history.sum()).backward()
@@ -190,3 +191,69 @@ def test_norm_gate_backward_handles_strides_and_multiple_row_blocks(shape):
     torch.testing.assert_close(actual, expected, atol=1e-4, rtol=1e-4)
     for a, b in zip((x, gate, weight), refs):
         torch.testing.assert_close(a.grad, b.grad, atol=3e-4, rtol=3e-4)
+
+
+@pytest.mark.parametrize("dtype", [torch.float32, torch.bfloat16])
+def test_norm_gate_preserves_large_finite_rows(dtype):
+    x = torch.tensor([1e30, -2e30, 3e30], device="cuda", dtype=dtype).view(1, 1, 1, 3)
+    raw = torch.tensor([0.5, -1, 2], device="cuda", dtype=dtype).view_as(x)
+    weight = torch.tensor([[1.5, 0.5, -1]], device="cuda")
+    inputs = [v.requires_grad_() for v in (x, raw, weight)]
+    refs = [v.detach().double().requires_grad_() for v in inputs]
+    value, logits, w = refs
+    normalized = value * (value.square().mean(-1, keepdim=True) + 1e-6).rsqrt()
+    expected = normalized * logits.sigmoid() * w[None, :, None]
+    actual = fused_rmsnorm_sigmoid_gate(*inputs, gate_activation="sigmoid")
+    torch.testing.assert_close(actual, expected.to(dtype))
+    grads = torch.autograd.grad(actual.sum(), inputs)
+    ref_grads = torch.autograd.grad(expected.sum(), refs)
+    for grad, ref in zip(grads, ref_grads):
+        torch.testing.assert_close(grad, ref.to(grad.dtype), atol=0, rtol=0.01)
+
+
+def test_norm_gate_promoted_output_preserves_fp32_weight_range():
+    x = torch.ones(1, 1, 1, 4, device="cuda", dtype=torch.float16, requires_grad=True)
+    gate = torch.ones_like(x, requires_grad=True)
+    weight = torch.full((1, 4), 1e5, device="cuda", requires_grad=True)
+    actual = fused_rmsnorm_sigmoid_gate(x, gate, weight, promote_output=True)
+    value = x.float()
+    normalized = value * (value.square().mean(-1, keepdim=True) + 1e-6).rsqrt()
+    expected = normalized * weight[None, :, None] * gate
+    torch.testing.assert_close(actual, expected)
+    grad = torch.linspace(0.1, 0.4, 4, device=x.device).view_as(actual)
+    inputs = (x, gate, weight)
+    grads = torch.autograd.grad(actual, inputs, grad)
+    ref_grads = torch.autograd.grad(expected, inputs, grad)
+    for got, want in zip(grads, ref_grads):
+        torch.testing.assert_close(got, want, atol=0.01, rtol=0.001)
+
+
+@pytest.mark.parametrize("backend", ["kimi", "gated_delta", "gated_deltanet2"])
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+def test_autocast_training_uses_mixed_dtype_norm_gate(backend, dtype, monkeypatch):
+    import importlib
+    from unittest.mock import Mock
+
+    from foreblocks.nn.attention.algorithms.linear import ModernLinearAttention
+
+    torch.manual_seed(43)
+    implementation = importlib.import_module(f"foreblocks.nn.attention.algorithms.linear.{backend}")
+    fused = Mock(wraps=implementation.fused_rmsnorm_sigmoid_gate)
+    monkeypatch.setattr(implementation, "fused_rmsnorm_sigmoid_gate", fused)
+    model = ModernLinearAttention(64, 4, backend=backend, dropout=0, chunk_size=4).cuda().train()
+    x = torch.randn(2, 9, 64, device="cuda", requires_grad=True)
+    with torch.autocast("cuda", dtype=dtype):
+        actual = model(x, x, x, is_causal=True)[0]
+        monkeypatch.setenv("FOREBLOCKS_DISABLE_TRITON_NORM_GATE", "1")
+        expected = model(x, x, x, is_causal=True)[0]
+
+    fused.assert_called_once()
+    activation, gate = fused.call_args.args[:2]
+    assert (activation.dtype, gate.dtype) == (torch.float32, dtype)
+    upstream = torch.randn_like(actual)
+    inputs = (x, *model.parameters())
+    grads = torch.autograd.grad(actual, inputs, upstream)
+    references = torch.autograd.grad(expected, inputs, upstream)
+    torch.testing.assert_close(actual, expected, rtol=0.02, atol=0.01)
+    for grad, ref in zip(grads, references):
+        torch.testing.assert_close(grad, ref, rtol=0.03, atol=0.05)

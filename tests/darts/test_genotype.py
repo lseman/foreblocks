@@ -226,3 +226,66 @@ class TestSelectionIsSeparateFromConversion(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_genotype_rebuilds_recorded_memory_pool_despite_new_search_logits():
+    source = _make_model(56, arch_mode="encoder_decoder")
+    with torch.no_grad():
+        source.forecast_decoder.memory_query_alphas.copy_(torch.tensor([0., 0., 1.]))
+    genotype = Genotype.from_json(select_architecture(source).to_json())
+    assert genotype.decoder.memory_pool_queries == 16
+    template = _make_model(57, arch_mode="encoder_decoder")
+    with torch.no_grad():
+        template.forecast_decoder.memory_query_alphas.copy_(torch.tensor([1., 0., 0.]))
+    fixed = build_model_from_genotype(template, genotype)
+    assert fixed.forecast_decoder.memory_pool.num_queries == 16
+    genotype.decoder.memory_pool_queries = 0
+    assert build_model_from_genotype(template, genotype).forecast_decoder.memory_pool is None
+
+
+def test_genotype_reconstruction_failure_leaves_template_searchable():
+    template = _make_model(63, arch_mode="encoder_decoder").double().eval()
+    genotype = select_architecture(template)
+    original_edge = template.cells[0].edges[0]
+    genotype.decoder.memory_pool_queries = 123
+    with unittest.TestCase().assertRaisesRegex(ValueError, "123"):
+        build_model_from_genotype(template, genotype)
+    assert template.cells[0].edges[0] is original_edge
+    assert template.norm_alpha.requires_grad
+    genotype.decoder.memory_pool_queries = 4
+    fixed = build_model_from_genotype(template, genotype)
+    assert fixed is not template and template.cells[0].edges[0] is original_edge
+    assert all(not e.training for cell in fixed.cells for e in cell.edges)
+    assert all(p.dtype == torch.float64 for p in fixed.parameters() if p.is_floating_point())
+
+
+def test_reordered_genotype_records_preserve_cell_connections():
+    template = _make_model(69, num_cells=2)
+    genotype = select_architecture(template)
+    original = [[(e.source, e.target, e.operation) for e in c.edges] for c in genotype.cells]
+    genotype.cells.reverse()
+    for cell in genotype.cells:
+        cell.edges.reverse()
+    fixed = build_model_from_genotype(template, genotype)
+    for cell, expected in zip(fixed.cells, original):
+        assert [(e["source"], e["target"], e["operation"]) for e in cell.selected_edge_specs] == expected
+    genotype.cells[0].edges[0].target += 1
+    with unittest.TestCase().assertRaisesRegex(ValueError, "topology"):
+        build_model_from_genotype(template, genotype)
+
+
+def test_rebuild_restores_edge_routing_and_saturated_importance_logits():
+    source = _make_model(79, max_active_edges_per_node=1).eval()
+    with torch.no_grad():
+        source.cells[0].edge_importance.copy_(torch.tensor([-4., 25., 30.]))
+    source.cells[0].prepare_edge_routing()
+    genotype = Genotype.from_json(select_architecture(source).to_json())
+    assert source.cells[0]._edge_routing[-1] == ((2, 1),)
+    template = _make_model(80, max_active_edges_per_node=1).eval()
+    template.cells[0].prepare_edge_routing()
+    fixed = build_model_from_genotype(template, genotype)
+    cell = fixed.cells[0]
+    torch.testing.assert_close(cell.edge_importance, source.cells[0].edge_importance)
+    assert cell._edge_routing is None
+    cell.prepare_edge_routing()
+    assert cell._edge_routing == source.cells[0]._edge_routing

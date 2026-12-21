@@ -8,7 +8,9 @@ discrete model to convergence.  The public entry-point is
 
 from __future__ import annotations
 
+import math
 import time
+from itertools import islice
 from typing import Any
 
 import numpy as np
@@ -16,12 +18,14 @@ import torch
 import torch.nn as nn
 from torch.amp import GradScaler
 
-from ..evaluation.metrics import compute_metrics
+from ..evaluation.metrics import compute_metrics, forecast_metric_arrays
 from ..utils.io import print_final_results
 from ..utils.training_helpers import (
     autocast_ctx,
     create_progress_bar,
+    step_scaled_optimizer,
     unpack_forecasting_batch,
+    update_forecast_batch_norm,
 )
 from .utils import snapshot_state_dict
 
@@ -81,6 +85,8 @@ def train_final_model(
     start_time = time.time()
 
     train_steps_per_epoch = len(train_loader)
+    if train_steps_per_epoch == 0:
+        raise ValueError("Training loader has no batches")
     if max_train_batches is not None:
         train_steps_per_epoch = min(train_steps_per_epoch, max(1, int(max_train_batches)))
     val_steps = None
@@ -123,7 +129,7 @@ def train_final_model(
     best_val_loss = float("inf")
     best_epoch = 0
     patience_counter = 0
-    best_state: dict = {}
+    best_state = None
     train_losses, val_losses = [], []
 
     print(f"Training final model for {epochs} epochs")
@@ -155,9 +161,7 @@ def train_final_model(
         )
 
         train_batches_seen = 0
-        for batch_idx, batch in enumerate(train_pbar):
-            if batch_idx >= train_steps_per_epoch:
-                break
+        for batch in islice(train_pbar, train_steps_per_epoch):
             batch_x, batch_y, model_kwargs = unpack_forecasting_batch(
                 batch,
                 device,
@@ -172,11 +176,7 @@ def train_final_model(
             scaler.scale(loss).backward()
             scaler.unscale_(optimizer)
             torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=grad_clip_norm)
-            scaler.step(optimizer)
-            scaler.update()
-
-            if use_onecycle:
-                scheduler.step()
+            step_scaled_optimizer(scaler, optimizer, scheduler if use_onecycle else None)
 
             batch_loss = float(loss.detach())
             epoch_train_loss += batch_loss
@@ -193,7 +193,9 @@ def train_final_model(
         if not use_onecycle:
             scheduler.step()
 
-        avg_train_loss = epoch_train_loss / max(1, train_batches_seen)
+        if train_batches_seen == 0:
+            raise ValueError("Training loader yielded no batches")
+        avg_train_loss = epoch_train_loss / train_batches_seen
         train_losses.append(avg_train_loss)
 
         # Validation phase
@@ -225,7 +227,7 @@ def train_final_model(
             postfix["swa"] = "ok"
         epoch_pbar.set_postfix(postfix)
 
-        if avg_val_loss < best_val_loss:
+        if math.isfinite(avg_val_loss) and avg_val_loss < best_val_loss:
             best_val_loss = avg_val_loss
             best_epoch = epoch + 1
             patience_counter = 0
@@ -241,9 +243,8 @@ def train_final_model(
     epoch_pbar.close()
 
     # ── SWA finalisation ──────────────────────────────────────────────────
-    swa_used = _finalize_swa(
+    swa_val_loss = _finalize_swa(
         trainer=trainer,
-        model=model,
         swa_model=swa_model,
         val_loader=val_loader,
         train_loader=train_loader,
@@ -251,15 +252,18 @@ def train_final_model(
         swa_start=swa_start,
         loss_type=loss_type,
         best_val_loss=best_val_loss,
-        best_state=best_state,
         use_swa=use_swa,
         max_val_batches=val_steps,
         amp_enabled=_amp_enabled,
     )
-    if swa_used and any(k.startswith("module.") for k in best_state):
-        best_state = {k.replace("module.", "", 1): v for k, v in best_state.items()}
+    swa_used = swa_val_loss is not None
+    if swa_used:
+        best_state = snapshot_state_dict(swa_model.module)
+        best_val_loss = swa_val_loss
 
     # ── Final evaluation ──────────────────────────────────────────────────
+    if best_state is None:
+        raise ValueError("Final training produced no finite validation loss")
     if restore_best_at_end:
         model.load_state_dict(best_state, strict=False)
     test_results = _evaluate_test_set(
@@ -307,7 +311,6 @@ def train_final_model(
 def _finalize_swa(
     *,
     trainer,
-    model: nn.Module,
     swa_model,
     val_loader,
     train_loader,
@@ -315,34 +318,18 @@ def _finalize_swa(
     swa_start: int,
     loss_type: str,
     best_val_loss: float,
-    best_state: dict,
     use_swa: bool,
     max_val_batches: int | None,
     amp_enabled: bool,
-) -> bool:
-    """Finalise SWA and update *best_state* if SWA is better. Returns bool."""
+) -> float | None:
+    """Return the averaged model's validation loss when it wins selection."""
     if not use_swa or epoch < swa_start or swa_model is None:
-        return False
+        return None
 
     print("\nFinalizing SWA model...")
     device = trainer.device
 
-    try:
-        bn_pbar = create_progress_bar(train_loader, "Updating BN", leave=False)
-        torch.optim.swa_utils.update_bn(bn_pbar, swa_model, device=device)
-        bn_pbar.close()
-    except Exception as exc:
-        print(f"BN update failed ({exc}), using fallback...")
-        swa_model.train()
-        with torch.no_grad():
-            for batch in create_progress_bar(train_loader, "Fallback BN", leave=False):
-                batch_x, _, model_kwargs = unpack_forecasting_batch(
-                    batch,
-                    device,
-                    include_decoder_targets=False,
-                    teacher_forcing_ratio=0.0,
-                )
-                swa_model(batch_x, **model_kwargs)
+    update_forecast_batch_norm(train_loader, swa_model, device)
 
     swa_val_loss = _evaluate_validation_set(
         trainer,
@@ -354,13 +341,12 @@ def _finalize_swa(
     )
     print(f"SWA val loss: {swa_val_loss:.6f} vs best: {best_val_loss:.6f}")
 
-    if swa_val_loss < best_val_loss:
+    if math.isfinite(swa_val_loss) and swa_val_loss < best_val_loss:
         print("Using SWA model (better).")
-        best_state.update(snapshot_state_dict(swa_model))
-        return True
+        return swa_val_loss
 
     print("Keeping original best model.")
-    return False
+    return None
 
 
 def _evaluate_validation_set(
@@ -383,9 +369,7 @@ def _evaluate_validation_set(
     batches_seen = 0
 
     with torch.no_grad():
-        for batch_idx, batch in enumerate(val_loader):
-            if batch_idx >= max_batches:
-                break
+        for batch in islice(val_loader, max_batches):
             batch_x, batch_y, model_kwargs = unpack_forecasting_batch(
                 batch,
                 device,
@@ -399,7 +383,9 @@ def _evaluate_validation_set(
             batches_seen += 1
 
     model.train()
-    return val_loss / max(1, batches_seen)
+    if batches_seen == 0:
+        raise ValueError("Validation loader yielded no batches")
+    return val_loss / batches_seen
 
 
 def _evaluate_test_set(
@@ -423,9 +409,7 @@ def _evaluate_test_set(
 
     with torch.no_grad():
         test_pbar = create_progress_bar(test_loader, "Test Evaluation")
-        for batch_idx, batch in enumerate(test_pbar):
-            if max_batches is not None and batch_idx >= max_batches:
-                break
+        for batch in islice(test_pbar, max_batches):
             batch_x, batch_y, model_kwargs = unpack_forecasting_batch(
                 batch,
                 device,
@@ -436,13 +420,16 @@ def _evaluate_test_set(
                 preds = model(batch_x, **model_kwargs)
                 batch_loss = loss_fn(preds, batch_y).item()
             test_loss += batch_loss
-            all_preds.append(preds.cpu().numpy())
-            all_targets.append(batch_y.cpu().numpy())
+            pred_array, target_array = forecast_metric_arrays(preds, batch_y)
+            all_preds.append(pred_array)
+            all_targets.append(target_array)
             batches_seen += 1
             test_pbar.set_postfix({"test_loss": f"{batch_loss:.4f}"})
         test_pbar.close()
 
-    test_loss /= max(1, batches_seen)
+    if batches_seen == 0:
+        raise ValueError("Test loader yielded no batches")
+    test_loss /= batches_seen
     preds_flat = np.concatenate(all_preds).reshape(-1)
     targets_flat = np.concatenate(all_targets).reshape(-1)
     return {

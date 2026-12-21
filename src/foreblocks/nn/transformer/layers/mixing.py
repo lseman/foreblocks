@@ -135,9 +135,9 @@ class MixingTransformer(nn.Module):
             return None, None
         padding_mask = padding_mask.to(dtype=torch.bool)
         fully_padded = padding_mask.all(dim=-1)
-        if fully_padded.any():
+        if padding_mask.size(-1):
             padding_mask = padding_mask.clone()
-            padding_mask[fully_padded, 0] = False
+            padding_mask[:, 0] &= ~fully_padded
         return padding_mask, fully_padded
 
     @staticmethod

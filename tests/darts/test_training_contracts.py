@@ -215,3 +215,242 @@ def test_promoted_candidate_matches_uninterrupted_training():
     assert actual["train_losses"] == expected["train_losses"]
     assert actual["val_losses"] == expected["val_losses"]
     torch.testing.assert_close(promoted.state_dict(), uninterrupted.state_dict())
+
+
+def test_empty_evaluation_loader_cannot_report_perfect_loss():
+    from darts.evaluation.metrics import evaluate_on_loader
+
+    with pytest.raises(ValueError, match="no batches"):
+        evaluate_on_loader(torch.nn.Identity(), iter(()), torch.nn.MSELoss(), "cpu")
+
+
+def test_bfloat16_forecasts_and_targets_support_numpy_metrics():
+    from darts.evaluation.metrics import compute_final_metrics
+
+    class LinearForecast(nn.Linear):
+        def forward(self, x, **kwargs):
+            prediction = super().forward(x)
+            assert prediction.dtype == torch.bfloat16
+            return prediction
+
+    model = LinearForecast(2, 2, bias=False)
+    with torch.no_grad():
+        model.weight.copy_(torch.eye(2))
+    x = torch.arange(6, dtype=torch.float32).reshape(3, 2)
+    metrics = compute_final_metrics(
+        model, [(x, x.bfloat16())], "cpu",
+        autocast_ctx=lambda: torch.autocast("cpu", dtype=torch.bfloat16),
+    )
+    assert metrics["mse"] == 0
+    assert metrics["r2_score"] == 1
+
+
+def test_forecast_metrics_require_one_prediction_per_observation():
+    from darts.evaluation.metrics import compute_metrics, forecast_metric_arrays
+
+    values = torch.arange(4.0)
+    preds, targets = forecast_metric_arrays(values[:, None], values)
+    assert compute_metrics(preds, targets)["mae"] == 0
+    with pytest.raises(ValueError, match="one prediction per target"):
+        compute_metrics(preds[:1], targets)
+    with pytest.raises(ValueError, match="one prediction per target"):
+        forecast_metric_arrays(values, values[:1])
+    with pytest.raises(ValueError, match="at least one observation"):
+        compute_metrics(preds[:0], targets[:0])
+
+
+def test_final_metrics_preserve_double_precision_forecast_inputs():
+    from darts.evaluation.metrics import compute_final_metrics, evaluate_on_loader
+
+    class DoubleForecast(nn.Linear):
+        def forward(self, x, **kwargs):
+            return super().forward(x)
+
+    model = DoubleForecast(1, 1, bias=False).double()
+    with torch.no_grad():
+        model.weight.fill_(1)
+    x = torch.tensor([[1.0], [1.0 + 1e-10]], dtype=torch.float64)
+    batches = [(x, x)]
+    assert evaluate_on_loader(model, batches, nn.MSELoss(), "cpu") == 0
+    assert compute_final_metrics(model, batches, "cpu")["mse"] == 0
+
+
+def test_search_preserves_trained_parameter_precision_for_final_metrics():
+    model = ForecastProbe().double()
+    trainer = DARTSTrainer(input_dim=2, hidden_dims=[4], forecast_horizon=2,
+                           seq_length=4, device="cpu")
+    loader = forecasting_loader()
+    loader = DataLoader(TensorDataset(*(t.double() for t in loader.dataset.tensors)),
+                        batch_size=2)
+    result = trainer.train_darts_model(
+        model, loader, loader,
+        train_config=DARTSTrainConfig(epochs=1, warmup_epochs=2, use_amp=False,
+                                      verbose=False, progressive_shrinking=False,
+                                      max_train_batches=1, max_val_batches=1),
+        compute_metrics=True,
+    )
+    assert result["model"].weight.dtype == torch.float64
+    assert torch.isfinite(torch.tensor(result["final_metrics"]["mse"]))
+
+
+def test_search_validation_distinguishes_close_double_precision_losses():
+    class Forecast(nn.Module):
+        def forward(self, x, **kwargs):
+            return x
+
+    options = dict(model=Forecast(), device="cpu", loss_fn=nn.MSELoss(),
+                   use_amp=False, verbose=False)
+    y = torch.zeros(1, dtype=torch.float64)
+    lower = _run_validation_epoch(val_loader=[(y + 1, y)], **options)
+    higher = _run_validation_epoch(val_loader=[(y + 1 + 1e-10, y)], **options)
+    assert higher > lower
+    with pytest.raises(ValueError, match="no batches"):
+        _run_validation_epoch(val_loader=[], **options)
+
+
+def test_capped_validation_leaves_next_batch_in_stream():
+    class Forecast(nn.Module):
+        def forward(self, x, **kwargs):
+            return x
+
+    first = torch.tensor([1.])
+    second = torch.tensor([2.])
+    stream = iter([(first, first), (second, second)])
+    assert _run_validation_epoch(model=Forecast(), val_loader=stream,
+                                 loss_fn=nn.MSELoss(), device="cpu", use_amp=False,
+                                 verbose=False, max_batches=1) == 0
+    assert next(stream)[0] is second
+
+
+def test_scaled_optimizer_advances_schedule_only_after_weight_update():
+    from darts.utils.training_helpers import step_scaled_optimizer
+
+    weight = nn.Parameter(torch.ones(()))
+    optimizer = torch.optim.SGD([weight], lr=0.1)
+    scheduler = torch.optim.lr_scheduler.StepLR(optimizer, step_size=1)
+    scaler = GradScaler("cpu", init_scale=4, growth_interval=1)
+    initial_epoch = scheduler.last_epoch
+    for factor in (float("inf"), 1.0):
+        optimizer.zero_grad()
+        scaler.scale(weight * factor).backward()
+        step_scaled_optimizer(scaler, optimizer, scheduler)
+        if factor == float("inf"):
+            assert scheduler.last_epoch == initial_epoch
+            assert weight.item() == 1
+    assert scheduler.last_epoch == initial_epoch + 1
+    assert weight.item() == pytest.approx(0.9)
+
+
+@pytest.mark.parametrize("schedule", ["cosine", "linear", "exponential", "step"])
+def test_search_temperature_reaches_endpoint_on_last_epoch(schedule):
+    from darts.training.schedulers import TemperatureScheduler
+
+    scheduler = TemperatureScheduler(initial_temp=2, final_temp=0.25,
+                                     warmup_epochs=2, schedule_type=schedule)
+    assert scheduler.get_temperature(2, 6) == pytest.approx(2)
+    assert scheduler.get_temperature(5, 6) == pytest.approx(0.25)
+    assert scheduler.get_drnas_concentration(2, 6) == pytest.approx(10)
+    assert scheduler.get_drnas_concentration(5, 6) == pytest.approx(2)
+
+
+def test_final_swa_selection_restores_named_module_and_winning_score(monkeypatch):
+    from darts.training import final_trainer
+
+    class Forecast(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.module = nn.Linear(2, 2)
+
+        def forward(self, x, **kwargs):
+            return self.module(x[:, -2:])
+
+    expected = {}
+    def validation(trainer, model, *args, **kwargs):
+        if isinstance(model, torch.optim.swa_utils.AveragedModel):
+            expected.update({k: v.clone() for k, v in model.module.state_dict().items()})
+            return 0.0
+        return 1.0
+
+    monkeypatch.setattr(final_trainer, "_evaluate_validation_set", validation)
+    trainer = DARTSTrainer(input_dim=2, hidden_dims=[4], forecast_horizon=2,
+                           seq_length=4, device="cpu")
+    loader = forecasting_loader()
+    result = final_trainer.train_final_model(
+        trainer, Forecast(), loader, loader, loader, epochs=2, use_swa=True,
+        swa_start_ratio=0, use_amp=False, max_train_batches=1,
+    )
+    assert result["training_info"]["swa_used"]
+    assert result["training_info"]["best_val_loss"] == 0
+    torch.testing.assert_close(result["model"].state_dict(), expected)
+
+
+def test_swa_batch_norm_uses_future_covariates_without_teacher_forcing():
+    from darts.utils.training_helpers import update_forecast_batch_norm
+
+    class Forecast(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.norm = nn.BatchNorm1d(1, momentum=0.2)
+
+        def forward(self, x, x_future=None, teacher_forcing_ratio=None):
+            assert teacher_forcing_ratio == 0
+            return self.norm(x_future.transpose(1, 2))
+
+    model = Forecast().eval()
+    x = torch.zeros(2, 3, 1)
+    y = torch.full((2, 2, 1), 99.)
+    batches = [(x, y, torch.full_like(y, value)) for value in (2., 6.)]
+    update_forecast_batch_norm(batches, model, "cpu")
+    torch.testing.assert_close(model.norm.running_mean, torch.tensor([4.]))
+    assert model.norm.num_batches_tracked == 2
+    assert model.norm.momentum == 0.2
+    assert not model.norm.training
+
+
+def test_search_swa_validates_with_latest_averaged_checkpoint_temperature(monkeypatch):
+    from darts.training import training_loop
+
+    class ScheduledProbe(ForecastProbe):
+        temperature = 2.0
+
+        def set_temperature(self, temperature):
+            self.temperature = temperature
+
+    temperatures = []
+    averaged = []
+    def validation(*, model, **kwargs):
+        if isinstance(model, torch.optim.swa_utils.AveragedModel):
+            averaged.append(model.module.temperature)
+            return 0.0
+        temperatures.append(model.temperature)
+        return 10.0 - len(temperatures)
+
+    monkeypatch.setattr(training_loop, "_run_validation_epoch", validation)
+    trainer = DARTSTrainer(input_dim=2, hidden_dims=[4], forecast_horizon=2,
+                           seq_length=4, device="cpu")
+    config = DARTSTrainConfig(epochs=7, warmup_epochs=0, use_amp=False, use_swa=True,
+                              verbose=False, progressive_shrinking=False,
+                              max_train_batches=1, max_val_batches=1)
+    trainer.train_darts_model(ScheduledProbe(), forecasting_loader(), forecasting_loader(),
+                              train_config=config, compute_metrics=False)
+    assert temperatures[-1] < temperatures[-2]
+    assert averaged == [temperatures[-1]]
+
+
+@pytest.mark.parametrize("score", [float("nan"), float("-inf"), float("inf")])
+def test_no_finite_validation_checkpoint_is_reported(score, monkeypatch):
+    from darts.training import final_trainer, training_loop
+
+    trainer = DARTSTrainer(input_dim=2, hidden_dims=[4], forecast_horizon=2,
+                           seq_length=4, device="cpu")
+    loader = forecasting_loader()
+    monkeypatch.setattr(training_loop, "_run_validation_epoch", lambda **kwargs: score)
+    monkeypatch.setattr(final_trainer, "_evaluate_validation_set", lambda *a, **kw: score)
+    config = DARTSTrainConfig(epochs=1, warmup_epochs=2, use_amp=False,
+                              verbose=False, progressive_shrinking=False)
+    with pytest.raises(ValueError, match="no finite validation loss"):
+        trainer.train_darts_model(ForecastProbe(), loader, loader, train_config=config)
+    with pytest.raises(ValueError, match="no finite validation loss"):
+        final_trainer.train_final_model(trainer, ForecastProbe(), loader, loader, loader,
+                                       epochs=1, use_amp=False)
+    assert not trainer.training_history

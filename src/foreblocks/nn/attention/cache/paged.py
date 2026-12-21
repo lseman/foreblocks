@@ -263,21 +263,27 @@ class PagedKVCache:
             raise ValueError(
                 f"positions must be [T], got {tuple(positions_t.shape)} for T={k_htd.size(1)}"
             )
-        if beta_ht is None:
-            beta_ht = k_htd.new_zeros((self.Hkv, k_htd.size(1)))
-        elif beta_ht.ndim != 2 or beta_ht.shape != (self.Hkv, k_htd.size(1)):
+        if beta_ht is not None and beta_ht.shape != (self.Hkv, k_htd.size(1)):
             raise ValueError(
                 f"beta must be [Hkv,T]=[{self.Hkv},{k_htd.size(1)}], got {tuple(beta_ht.shape)}"
             )
 
+        if any(t.layout != torch.strided for t in (k_htd, v_htd, beta_ht, positions_t) if t is not None):
+            raise ValueError("paged cache writes require strided tensors")
+        # Finish conversions before replacing existing pages or claiming new slots.
+        k_htd = k_htd.to(self._storage.key)
+        v_htd = v_htd.to(self._storage.value)
+        if beta_ht is not None:
+            beta_ht = beta_ht.to(self._storage.beta)
+        positions_t = positions_t.to(self._storage.position)
         self._prepare_sequence_write(b, positions_t.numel(), replace)
         if positions_t.numel() == 0:
             return
         slots = self._claim_slots(b, positions_t.numel())
-        self._storage.key[0].flatten(1, 2)[:, slots] = k_htd.to(self._storage.key)
-        self._storage.value[0].flatten(1, 2)[:, slots] = v_htd.to(self._storage.value)
-        self._storage.beta[0].flatten(1, 2)[:, slots] = beta_ht.to(self._storage.beta)
-        self._storage.position.view(-1)[slots] = positions_t.to(self._storage.position)
+        self._storage.key[0].flatten(1, 2)[:, slots] = k_htd
+        self._storage.value[0].flatten(1, 2)[:, slots] = v_htd
+        self._storage.beta[0].flatten(1, 2)[:, slots] = 0 if beta_ht is None else beta_ht
+        self._storage.position.view(-1)[slots] = positions_t
         self.seq_len[b] += positions_t.numel()
 
     def _append_latent_with_positions(
@@ -306,14 +312,16 @@ class PagedKVCache:
                 f"positions must be [T], got {tuple(positions_t.shape)} for T={latent_tl.size(0)}"
             )
 
+        if latent_tl.layout != torch.strided or positions_t.layout != torch.strided:
+            raise ValueError("paged cache writes require strided tensors")
+        latent_tl = latent_tl.to(self._storage.latent)
+        positions_t = positions_t.to(self._storage.position)
         self._prepare_sequence_write(b, positions_t.numel(), replace)
         if positions_t.numel() == 0:
             return
         slots = self._claim_slots(b, positions_t.numel())
-        self._storage.latent[0].flatten(0, 1)[slots] = latent_tl.to(
-            self._storage.latent
-        )
-        self._storage.position.view(-1)[slots] = positions_t.to(self._storage.position)
+        self._storage.latent[0].flatten(0, 1)[slots] = latent_tl
+        self._storage.position.view(-1)[slots] = positions_t
         self.seq_len[b] += positions_t.numel()
 
     # ---------------------------------------------------------------------
@@ -419,6 +427,15 @@ class PagedKVCache:
         self._append_latent_with_positions(latent_tl, positions, b)
         self.logical_seq_len[b] += latent_tl.size(0)
 
+    @staticmethod
+    def _validated_logical_length(length: int | None) -> int | None:
+        if length is None:
+            return None
+        length = int(length)
+        if not 0 <= length <= torch.iinfo(torch.long).max:
+            raise ValueError("logical_seq_len must be a nonnegative int64 length")
+        return length
+
     def rewrite_seq_dense(
         self,
         b: int,
@@ -430,12 +447,12 @@ class PagedKVCache:
     ) -> None:
         if self.use_latent_cache:
             raise RuntimeError("Dense rewrite is unavailable in latent cache mode.")
-        if logical_seq_len is None:
-            logical_seq_len = int(self.logical_seq_len[b].item())
+        logical_seq_len = self._validated_logical_length(logical_seq_len)
         self._append_dense_with_meta(
             k_htd, v_htd, b, positions_t, beta_ht=beta_ht, replace=True
         )
-        self.logical_seq_len[b] = int(logical_seq_len)
+        if logical_seq_len is not None:
+            self.logical_seq_len[b] = logical_seq_len
 
     def rewrite_seq_latent(
         self,
@@ -446,10 +463,10 @@ class PagedKVCache:
     ) -> None:
         if not self.use_latent_cache:
             raise RuntimeError("Latent rewrite requires latent cache mode.")
-        if logical_seq_len is None:
-            logical_seq_len = int(self.logical_seq_len[b].item())
+        logical_seq_len = self._validated_logical_length(logical_seq_len)
         self._append_latent_with_positions(latent_tl, positions_t, b, replace=True)
-        self.logical_seq_len[b] = int(logical_seq_len)
+        if logical_seq_len is not None:
+            self.logical_seq_len[b] = logical_seq_len
 
     # ---------------------------------------------------------------------
     # Public API: reading (contiguous gather)
@@ -457,12 +474,12 @@ class PagedKVCache:
     # These are primarily for debugging / non-paged attention paths.
     # Your fast decode path can operate directly on storage + block_table.
 
-    def _read_slots(self, b: int) -> Tensor:
+    def _read_slots(self, b: int, start: int = 0, stop: int | None = None) -> Tensor:
         self._check_batch_index(b)
         pages = torch.tensor(
             self.block_table[b], device=self.seq_len.device, dtype=torch.long
         )
-        local = torch.arange(self.get_seq_len(b), device=pages.device)
+        local = torch.arange(start, self.get_seq_len(b) if stop is None else stop, device=pages.device)
         return (
             pages[local // self.block_size] * self.block_size + local % self.block_size
         )
@@ -554,8 +571,7 @@ class PagedKVCache:
 
     def reset_seq(self, b: int, reset_logical: bool = True) -> None:
         self._check_batch_index(b)
-        for blk in self.block_table[b]:
-            self._free_blocks.append(blk)
+        self._free_blocks.extend(self.block_table[b])
         self._device_block_table = None
         self.block_table[b].clear()
         self.write_pos[b] = (0, 0)
@@ -569,8 +585,8 @@ class PagedKVCache:
         for b in range(self.B):
             self.block_table[b].clear()
             self.write_pos[b] = (0, 0)
-            self.seq_len[b] = 0
-            self.logical_seq_len[b] = 0
+        self.seq_len.zero_()
+        self.logical_seq_len.zero_()
 
     def reset(self) -> None:
         self.reset_all()
@@ -589,9 +605,49 @@ class PagedKVCache:
     def crop(self, max_length: int) -> None:
         if max_length < 0:
             max_length = max(0, self.max_logical_seq_len() + max_length)
-        for b in range(self.B):
+        self.crop_lengths([max_length] * self.B)
+
+    def _trim_page_table(self, b: int, retained: int) -> None:
+        pages = (retained + self.block_size - 1) // self.block_size
+        table = self.block_table[b]
+        if pages < len(table):
+            self._free_blocks.extend(table[pages:])
+            del table[pages:]
+            self._device_block_table = None
+        self.write_pos[b] = (
+            (pages - 1, retained - (pages - 1) * self.block_size)
+            if pages else (0, 0)
+        )
+
+    def rollback_appends(self, logical_limits: Tensor) -> None:
+        """Undo a suffix of consecutive appends, preserving compacted history."""
+        if logical_limits.shape != self.logical_seq_len.shape or logical_limits.dtype != torch.long:
+            raise ValueError("expected one int64 logical limit per sequence")
+        logical = torch.minimum(self.logical_seq_len, logical_limits)
+        retained = self.seq_len - (self.logical_seq_len - logical)
+        lengths = retained.tolist()
+        if any(length < 0 for length in lengths):
+            raise ValueError("rollback exceeds the stored suffix")
+        for b, length in enumerate(lengths):
+            self._trim_page_table(b, length)
+        self.seq_len.copy_(retained)
+        self.logical_seq_len.copy_(logical)
+
+    def crop_lengths(self, max_lengths: list[int]) -> None:
+        """Discard positions past each sequence's own accepted prefix."""
+        if len(max_lengths) != self.B or any(length < 0 for length in max_lengths):
+            raise ValueError("expected a non-negative crop length for each sequence")
+        for b, max_length in enumerate(max_lengths):
             positions = self.gather_positions_for_seq(b)
             keep = positions < max_length
+            # Ordered positions (including compacted histories with gaps) keep
+            # a physical prefix. Release trailing pages without copying KV data.
+            if not (keep[1:] & ~keep[:-1]).any():
+                retained = int(keep.sum().item())
+                self._trim_page_table(b, retained)
+                self.seq_len[b] = retained
+                self.logical_seq_len[b].clamp_max_(min(max_length, torch.iinfo(torch.long).max))
+                continue
             if self.use_latent_cache:
                 latent = self.gather_latent_for_seq(b)[:, :]
                 self.rewrite_seq_latent(
@@ -615,41 +671,74 @@ class PagedKVCache:
     def evict_to_window(self, window_size: int) -> None:
         if window_size < 0:
             raise ValueError("window_size must be non-negative")
+        # Physical lengths are already available from the host-side write cursors.
         for b in range(self.B):
-            positions = self.gather_positions_for_seq(b)
-            keep_from = max(0, positions.numel() - window_size)
-            positions = positions[keep_from:]
-            logical_length = self.get_seq_length(b)
-            if self.use_latent_cache:
-                latent = self.gather_latent_for_seq(b)[keep_from:]
-                self.rewrite_seq_latent(b, latent, positions, logical_length)
-            else:
-                k, v = self.gather_kv_for_seq(b)
-                beta = self.gather_beta_for_seq(b)
-                self.rewrite_seq_dense(
-                    b,
-                    k[:, keep_from:, :],
-                    v[:, keep_from:, :],
-                    positions,
-                    beta_ht=beta[:, keep_from:],
-                    logical_seq_len=logical_length,
-                )
+            drop = self.get_seq_len(b) - window_size
+            if drop <= 0:
+                continue
+            if window_size == 0:
+                self.reset_seq(b, reset_logical=False)
+                continue
+            pages, remainder = divmod(drop, self.block_size)
+            if pages:
+                table = self.block_table[b]
+                self._free_blocks.extend(table[:pages])
+                del table[:pages]
+                page, offset = self.write_pos[b]
+                self.write_pos[b] = (page - pages, offset)
+                self.seq_len[b] -= pages * self.block_size
+                self._device_block_table = None
+            if remainder:
+                # Gather just the retained suffix and reuse its physical indices
+                # for every field before the rewrite recycles the source pages.
+                slots = self._read_slots(b, remainder, remainder + window_size)
+                positions = self._storage.position.view(-1).index_select(0, slots)
+                if self.use_latent_cache:
+                    latent = self._storage.latent.view(-1, self.latent_dim).index_select(0, slots)
+                    self.rewrite_seq_latent(b, latent, positions)
+                else:
+                    def gather(pool):
+                        return pool[0].flatten(1, 2).index_select(1, slots)
+
+                    self.rewrite_seq_dense(
+                        b, gather(self._storage.key), gather(self._storage.value),
+                        positions, gather(self._storage.beta),
+                    )
 
     def state_dict(self) -> dict:
-        sequences = []
-        for b in range(self.B):
-            item = {
-                "positions": self.gather_positions_for_seq(b).cpu(),
-                "logical_seq_len": self.get_seq_length(b),
-            }
-            if self.use_latent_cache:
-                item["latent"] = self.gather_latent_for_seq(b).cpu()
-            else:
-                k, v = self.gather_kv_for_seq(b)
-                item.update(
-                    k=k.cpu(), v=v.cpu(), beta=self.gather_beta_for_seq(b).cpu()
-                )
-            sequences.append(item)
+        # Pack only live slots, so ragged batches need one transfer per field
+        # without padding every sequence to the longest row.
+        lengths = [self.get_seq_len(b) for b in range(self.B)]
+        logical_lengths = self.logical_seq_len.tolist()
+        page_starts = []
+        page_sizes = []
+        packed = 0
+        for pages, length in zip(self.block_table, lengths):
+            for page in pages:
+                size = min(length, self.block_size)
+                page_starts.append(page * self.block_size - packed)
+                page_sizes.append(size)
+                packed += size
+                length -= size
+        device = self.seq_len.device
+        starts = torch.tensor(page_starts, dtype=torch.long, device=device)
+        sizes = torch.tensor(page_sizes, dtype=torch.long, device=device)
+        slots = torch.arange(packed, device=device) + starts.repeat_interleave(sizes, output_size=packed)
+
+        def export(pool, axis):
+            return pool.index_select(axis, slots).cpu().split(lengths, dim=axis)
+
+        fields = {"positions": export(self._storage.position.view(-1), 0)}
+        if self.use_latent_cache:
+            fields["latent"] = export(self._storage.latent.view(-1, self.latent_dim), 0)
+        else:
+            fields["k"] = export(self._storage.key[0].flatten(1, 2), 1)
+            fields["v"] = export(self._storage.value[0].flatten(1, 2), 1)
+            fields["beta"] = export(self._storage.beta[0].flatten(1, 2), 1)
+        sequences = [
+            {**{key: rows[b] for key, rows in fields.items()}, "logical_seq_len": logical_length}
+            for b, logical_length in enumerate(logical_lengths)
+        ]
         return {
             "config": {
                 "batch_size": self.B,
@@ -666,9 +755,12 @@ class PagedKVCache:
     @classmethod
     def from_state_dict(cls, state: dict, *, device=None) -> "PagedKVCache":
         config = dict(state["config"])
+        sequences = state["sequences"]
+        if len(sequences) != config["batch_size"]:
+            raise ValueError("snapshot must contain one sequence per batch row")
         config["device"] = device
         cache = cls(**config)
-        for b, item in enumerate(state["sequences"]):
+        for b, item in enumerate(sequences):
             positions = item["positions"].to(cache.storage_pos.device)
             if cache.use_latent_cache:
                 cache.rewrite_seq_latent(
@@ -737,7 +829,10 @@ class PagedKVCache:
                 source = getattr(self._storage, name)
                 if source is not None:
                     target = getattr(new_cache._storage, name).narrow(axis, 0, count)
-                    target.copy_(source.index_select(axis, pages))
+                    if torch.is_grad_enabled() and source.requires_grad:
+                        target.copy_(source.index_select(axis, pages))
+                    else:
+                        torch.index_select(source, axis, pages, out=target)
         return new_cache
 
     def batch_select(self, indices: Tensor) -> "PagedKVCache":

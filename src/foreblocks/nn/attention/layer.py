@@ -174,6 +174,7 @@ class AttentionLayer(nn.Module):
             "sliding_window",
             "lsh",
             "dot",
+            "linear",
         }:
             self.q_proj = nn.Linear(
                 self.decoder_hidden_size, self.decoder_hidden_size, bias=False
@@ -232,7 +233,7 @@ class AttentionLayer(nn.Module):
         eff_batch = B * nh
 
         preferred = []
-        if HAS_FLASH_ATTN and self.head_dim in (64, 128, 256):
+        if q.dtype in (torch.float16, torch.bfloat16):
             preferred.append(SDPBackend.FLASH_ATTENTION)
         preferred += [SDPBackend.EFFICIENT_ATTENTION, SDPBackend.MATH]
 
@@ -244,24 +245,35 @@ class AttentionLayer(nn.Module):
 
         return sdpa_kernel(backends=preferred)
 
+    @staticmethod
+    def _blocked_keys(attn_mask, key_padding_mask):
+        blocked = attn_mask
+        if blocked is not None and blocked.ndim not in (2, 4):
+            raise ValueError("attn_mask must have shape [Q, K] or [B, H, Q, K]")
+        if key_padding_mask is not None:
+            padding = key_padding_mask[:, None, None, :]
+            blocked = padding if blocked is None else blocked | padding
+        return blocked
+
     def _torch_sdpa(self, q, k, v, attn_mask=None, key_padding_mask=None):
-        k = self._repeat_kv(k)
-        v = self._repeat_kv(v)
+        B, H, Tq, _ = q.shape
+        blocked = self._blocked_keys(attn_mask, key_padding_mask)
+        use_gqa = (H != k.size(1) and q.is_cuda and blocked is None
+                   and q.dtype in (torch.float16, torch.bfloat16))
+        # SDPA boolean masks use True for positions that may participate.
+        combined_mask = None if blocked is None else (~blocked).expand(B, H, Tq, k.size(2))
+        original_shape = q.shape
+        if H != k.size(1) and not use_gqa:
+            # A KV head can attend to all of its query heads as a single row
+            # sequence. Fold the same axes in the mask to preserve visibility.
+            q = q.reshape(B, k.size(1), self.n_rep * Tq, q.size(-1))
+            if combined_mask is not None:
+                combined_mask = combined_mask.reshape(B, k.size(1), self.n_rep * Tq, k.size(2))
+        out = self._run_sdpa(q, k, v, combined_mask, use_gqa)
+        return out.reshape(original_shape)
 
-        B, H, Tq, D = q.shape
-        Tk = k.shape[2]
-
-        combined_mask = None
-        if attn_mask is not None or key_padding_mask is not None:
-            combined_mask = torch.zeros(B, H, Tq, Tk, dtype=torch.bool, device=q.device)
-            if attn_mask is not None:
-                if attn_mask.dim() == 2:
-                    combined_mask |= attn_mask[None, None, :, :]
-                elif attn_mask.dim() == 4:
-                    combined_mask |= attn_mask
-            if key_padding_mask is not None:
-                combined_mask |= key_padding_mask[:, None, None, :]
-
+    def _run_sdpa(self, q, k, v, combined_mask, use_gqa):
+        B, H = q.shape[:2]
         drop_p = self.dropout_p if self.training else 0.0
 
         eff_batch = B * H
@@ -277,7 +289,7 @@ class AttentionLayer(nn.Module):
                     v[s:e],
                     attn_mask=chunk_mask,
                     dropout_p=drop_p,
-                    is_causal=False,
+                    enable_gqa=use_gqa,
                 )
                 outs.append(out_chunk)
             return torch.cat(outs, dim=0)
@@ -285,26 +297,25 @@ class AttentionLayer(nn.Module):
         try:
             with self._safe_sdpa_context(q):
                 return F.scaled_dot_product_attention(
-                    q, k, v, attn_mask=combined_mask, dropout_p=drop_p, is_causal=False
+                    q, k, v, attn_mask=combined_mask, dropout_p=drop_p, enable_gqa=use_gqa
                 )
         except RuntimeError as e:
             if "batch size" in str(e).lower() or "seed" in str(e).lower():
                 with sdpa_kernel([SDPBackend.MATH]):
                     return F.scaled_dot_product_attention(
-                        q, k, v, combined_mask, drop_p, is_causal=False
+                        q, k, v, combined_mask, drop_p, enable_gqa=use_gqa
                     )
             raise
 
     def _flash(self, q, k, v):
-        k = self._repeat_kv(k)
-        v = self._repeat_kv(v)
+        output_dtype = q.dtype
         dtype = q.dtype if q.dtype in (torch.float16, torch.bfloat16) else torch.float16
         q = q.transpose(1, 2).contiguous().to(dtype)
         k = k.transpose(1, 2).contiguous().to(dtype)
         v = v.transpose(1, 2).contiguous().to(dtype)
         drop = self.dropout_p if self.training else 0.0
         out = flash_attn_func(q, k, v, dropout_p=drop, causal=False)
-        return out.transpose(1, 2).to(q.dtype)
+        return out.transpose(1, 2).to(output_dtype)
 
     def _xformers(self, q, k, v):
         q = q.transpose(1, 2).contiguous()
@@ -343,15 +354,26 @@ class AttentionLayer(nn.Module):
                 decoder_hidden[:, -1] if decoder_hidden.dim() == 3 else decoder_hidden
             )
 
+        if self.method == "sliding_window":
+            start = max(0, encoder_outputs.size(1) - self.window_size)
+            encoder_outputs = encoder_outputs[:, start:]
+            if attn_mask is not None and attn_mask.size(-1) != 1:
+                attn_mask = attn_mask[..., start:]
+            if key_padding_mask is not None:
+                key_padding_mask = key_padding_mask[:, start:]
+        if key_padding_mask is not None:
+            # Remove padding before linear projections: zero attention weights
+            # cannot cancel a NaN value or its contribution to weight gradients.
+            encoder_outputs = encoder_outputs.masked_fill(key_padding_mask.unsqueeze(-1), 0)
         enc = self.encoder_projection(encoder_outputs)
 
         method_fn = {
             "dot": self._dot_attention,
             "mha": self._mha_attention,
             "multiscale": self._multiscale_attention,
-            "probsparse": self._probsparse_attention,
+            "probsparse": self._single_query_attention,
             "linear": self._linear_attention,
-            "sliding_window": self._sliding_window_attention,
+            "sliding_window": self._single_query_attention,
             "lsh": self._lsh_attention,
         }[self.method]
 
@@ -376,16 +398,26 @@ class AttentionLayer(nn.Module):
         v = self.v_proj(enc).view(B, T, self.n_kv_heads, self.head_dim).transpose(1, 2)
         return q.contiguous(), k.contiguous(), v.contiguous()
 
+    def _decoder_sdpa(self, q, k, v, attn_mask, key_padding_mask):
+        if attn_mask is None and key_padding_mask is None:
+            if self.backend == "flash":
+                return self._flash(q, k, v)
+            if self.backend == "xformers":
+                return self._xformers(q, k, v)
+        return self._torch_sdpa(q, k, v, attn_mask, key_padding_mask)
+
+    def _decoder_scores(self, q, k):
+        # Each KV head serves consecutive query heads. Treat those
+        # single-token queries as rows of the same matrix product.
+        grouped_q = q.reshape(q.size(0), k.size(1), self.n_rep, q.size(-1))
+        scores = grouped_q @ k.transpose(-1, -2)
+        return scores.reshape(q.size(0), self.nhead, 1, k.size(2))
+
     def _dot_attention(self, dec_h, enc, attn_mask=None, key_padding_mask=None):
         q1 = dec_h.unsqueeze(1)
         q, k, v = self._project_qkv(q1, enc)
 
-        if self.backend == "flash":
-            out = self._flash(q, k, v)
-        elif self.backend == "xformers":
-            out = self._xformers(q, k, v)
-        else:
-            out = self._torch_sdpa(q, k, v, attn_mask, key_padding_mask)
+        out = self._decoder_sdpa(q, k, v, attn_mask, key_padding_mask)
 
         ctx = self._combine_heads(out)[:, 0]
         if hasattr(self, "out_proj"):
@@ -393,10 +425,17 @@ class AttentionLayer(nn.Module):
 
         weights = None
         if not self.training:
-            scores = torch.bmm(enc, q1.transpose(1, 2)).squeeze(2) * self.scale_factor
-            if key_padding_mask is not None:
-                scores = scores.masked_fill(key_padding_mask, float("-inf"))
-            weights = F.softmax(scores, dim=-1)
+            blocked = self._blocked_keys(attn_mask, key_padding_mask)
+            dtype = torch.promote_types(q.dtype, torch.float32)
+            with torch.autocast(device_type=q.device.type, enabled=False):
+                scores = self._decoder_scores(q.to(dtype) * self.scale_factor, k.to(dtype))
+                if blocked is not None:
+                    scores = scores.masked_fill(blocked, -torch.inf)
+                    scores = scores.masked_fill(blocked.all(dim=-1, keepdim=True), 0)
+                probabilities = scores.softmax(dim=-1)
+                if blocked is not None:
+                    probabilities = probabilities.masked_fill(blocked, 0)
+                weights = probabilities.mean(dim=1)[:, 0].to(q.dtype)
 
         return ctx, weights
 
@@ -404,12 +443,7 @@ class AttentionLayer(nn.Module):
         q1 = dec_h.unsqueeze(1)
         q, k, v = self._project_qkv(q1, enc)
 
-        if self.backend == "flash":
-            out = self._flash(q, k, v)
-        elif self.backend == "xformers":
-            out = self._xformers(q, k, v)
-        else:
-            out = self._torch_sdpa(q, k, v, attn_mask, key_padding_mask)
+        out = self._decoder_sdpa(q, k, v, attn_mask, key_padding_mask)
 
         ctx = self._combine_heads(out)[:, 0]
         if hasattr(self, "out_proj"):
@@ -451,10 +485,11 @@ class AttentionLayer(nn.Module):
                 .transpose(1, 2)
             )
 
-            if self.backend == "xformers":
+            scale_mask = attn_mask[..., ::dilation] if attn_mask is not None else None
+            if self.backend == "xformers" and scale_mask is None and kpm is None:
                 o = self._xformers(q, k_i, v_i)
             else:
-                o = self._torch_sdpa(q, k_i, v_i, attn_mask, kpm)
+                o = self._torch_sdpa(q, k_i, v_i, scale_mask, kpm)
 
             outs.append(self._combine_heads(o))
 
@@ -465,104 +500,52 @@ class AttentionLayer(nn.Module):
 
         return ctx, None
 
-    def _probsparse_attention(self, dec_h, enc, attn_mask=None, key_padding_mask=None):
+    def _single_query_attention(self, dec_h, enc, attn_mask=None, key_padding_mask=None):
         q1 = dec_h.unsqueeze(1)
         q, k, v = self._project_qkv(q1, enc)
-        B, H, Tq, D = q.shape
-        Tk = k.shape[2]
-        k_full = self._repeat_kv(k).contiguous()
-        v_full = self._repeat_kv(v).contiguous()
-        U_part = min(self.sampling_factor * int(math.log(max(2, Tk))), Tk)
-        u = torch.randint(0, Tk, (U_part,), device=q.device)
-        k_sample = k_full[:, :, u, :]
-        q_k_sample = torch.einsum("bhqd,bhkd->bhqk", q, k_sample)
-        M = q_k_sample.max(dim=-1)[0] - q_k_sample.mean(dim=-1)
-        top_k = self.top_k or min(25, Tq)
-        _, top_idx = M.topk(min(top_k, Tq), dim=-1, sorted=False)
-        q_reduced = torch.gather(q, 2, top_idx.unsqueeze(-1).expand(-1, -1, -1, D))
-        scores = torch.einsum("bhqd,bhkd->bhqk", q_reduced, k_full) * self.scale_factor
-        if key_padding_mask is not None:
-            scores = scores.masked_fill(
-                key_padding_mask.view(B, 1, 1, Tk), float("-inf")
-            )
-        attn = F.softmax(scores, dim=-1)
-        attn = self.dropout(attn)
-        out = torch.einsum("bhqk,bhkd->bhqd", attn, v_full)
+        # ProbSparse selects the highest-scoring queries. Decoder attention
+        # supplies exactly one query, so selection always retains it.
+        out = self._torch_sdpa(q, k, v, attn_mask, key_padding_mask)
         ctx = self._combine_heads(out)[:, 0]
         return ctx, None
 
     def _linear_attention(self, dec_h, enc, attn_mask=None, key_padding_mask=None):
         q1 = dec_h.unsqueeze(1)
         q, k, v = self._project_qkv(q1, enc)
-        k = self._repeat_kv(k).contiguous()
-        v = self._repeat_kv(v).contiguous()
-        q = (F.elu(q) + 1).contiguous()
-        k = (F.elu(k) + 1).contiguous()
-        kv = torch.einsum("bhnd,bhne->bhde", k, v)
-        z = k.sum(dim=2)
-        num = torch.einsum("bhqd,bhde->bhqe", q, kv)
-        denom = torch.einsum("bhqd,bhd->bhq", q, z).unsqueeze(-1)
-        out = num / (denom + 1e-6)
+        # This layer decodes one query. Reducing over keys directly also
+        # supports per-head masks without allocating a feature outer product.
+        dtype = torch.promote_types(q.dtype, torch.float32)
+        with torch.autocast(device_type=q.device.type, enabled=False):
+            q = F.elu(q.to(dtype)) + 1
+            k = F.elu(k.to(dtype)) + 1
+            weights = self._decoder_scores(q, k)
+            blocked = self._blocked_keys(attn_mask, key_padding_mask)
+            if blocked is not None:
+                weights = weights.masked_fill(blocked, 0)
+            weights = weights / (weights.sum(dim=-1, keepdim=True) + 1e-6)
+            weights = weights.reshape(q.size(0), k.size(1), self.n_rep, k.size(2))
+            out = (weights @ v.to(dtype)).reshape_as(q).to(v.dtype)
         ctx = self._combine_heads(out)[:, 0]
         ctx = self.out_proj(ctx)
-        return ctx, None
-
-    def _sliding_window_attention(
-        self, dec_h, enc, attn_mask=None, key_padding_mask=None
-    ):
-        q1 = dec_h.unsqueeze(1)
-        q, k, v = self._project_qkv(q1, enc)
-        Tk = k.shape[2]
-        k = self._repeat_kv(k).contiguous()
-        v = self._repeat_kv(v).contiguous()
-        win = min(self.window_size, Tk)
-        k_win = k[:, :, -win:, :]
-        v_win = v[:, :, -win:, :]
-        scores = torch.einsum("bhqd,bhkd->bhqk", q, k_win) * self.scale_factor
-        if key_padding_mask is not None:
-            mask_win = key_padding_mask[:, -win:]
-            scores = scores.masked_fill(
-                mask_win.view(q.shape[0], 1, 1, -1), float("-inf")
-            )
-        attn = F.softmax(scores, dim=-1)
-        attn = self.dropout(attn)
-        out = torch.einsum("bhqk,bhkd->bhqd", attn, v_win)
-        ctx = self._combine_heads(out)[:, 0]
         return ctx, None
 
     def _lsh_attention(self, dec_h, enc, attn_mask=None, key_padding_mask=None):
         q1 = dec_h.unsqueeze(1)
         q, k, v = self._project_qkv(q1, enc)
-        Tk = k.shape[2]
-        k = self._repeat_kv(k).contiguous()
-        v = self._repeat_kv(v).contiguous()
-        D2 = self.random_rotations.shape[-1]
-        q_rot = torch.einsum("bhqd,hdk->bhqhk", q, self.random_rotations)
-        k_rot = torch.einsum("bhkd,hdk->bhkhj", k, self.random_rotations)
-        q_hash = (q_rot > 0).long()
-        k_hash = (k_rot > 0).long()
-        bits = min(8, D2)
-        pow2 = torch.tensor(
-            [2**i for i in range(bits)], device=q.device, dtype=torch.long
-        )
-        q_buckets = (q_hash[..., :bits] * pow2).sum(-1)
-        k_buckets = (k_hash[..., :bits] * pow2).sum(-1)
-        matching_mask = torch.zeros(
-            q.shape[0], q.shape[1], 1, Tk, dtype=torch.bool, device=q.device
-        )
-        for h in range(self.n_hashes):
-            q_b = q_buckets[:, :, :, h]
-            k_b = k_buckets[:, :, :, h]
-            matching_mask |= q_b.unsqueeze(-1) == k_b.unsqueeze(2)
-        scores = torch.einsum("bhqd,bhkd->bhqk", q, k) * self.scale_factor
-        scores = scores.masked_fill(~matching_mask, float("-inf"))
-        if key_padding_mask is not None:
-            scores = scores.masked_fill(
-                key_padding_mask.view(q.shape[0], 1, 1, Tk), float("-inf")
-            )
-        attn = F.softmax(scores, dim=-1)
-        attn = self.dropout(attn)
-        out = torch.einsum("bhqk,bhkd->bhqd", attn, v)
+        # A key is eligible when every sign bit agrees in at least one hash.
+        rotations = self.random_rotations[..., :8]
+        powers = 1 << torch.arange(rotations.size(-1), device=q.device)
+
+        def buckets(x):
+            signs = torch.einsum("bhtd,rdk->bhtrk", x, rotations) > 0
+            return (signs * powers).sum(dim=-1)
+
+        query_buckets = buckets(q)
+        key_buckets = self._repeat_kv(buckets(k))
+        blocked = ~(query_buckets == key_buckets).any(dim=-1).unsqueeze(2)
+        if attn_mask is not None:
+            blocked = blocked | attn_mask
+        out = self._torch_sdpa(q, k, v, blocked, key_padding_mask)
         ctx = self._combine_heads(out)[:, 0]
         ctx = self.out_proj(ctx)
         return ctx, None

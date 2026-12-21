@@ -43,25 +43,58 @@ class ALiBiPositionalBias(nn.Module):
             persistent=False,
         )
 
-    def _update_bias(self, seqlen_q: int, seqlen_k: int, device: torch.device) -> None:
+        self._cached_slopes = None
+
+    def _apply(self, fn, recurse=True):
+        # Rebuild derived biases after dtype/device moves from the current slopes.
+        self._cached_slopes = None
+        self.bias_buffer = self.bias_buffer.new_empty(0, 0, 0, 0)
+        return super()._apply(fn, recurse=recurse)
+
+    def _get_bias(self, seqlen_q: int, seqlen_k: int, device: torch.device) -> torch.Tensor:
         cached = self.bias_buffer
+        cacheable = not self.slopes.requires_grad and not self.slopes.is_inference()
+        source = self._cached_slopes
         if (
-            cached.numel() > 0
+            cacheable and source is not None
+            and source[0] is self.slopes and source[1] == self.slopes._version
+            and cached.numel() > 0
             and cached.shape[-2] >= seqlen_q
             and cached.shape[-1] >= seqlen_k
             and cached.device == device
         ):
-            return  # cache valid
+            return cached[:, :, :seqlen_q, :seqlen_k]
 
-        # [1, H, Tq, Tk] bias matrix
-        rel_pos = torch.arange(seqlen_q, device=device, dtype=torch.float32).unsqueeze(
-            1
-        ) - torch.arange(  # [Tq, 1]
-            seqlen_k, device=device, dtype=torch.float32
-        ).unsqueeze(0)  # [1, Tk]  # [Tq, Tk]
-        abs_rel = torch.abs(rel_pos)  # [Tq, Tk]
-        bias = -(self.slopes * abs_rel.unsqueeze(0)).to(device=device)  # [1, H, Tq, Tk]
-        self.bias_buffer = bias
+        # Attention may reuse this buffer for backward after inference.
+        grad_enabled = torch.is_grad_enabled()
+        with torch.inference_mode(False), torch.set_grad_enabled(grad_enabled):
+            work_dtype = torch.promote_types(self.slopes.dtype, torch.float32)
+            q = torch.arange(seqlen_q, device=device, dtype=work_dtype)
+            k = torch.arange(seqlen_k, device=device, dtype=work_dtype)
+            bias = self._distance_bias(q.unsqueeze(0), k)
+            # Keep occasional long-context requests out of per-layer cache storage.
+            if cacheable and bias.numel() * bias.element_size() <= 4 << 20:
+                self.bias_buffer = bias
+                self._cached_slopes = (self.slopes, self.slopes._version)
+            return bias
+
+    def _distance_bias(self, q: torch.Tensor, k: torch.Tensor) -> torch.Tensor:
+        batch, length = q.shape
+        dtype = torch.promote_types(self.slopes.dtype, torch.float32)
+        slopes = -self.slopes.to(q.device)
+        row_bytes = batch * k.numel() * max(q.element_size(), k.element_size(), dtype.itemsize)
+        rows = max(1, (2 << 20) // max(1, row_bytes))
+        if length <= rows or slopes.requires_grad or q.requires_grad:
+            distance = (q[..., None] - k).abs_().to(dtype)
+            return slopes * distance[:, None]
+
+        bias = torch.empty(batch, self.num_heads, length, k.numel(), device=q.device, dtype=dtype)
+        for start in range(0, length, rows):
+            stop = min(start + rows, length)
+            distance = (q[:, start:stop, None] - k).abs_().to(dtype)
+            torch.mul(slopes, distance[:, None], out=bias[:, :, start:stop])
+            del distance
+        return bias
 
     def forward(
         self,
@@ -69,17 +102,25 @@ class ALiBiPositionalBias(nn.Module):
         seqlen_k: int,
         device: torch.device | None = None,
         *,
-        query_offset: torch.Tensor | None = None,
+        query_offset: int | torch.Tensor | None = None,
     ) -> torch.Tensor:
         if device is None:
             device = self.slopes.device
+        else:
+            device = torch.device(device)
+            if device.type == "cuda" and device.index is None:
+                device = torch.device("cuda", torch.cuda.current_device())
         if query_offset is not None:
-            q = query_offset.to(device)[:, None] + torch.arange(seqlen_q, device=device)
+            q = torch.as_tensor(query_offset, device=device)
+            if q.ndim == 0:
+                q = q.reshape(1)
+            if q.ndim == 1:
+                q = q[:, None] + torch.arange(seqlen_q, device=device)
+            elif q.ndim != 2 or q.size(1) != seqlen_q:
+                raise ValueError("query_offset must be scalar, [batch], or [batch, seqlen_q]")
             k = torch.arange(seqlen_k, device=device)
-            distance = (q[:, :, None] - k).abs().float()
-            return -self.slopes.to(device) * distance[:, None]
-        self._update_bias(seqlen_q, seqlen_k, device)
-        return self.bias_buffer[:, :, :seqlen_q, :seqlen_k]
+            return self._distance_bias(q, k)
+        return self._get_bias(seqlen_q, seqlen_k, device)
 
     def extra_repr(self) -> str:
         return (

@@ -19,6 +19,8 @@ import math
 import torch
 import torch.nn as nn
 
+from foreblocks.kernels.normalization.rms_norm import rms_norm
+
 
 class RMSNorm(nn.Module):
     def __init__(self, d: int, eps: float = 1e-5, use_simple_rmsnorm: bool = False):
@@ -31,16 +33,11 @@ class RMSNorm(nn.Module):
             self.register_parameter("weight", None)
 
     def forward(self, x):
-        # Simple RMSNorm: l2norm(x) * sqrt(d), no learned gamma
-        if self.use_simple_rmsnorm:
-            scale = torch.rsqrt(x.pow(2).mean(dim=-1, keepdim=True) + self.eps)
-            return (
-                x
-                * scale
-                * torch.sqrt(torch.tensor(x.shape[-1], dtype=x.dtype, device=x.device))
-            )
-        scale = torch.rsqrt(x.pow(2).mean(dim=-1, keepdim=True) + self.eps)
-        return x * scale * self.weight
+        if self.weight is not None:
+            return rms_norm(x, self.weight, self.eps, min_numel=2048)
+        values = x.float() if x.dtype in (torch.float16, torch.bfloat16) else x
+        scale = torch.rsqrt(values.square().mean(dim=-1, keepdim=True) + self.eps)
+        return (values * scale * math.sqrt(x.shape[-1])).to(x.dtype)
 
 
 def _make_activation(name: str):

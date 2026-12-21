@@ -16,6 +16,7 @@ import torch
 import torch.nn.functional as F
 
 from foreblocks.nn.attention.execution.window import SparseWindowAttention
+from foreblocks.nn.attention.preparation.masking import align_dense_cache_masks, query_positions
 from foreblocks.nn.attention.variants.base import AttentionOwner
 
 
@@ -40,6 +41,9 @@ class DilatedSlidingWindowAttentionImpl:
         q, k, v, q_start_pos = self.context._prepare_qkv_attention(
             query, key, value, layer_state
         )
+        attn_mask, key_padding_mask = align_dense_cache_masks(
+            layer_state, q, k, q_start_pos, attn_mask, key_padding_mask
+        )
         causal = is_causal and not self.context.cross_attention
         if self.sparse.supports(self.context, q, v, need_weights):
             out = self.sparse(
@@ -57,7 +61,7 @@ class DilatedSlidingWindowAttentionImpl:
             )
             out = self.context._apply_gated_attention(out)
             return (
-                self.context._finalize_projected_output(out, B, T_q),
+                self.context._finalize_projected_output(out, B, T_q, query=query),
                 None,
                 layer_state,
             )
@@ -105,7 +109,7 @@ class DilatedSlidingWindowAttentionImpl:
                 )
                 out = self.context._apply_gated_attention(out)
                 return (
-                    self.context._finalize_projected_output(out, B, T_q),
+                    self.context._finalize_projected_output(out, B, T_q, query=query),
                     None,
                     layer_state,
                 )
@@ -123,7 +127,7 @@ class DilatedSlidingWindowAttentionImpl:
         out = torch.matmul(weights, v)
         out = self.context._apply_gated_attention(out)
         return (
-            self.context._finalize_projected_output(out, B, T_q),
+            self.context._finalize_projected_output(out, B, T_q, query=query),
             weights if need_weights else None,
             layer_state,
         )
@@ -139,7 +143,7 @@ class DilatedSlidingWindowAttentionImpl:
         q_pos = torch.arange(T_q, device=device).view(T_q, 1)
         k_pos = torch.arange(T_k, device=device).view(1, T_k)
         if q_start_pos is not None:
-            q_pos = q_pos[None, None] + q_start_pos.reshape(-1, 1, 1, 1)
+            q_pos = query_positions(q_start_pos, T_q)[:, None, :, None]
         distance = q_pos - k_pos
 
         local = distance.abs() < self.context.window_size

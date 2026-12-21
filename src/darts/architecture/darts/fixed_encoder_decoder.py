@@ -18,6 +18,7 @@ from ..blocks.transformers import (
     LightweightTransformerDecoder,
     LightweightTransformerEncoder,
 )
+from ..common.interpolation import resize_memory_queries
 from ..common.freeze import (
     _freeze_transformer_cross_attention,
     _freeze_transformer_cross_attention_position,
@@ -209,6 +210,8 @@ class FixedDecoder(BaseFixedSequenceBlock):
                 self.rnn, self.cross_attention_position_mode
             )
             _freeze_transformer_ffn_mode(self.rnn, self.ffn_mode)
+        self.use_encoder_output = False
+        self.memory_pool = None
         self.normalizer = None
         self.searchable_decomp = None
         self.decomposition_temperature = 1.0
@@ -237,6 +240,17 @@ class FixedDecoder(BaseFixedSequenceBlock):
         )
 
         if self.rnn_type == "transformer":
+            if getattr(self, "use_encoder_output", False):
+                memory = encoder_output if encoder_output is not None else memory
+                if isinstance(memory, tuple):
+                    memory = memory[0]
+                if memory is None:
+                    memory = tgt.new_zeros(batch_size, 1, self.latent_dim)
+                else:
+                    if memory.ndim == 2:
+                        memory = memory.unsqueeze(1)
+                    if self.memory_pool is not None:
+                        memory = resize_memory_queries(self.memory_pool(memory), self.memory_num_queries)
             raw_output, new_state = self.rnn(tgt, memory, hidden_state)
         else:
             raw_output, new_state = self.rnn(tgt, hidden_state)

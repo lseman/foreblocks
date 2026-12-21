@@ -8,11 +8,22 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from foreblocks.ops.attention.chunked_causal_linear_attention import chunked_causal_linear_attn
+
+from ...utils.tensors import architecture_weights
 from ..common.attention_math import (
+    _biased_kernel_weights,
     _causal_mask,
+    _alibi_relative_bias,
+    _expand_lag_table,
     _make_alibi_slopes,
+    _cosine_unit_vector,
+    _scale_probsparse_values,
+    _probsparse_top_queries,
     _seasonal_relative_bias,
-    _sinusoidal_features,
+    _select_bias_rows,
+    _seasonal_lag_bias,
+    _add_sinusoidal_positions,
 )
 from .positional import RotaryPositionalEncoding
 
@@ -60,10 +71,13 @@ class SelfAttention(nn.Module):
                 f"attention_type must be one of {(*self.MODES, 'auto')}, "
                 f"got {resolved_attention_type!r}"
             )
-        assert resolved_position_mode in (*self.POSITION_MODES, "auto"), (
-            "position_mode must be one of "
-            f"{(*self.POSITION_MODES, 'auto')}, got {resolved_position_mode!r}"
-        )
+        if resolved_position_mode not in (*self.POSITION_MODES, "auto"):
+            raise ValueError(
+                f"position_mode must be one of {(*self.POSITION_MODES, 'auto')}, "
+                f"got {resolved_position_mode!r}"
+            )
+        if dim <= 0 or heads <= 0 or dim % heads:
+            raise ValueError(f"dim {dim} and heads {heads} must be positive, with dim divisible by heads")
         self.heads = heads
         self.dim = dim
         self.head_dim = dim // heads
@@ -76,10 +90,9 @@ class SelfAttention(nn.Module):
         self.temperature = max(float(temperature), 1e-3)
         self.variant_gdas = bool(variant_gdas)
 
-        assert dim % heads == 0, f"dim {dim} must be divisible by heads {heads}"
-
         self.to_qkv = nn.Linear(dim, dim * 3, bias=False)
         self.out_proj = nn.Linear(dim, dim, bias=False)
+        self._probsparse_samples: tuple[int, torch.Tensor] | None = None
         self.dropout_p = dropout
 
         if self.searchable:
@@ -147,19 +160,6 @@ class SelfAttention(nn.Module):
     def set_variant_gdas(self, enabled: bool) -> None:
         self.variant_gdas = bool(enabled)
 
-    def _apply_rotary_pair(
-        self, q: torch.Tensor, k: torch.Tensor, q_len: int, k_len: int
-    ) -> tuple[torch.Tensor, torch.Tensor]:
-        cos_q, sin_q = self.rotary_emb.get_embeddings_for_length(q_len, q.device)
-        cos_k, sin_k = self.rotary_emb.get_embeddings_for_length(k_len, k.device)
-        cos = cos_q.to(dtype=q.dtype)
-        sin = sin_q.to(dtype=q.dtype)
-        q = self.rotary_emb.apply_rotary_pos_emb(q, cos, sin)
-        cos = cos_k.to(dtype=k.dtype)
-        sin = sin_k.to(dtype=k.dtype)
-        k = self.rotary_emb.apply_rotary_pos_emb(k, cos, sin)
-        return q, k
-
     def _position_mix_weights(self) -> torch.Tensor:
         """Soft (differentiable) weights over POSITION_MODES.
 
@@ -179,14 +179,9 @@ class SelfAttention(nn.Module):
             w[self.POSITION_MODES.index(resolved)] = 1.0
             return w
         tau = max(float(self.temperature), 1e-3)
-        if self.training:
-            return F.gumbel_softmax(
-                self.position_alphas,
-                tau=tau,
-                hard=bool(self.variant_gdas),
-                dim=0,
-            )
-        return F.softmax(self.position_alphas / tau, dim=0)
+        return architecture_weights(
+            self.position_alphas, tau, sample=self.training, hard=self.variant_gdas,
+        )
 
     def get_position_mode_probs(self) -> torch.Tensor:
         if self.position_searchable and hasattr(self, "position_alphas"):
@@ -200,9 +195,9 @@ class SelfAttention(nn.Module):
         return probs
 
     def resolve_position_mode(self) -> str:
-        probs = self.get_position_mode_probs()
-        idx = int(torch.argmax(probs).item())
-        return self.POSITION_MODES[idx]
+        if self.position_searchable:
+            return self.POSITION_MODES[int(self.position_alphas.argmax().item())]
+        return self.position_mode
 
     def freeze_position_mode(self, position_mode: str) -> None:
         resolved = str(position_mode).lower()
@@ -215,31 +210,20 @@ class SelfAttention(nn.Module):
             except AttributeError:
                 pass
 
-    def _apply_sinusoidal_pos(
-        self, q: torch.Tensor, k: torch.Tensor, query_len: int, key_len: int
-    ) -> tuple:
-        """Sinusoidal positional encoding (Vaswani et al. 2017)."""
-        pos_q = _sinusoidal_features(
-            query_len, self.head_dim, device=q.device, dtype=q.dtype
-        ).reshape(1, 1, query_len, self.head_dim)
-        pos_k = _sinusoidal_features(
-            key_len, self.head_dim, device=k.device, dtype=k.dtype
-        ).reshape(1, 1, key_len, self.head_dim)
-        scale = self.positional_scale.to(dtype=q.dtype)
-        q = q + scale * pos_q
-        k = k + scale * pos_k
-        return q, k, None
-
     def _apply_learned_pos(
         self, q: torch.Tensor, k: torch.Tensor, query_len: int, key_len: int
     ) -> tuple:
-        """Learned positional embeddings."""
-        max_len = self.learned_pos.size(0)
-        pos_q = self.learned_pos[:query_len].unsqueeze(0).unsqueeze(0).to(dtype=q.dtype)
-        pos_k = self.learned_pos[:key_len].unsqueeze(0).unsqueeze(0).to(dtype=k.dtype)
-        q = q + pos_q
-        k = k + pos_k
-        return q, k, None
+        """Use the last learned embedding for positions beyond the table."""
+        length = max(query_len, key_len)
+        positions = self.learned_pos[:length].to(dtype=q.dtype)
+        if length > positions.size(0):
+            tail = positions[-1:].expand(length - positions.size(0), -1)
+            positions = torch.cat((positions, tail), dim=0)
+        return q + positions[:query_len], k + positions[:key_len], None
+
+    def _relative_bias_indices(self, displacement: torch.Tensor) -> torch.Tensor:
+        center = self.relative_pos_bias.size(0) // 2
+        return (displacement + center).clamp(0, 2 * center)
 
     def _apply_relative_pos(
         self, q: torch.Tensor, k: torch.Tensor,
@@ -250,29 +234,24 @@ class SelfAttention(nn.Module):
         Returns (q, k, bias) where bias has shape [1, heads, Q, K]
         for direct addition to attention scores.
         """
-        # Relative displacement: rel[j] = j - i for k_pos=j, q_pos=i
-        # Shape: [Q, K], range [-(K-1), Q-1]
-        rel_idx = torch.arange(key_len, device=device).unsqueeze(0) - \
-                  torch.arange(query_len, device=device).unsqueeze(1)
-        offset = key_len - 1  # shift to [0, Q+K-2]
-        rel_idx = (rel_idx + offset).clamp(0, query_len + key_len - 2)
-        # Gather per-head bias: rel_idx [Q,K] x bias [max_rel,heads] -> [Q,K,heads]
-        bias = self.relative_pos_bias[rel_idx]  # [Q, K, heads]
-        # Transpose to [heads, Q, K] and add batch dim -> [1, heads, Q, K]
-        bias = bias.permute(2, 0, 1).unsqueeze(0).to(dtype=dtype)
+        bias = self._build_relative_bias("relative", query_len, key_len, device, dtype)
         return q, k, bias
 
     def _build_relative_bias(
-        self, position_mode: str, query_len: int, key_len: int, device, dtype
+        self, position_mode: str, query_len: int, key_len: int, device, dtype,
+        query_rows=None, *, lag_offset=0,
     ) -> torch.Tensor | None:
+        if position_mode == "relative":
+            if query_len == 0 or key_len == 0:
+                shape = (1, self.heads, query_len) if query_rows is None else query_rows.shape
+                return self.relative_pos_bias[:0].reshape(*shape, key_len).to(dtype)
+            lags = torch.arange(1 - query_len + lag_offset, key_len + lag_offset, device=device)
+            table = self.relative_pos_bias[self._relative_bias_indices(lags)].T
+            return _expand_lag_table(table, key_len, query_rows).to(dtype)
         if position_mode == "alibi":
-            q_pos = torch.arange(query_len, device=device, dtype=dtype).unsqueeze(1)
-            k_pos = torch.arange(key_len, device=device, dtype=dtype).unsqueeze(0)
-            rel = (q_pos - k_pos).abs()
-            slopes = self.alibi_slopes.to(device=device, dtype=dtype).reshape(
-                1, self.heads, 1, 1
+            return _alibi_relative_bias(
+                self.alibi_slopes, query_len, key_len, device=device, dtype=dtype, query_rows=query_rows, lag_offset=lag_offset
             )
-            return -slopes * rel.reshape(1, 1, query_len, key_len)
         if position_mode == "seasonal":
             return _seasonal_relative_bias(
                 query_len,
@@ -280,6 +259,7 @@ class SelfAttention(nn.Module):
                 self.heads,
                 device=device,
                 dtype=dtype,
+                query_rows=query_rows, lag_offset=lag_offset,
             )
         return None
 
@@ -290,10 +270,10 @@ class SelfAttention(nn.Module):
         query_len = q.size(-2)
         key_len = k.size(-2)
         if position_mode == "rope":
-            q, k = self._apply_rotary_pair(q, k, query_len, key_len)
+            q, k = self.rotary_emb.apply_pair(q, k)
             return q, k, None
         if position_mode == "sinusoidal":
-            q, k, _ = self._apply_sinusoidal_pos(q, k, query_len, key_len)
+            q, k = _add_sinusoidal_positions(q, k, self.positional_scale)
             return q, k, None
         if position_mode == "learned":
             q, k, _ = self._apply_learned_pos(q, k, query_len, key_len)
@@ -307,15 +287,7 @@ class SelfAttention(nn.Module):
         if position_mode == "none":
             return q, k, None
         if position_mode == "seasonal":
-            pos_q = _sinusoidal_features(
-                query_len, self.head_dim, device=q.device, dtype=q.dtype
-            ).reshape(1, 1, query_len, self.head_dim)
-            pos_k = _sinusoidal_features(
-                key_len, self.head_dim, device=k.device, dtype=k.dtype
-            ).reshape(1, 1, key_len, self.head_dim)
-            scale = self.positional_scale.to(dtype=q.dtype)
-            q = q + scale * pos_q
-            k = k + scale * pos_k
+            q, k = _add_sinusoidal_positions(q, k, self.positional_scale)
             bias = self._build_relative_bias(
                 position_mode, query_len, key_len, q.device, q.dtype
             ) if materialize_bias else None
@@ -332,36 +304,51 @@ class SelfAttention(nn.Module):
         """Positive per-head lag weights for Toeplitz position biases."""
         lags = torch.arange(1 - length, length, device=device)
         if position_mode == "relative":
-            bias = self.relative_pos_bias[length - 1 - lags].transpose(0, 1)
+            bias = self.relative_pos_bias[self._relative_bias_indices(-lags)].transpose(0, 1)
             bias = bias.to(dtype=dtype)
         elif position_mode == "alibi":
             slopes = self.alibi_slopes.to(device=device, dtype=dtype)
             bias = -slopes[:, None] * lags.abs().to(dtype)[None, :]
         elif position_mode == "seasonal":
-            periods = torch.tensor(
-                [4.0, 8.0, 16.0, 24.0, 48.0], device=device, dtype=dtype
-            )
-            wave = torch.cos(
-                2.0 * torch.pi * lags.to(dtype)[None, :] / periods[:, None]
-            ).mean(dim=0)
-            slopes = self.alibi_slopes.to(device=device, dtype=dtype)
-            bias = 0.1 * slopes[:, None] * wave[None, :]
+            bias = _seasonal_lag_bias(self.heads, lags, dtype)
         else:
             raise ValueError(f"No lag bias for position mode {position_mode!r}")
         if self.causal:
-            valid = lags[None, :] >= 0
-            maximum = bias.masked_fill(~valid, float("-inf")).amax(
-                dim=-1, keepdim=True
-            )
-            weights = (bias - maximum).exp().masked_fill(~valid, 0.0)
-        else:
-            weights = (bias - bias.amax(dim=-1, keepdim=True)).exp()
-        return weights
+            bias = bias.masked_fill(lags[None, :] < 0, float("-inf"))
+        return (bias - bias.amax(dim=-1, keepdim=True)).exp()
 
-    @staticmethod
-    def _lag_convolution(signal: torch.Tensor, weights: torch.Tensor) -> torch.Tensor:
+    def _lag_convolution(self, signal: torch.Tensor, weights: torch.Tensor) -> torch.Tensor:
         """Sum a Toeplitz lag kernel over time with FFT convolution."""
         length = signal.size(2)
+        if self.causal:
+            # At each level only the left half of a block contributes to its
+            # right half. A full-sequence FFT mixes future values into past
+            # outputs through roundoff even when future lag weights are zero.
+            batch, heads = signal.shape[:2]
+            flat = signal.flatten(3)
+            padded = 1 << (length - 1).bit_length()
+            x = flat if padded == length else F.pad(flat, (0, 0, 0, padded - length))
+            causal_weights = F.pad(weights[:, length - 1 :], (0, padded - length))
+            result = x * causal_weights[:, :1].reshape(1, heads, 1, 1)
+            half = 1
+            while half < padded:
+                blocks = x.reshape(batch, heads, -1, 2 * half, flat.size(-1))
+                left = blocks[:, :, :, :half]
+                if half <= 16:
+                    pos = torch.arange(half, device=x.device)
+                    kernel = causal_weights[:, half + pos[:, None] - pos[None, :]]
+                    cross = kernel[None, :, None] @ left
+                else:
+                    spectrum = torch.fft.rfft(left, n=2 * half, dim=3)
+                    kernel = torch.fft.rfft(causal_weights[:, :2 * half], dim=1)
+                    convolved = torch.fft.irfft(
+                        spectrum * kernel[None, :, None, :, None], n=2 * half, dim=3
+                    )
+                    cross = convolved[:, :, :, half:]
+                right = result.reshape_as(blocks)[:, :, :, half:]
+                right.add_(cross)
+                half *= 2
+            return result[:, :, :length].reshape_as(signal)
         fft_size = 1 << (3 * length - 3).bit_length()
         signal_fft = torch.fft.rfft(signal, n=fft_size, dim=2)
         weight_fft = torch.fft.rfft(weights, n=fft_size, dim=1)
@@ -381,6 +368,8 @@ class SelfAttention(nn.Module):
         v: torch.Tensor,
         position_bias: torch.Tensor | None,
         T: int,
+        *,
+        scale: float | None = None,
     ) -> torch.Tensor:
         dropout_p = self.dropout_p if self.training else 0.0
         if position_bias is None:
@@ -391,14 +380,13 @@ class SelfAttention(nn.Module):
                 attn_mask=None,
                 dropout_p=dropout_p,
                 is_causal=self.causal,
-                scale=self.scale,
+                scale=self.scale if scale is None else scale,
             )
         attn_mask = position_bias
         if self.causal:
             mask = _causal_mask(T, q.device)
-            attn_mask = position_bias.masked_fill(
-                mask.reshape(1, 1, T, T), float("-inf")
-            )
+            fill = False if position_bias.dtype == torch.bool else float("-inf")
+            attn_mask = position_bias.masked_fill(mask.reshape(1, 1, T, T), fill)
         return F.scaled_dot_product_attention(
             q,
             k,
@@ -406,8 +394,46 @@ class SelfAttention(nn.Module):
             attn_mask=attn_mask,
             dropout_p=dropout_p,
             is_causal=False,
-            scale=self.scale,
+            scale=self.scale if scale is None else scale,
         )
+
+    @staticmethod
+    def _causal_relative_linear(q, k, v, lag_bias, prefix_peak):
+        """Normalize extreme learned biases within each query's visible prefix."""
+        length = q.size(2)
+        positions = torch.arange(length, device=q.device)
+        # A zero attention weight cannot suppress a nonfinite value in matmul.
+        # Slice individual prefixes when keys or values contain such entries.
+        valid = torch.isfinite(k).all(-1) & torch.isfinite(v).all(-1)
+        has_invalid = not valid.all()
+        safe_k = k.masked_fill(~valid.unsqueeze(-1), 0) if has_invalid else k
+        safe_v = v.masked_fill(~valid.unsqueeze(-1), 0) if has_invalid else v
+        block_size = 64
+        outputs = []
+        for start in range(0, length, block_size):
+            end = min(start + block_size, length)
+            lags = positions[start:end, None] - positions[None, :end]
+            bias = lag_bias[:, lags.clamp_min(0)].masked_fill(lags < 0, -torch.inf)
+            weights = (bias - prefix_peak[:, start:end, None]).exp()
+            scores = q[:, :, start:end] @ safe_k[:, :, :end].transpose(-2, -1)
+            scores = (scores * weights).masked_fill(lags < 0, 0)
+            denom = scores.sum(-1, keepdim=True).clamp_min(1e-6)
+            outputs.append((scores / denom) @ safe_v[:, :, :end])
+        output = torch.cat(outputs, dim=2)
+        if has_invalid:
+            # Preserve IEEE propagation for rows that actually see a nonfinite
+            # token, while clean prefixes use the identical batched reduction.
+            contaminated = (~valid).cumsum(dim=2) > 0
+            first = int((~valid).any(dim=(0, 1)).nonzero()[0, 0])
+            tails = []
+            for t in range(first, length):
+                weights = (lag_bias[:, :t + 1].flip((-1,)) - prefix_peak[:, t:t + 1]).exp()
+                scores = q[:, :, t:t + 1] @ k[:, :, :t + 1].transpose(-2, -1)
+                scores = scores * weights[:, None, :]
+                tails.append((scores / scores.sum(-1, keepdim=True).clamp_min(1e-6)) @ v[:, :, :t + 1])
+            tail = torch.where(contaminated[:, :, first:, None], torch.cat(tails, 2), output[:, :, first:])
+            output = torch.cat((output[:, :, :first], tail), dim=2)
+        return output
 
     def _linear_kernel(
         self,
@@ -424,48 +450,66 @@ class SelfAttention(nn.Module):
             if q.dtype in (torch.float16, torch.bfloat16)
             else q.dtype
         )
-        q_feat = F.elu(q.to(accum_dtype) * self.scale) + 1.0
-        k_feat = F.elu(k.to(accum_dtype)) + 1.0
-        values = v.to(accum_dtype)
-        if position_mode in {"alibi", "seasonal", "relative"}:
-            lag_weights = self._linear_lag_weights(
-                position_mode, T, accum_dtype, q.device
-            )
-            key_sum = self._lag_convolution(k_feat, lag_weights)
-            kv_sum = self._lag_convolution(
-                k_feat.unsqueeze(-1) * values.unsqueeze(-2), lag_weights
-            )
-            denom = (q_feat * key_sum).sum(dim=-1).clamp_min(1e-6)
-            output = (q_feat.unsqueeze(-1) * kv_sum).sum(dim=-2)
-            output = (output / denom.unsqueeze(-1)).to(v.dtype)
-            return F.dropout(output, p=dropout_p) if dropout_p else output
-        if position_bias is not None:
-            # Public kernel callers can still supply an arbitrary pairwise
-            # bias, which has no lag representation and requires pairwise work.
-            scores = torch.matmul(q_feat, k_feat.transpose(-2, -1))
-            logits = scores.clamp_min(1e-12).log() + position_bias.to(accum_dtype)
-            if self.causal:
-                logits = logits.masked_fill(
-                    _causal_mask(T, q.device).reshape(1, 1, T, T),
-                    float("-inf"),
+        # Autocast would otherwise downcast the FP32 matmul and einsum reductions.
+        with torch.autocast(device_type=q.device.type, enabled=False):
+            q_feat = F.elu(q.to(accum_dtype) * self.scale) + 1.0
+            k_feat = F.elu(k.to(accum_dtype)) + 1.0
+            values = v.to(accum_dtype)
+            if position_mode in {"alibi", "seasonal", "relative"}:
+                if not q.numel():
+                    output = q_feat + k_feat + values
+                    if position_mode == "relative":
+                        output = output + self.relative_pos_bias[:0].sum()
+                    return output.to(v.dtype)
+                floor = 1e-6
+                if self.causal and position_mode == "relative":
+                    lags = torch.arange(T, device=q.device)
+                    bias = self.relative_pos_bias[self._relative_bias_indices(-lags)].T.to(accum_dtype)
+                    prefix_peak = bias.cummax(dim=-1).values
+                    shift = prefix_peak - prefix_peak[:, -1:]
+                    # A large shift can underflow even before division. Use
+                    # locally normalized rows for this exceptional parameter range.
+                    if (shift[:, 0] < -16).any():
+                        output = self._causal_relative_linear(
+                            q_feat, k_feat, values, bias, prefix_peak
+                        ).to(v.dtype)
+                        return F.dropout(output, p=dropout_p) if dropout_p else output
+                    floor = 1e-6 * shift.exp()
+                lag_weights = self._linear_lag_weights(
+                    position_mode, T, accum_dtype, q.device
                 )
-            weights = F.softmax(logits, dim=-1)
-            if dropout_p:
-                weights = F.dropout(weights, p=dropout_p)
-            return torch.matmul(weights, values).to(v.dtype)
-        if self.causal:
-            key_prefix = k_feat.cumsum(dim=2)
-            kv_prefix = (k_feat.unsqueeze(-1) * values.unsqueeze(-2)).cumsum(dim=2)
-            denom = (q_feat * key_prefix).sum(dim=-1).clamp_min(1e-6)
-            out_linear = (q_feat.unsqueeze(-1) * kv_prefix).sum(dim=-2)
-        else:
-            kv = torch.einsum("bhtd,bhtv->bhdv", k_feat, values)
-            key_sum = k_feat.sum(dim=2)
-            denom = torch.einsum("bhtd,bhd->bht", q_feat, key_sum).clamp_min(1e-6)
-            out_linear = torch.einsum("bhtd,bhdv->bhtv", q_feat, kv)
-        output = out_linear / denom.unsqueeze(-1)
-        output = output.to(v.dtype)
-        return F.dropout(output, p=dropout_p) if dropout_p else output
+                key_sum = self._lag_convolution(k_feat, lag_weights)
+                kv_sum = self._lag_convolution(
+                    k_feat.unsqueeze(-1) * values.unsqueeze(-2), lag_weights
+                )
+                denom = (q_feat * key_sum).sum(dim=-1).clamp_min(floor)
+                output = (q_feat.unsqueeze(-1) * kv_sum).sum(dim=-2)
+                output = (output / denom.unsqueeze(-1)).to(v.dtype)
+                return F.dropout(output, p=dropout_p) if dropout_p else output
+            if position_bias is not None:
+                # Public kernel callers can still supply an arbitrary pairwise
+                # bias, which has no lag representation and requires pairwise work.
+                scores = torch.matmul(q_feat, k_feat.transpose(-2, -1))
+                causal_mask = _causal_mask(T, q.device) if self.causal else None
+                weights = _biased_kernel_weights(scores, position_bias, causal_mask)
+                if dropout_p:
+                    weights = F.dropout(weights, p=dropout_p)
+                return torch.matmul(weights, values).to(v.dtype)
+            if self.causal:
+                # Backward retains each triangular block. Inference releases it
+                # immediately, so wider blocks can amortize kernel launches.
+                chunk_size = min(128, self.head_dim) if torch.is_grad_enabled() else 128
+                output = chunked_causal_linear_attn(
+                    q_feat, k_feat, values, chunk_size=chunk_size,
+                    clamp_denominator=True,
+                )
+            else:
+                kv = torch.einsum("bhtd,bhtv->bhdv", k_feat, values)
+                key_sum = k_feat.sum(dim=2)
+                denom = torch.einsum("bhtd,bhd->bht", q_feat, key_sum).clamp_min(1e-6)
+                output = torch.einsum("bhtd,bhdv->bhtv", q_feat, kv) / denom.unsqueeze(-1)
+            output = output.to(v.dtype)
+            return F.dropout(output, p=dropout_p) if dropout_p else output
 
     def _cosine_kernel(
         self,
@@ -478,21 +522,13 @@ class SelfAttention(nn.Module):
         # True cosine attention: unit-norm Q/K, learnable inverse-temperature
         # (a la Swin-V2 / CosFormer). Without this rescaling, softmax on
         # cosine scores in [-1,1] is nearly uniform.
-        dropout_p = self.dropout_p if self.training else 0.0
-        qn = F.normalize(q, p=2, dim=-1)
-        kn = F.normalize(k, p=2, dim=-1)
-        scale = torch.exp(self.cos_log_scale)
-        scores = torch.matmul(qn, kn.transpose(-2, -1)) * scale
-        if position_bias is not None:
-            scores = scores + position_bias
-        if self.causal:
-            mask = _causal_mask(T, q.device)
-            scores = scores.masked_fill(mask.reshape(1, 1, T, T), float("-inf"))
-        attn = F.softmax(scores, dim=-1)
-        attn = torch.nan_to_num(attn, nan=1.0 / float(max(T, 1)))
-        if dropout_p > 0:
-            attn = F.dropout(attn, p=dropout_p)
-        return torch.matmul(attn, v)
+        dtype = torch.promote_types(q.dtype, torch.float32)
+        qn = _cosine_unit_vector(q)
+        kn = _cosine_unit_vector(k)
+        scaled_q = qn * self.cos_log_scale.to(dtype).clamp_max(math.log(100.0)).exp()
+        return self._sdp_kernel(
+            scaled_q.to(q.dtype), kn.to(k.dtype), v, position_bias, T, scale=1.0
+        )
 
     def _local_kernel(
         self,
@@ -501,27 +537,70 @@ class SelfAttention(nn.Module):
         v: torch.Tensor,
         position_bias: torch.Tensor | None,
         T: int,
+        position_mode: str | None = None,
     ) -> torch.Tensor:
         dropout_p = self.dropout_p if self.training else 0.0
-        W = max(4, int(T * self.LOCAL_WINDOW_RATIO))
         pos = torch.arange(T, device=q.device)
-        lo = (pos - (W // 2)).clamp(0, T - 1)
-        hi = (pos + (W // 2)).clamp(0, T - 1)
-        local_mask = (pos.unsqueeze(0) >= lo.unsqueeze(1)) & (
-            pos.unsqueeze(0) <= hi.unsqueeze(1)
-        )
-        scores = torch.matmul(q, k.transpose(-2, -1)) * self.scale
-        if position_bias is not None:
-            scores = scores + position_bias
-        mask = ~local_mask
         if self.causal:
-            mask = mask | _causal_mask(T, q.device)
-        scores = scores.masked_fill(mask.unsqueeze(0).unsqueeze(0), float("-inf"))
-        attn = F.softmax(scores, dim=-1)
-        attn = torch.nan_to_num(attn, nan=1.0 / float(T))
-        if dropout_p > 0:
-            attn = F.dropout(attn, p=dropout_p)
-        return torch.matmul(attn, v)
+            # Each query uses the same lookback it would have at the end of its prefix.
+            window = ((pos + 1) * self.LOCAL_WINDOW_RATIO).long().clamp_min(4)
+            lo, hi = pos - window // 2, pos
+        else:
+            window = max(4, int(T * self.LOCAL_WINDOW_RATIO))
+            lo, hi = pos - window // 2, pos + window // 2
+        if T == 0:
+            if position_bias is None and position_mode in ("relative", "seasonal", "alibi"):
+                position_bias = self._build_relative_bias(position_mode, T, T, q.device, q.dtype)
+            return F.scaled_dot_product_attention(
+                q, k, v, attn_mask=position_bias, dropout_p=dropout_p, scale=self.scale
+            )
+        if position_bias is not None:
+            position_bias = position_bias.expand(*position_bias.shape[:-2], T, T)
+
+        blocks = []
+        for start in range(0, T, 64):
+            end = min(start + 64, T)
+            # The largest lookback in this block bounds every query's key range.
+            extent = end if self.causal else T
+            radius = max(4, int(extent * self.LOCAL_WINDOW_RATIO)) // 2
+            left = max(0, start - radius)
+            right = end if self.causal else min(T, end + radius)
+            keys = pos[left:right]
+            allowed = (keys >= lo[start:end, None]) & (keys <= hi[start:end, None])
+            mask = allowed
+            if position_bias is not None:
+                bias = position_bias[..., start:end, left:right]
+                mask = bias & allowed if bias.dtype == torch.bool else bias.masked_fill(~allowed, -torch.inf)
+            elif position_mode in ("relative", "alibi", "seasonal"):
+                bias = self._build_relative_bias(
+                    position_mode, end - start, right - left, q.device, q.dtype,
+                    lag_offset=left - start,
+                )
+                mask = bias.masked_fill(~allowed, -torch.inf)
+            blocks.append(F.scaled_dot_product_attention(
+                q[:, :, start:end], k[:, :, left:right], v[:, :, left:right],
+                attn_mask=mask, dropout_p=dropout_p, scale=self.scale,
+            ))
+        return blocks[0] if len(blocks) == 1 else torch.cat(blocks, dim=2)
+
+    def _probsparse_value_reductions(self, q, k, v, position_bias, T, *, prefix=False):
+        # Online softmax can accumulate unnormalized values up to T times
+        # their magnitude. Widen only when float32 lacks that headroom.
+        work_v = v
+        if T > 1 and v.numel() and v.dtype in (torch.float32, torch.bfloat16):
+            low, high = torch.aminmax(v.detach())
+            if torch.maximum(-low, high) >= torch.finfo(torch.float32).max / T:
+                work_v = v.double()
+                q, k = q.double(), k.double()
+                if position_bias is not None and position_bias.is_floating_point():
+                    position_bias = position_bias.double()
+        exact = self._sdp_kernel(q, k, work_v, position_bias, T).to(v.dtype)
+        if not prefix:
+            return exact, None
+        counts = torch.arange(1, T + 1, device=v.device).view(1, 1, T, 1)
+        dtype = torch.promote_types(work_v.dtype, torch.float32)
+        means = (work_v.cumsum(dim=2, dtype=dtype) / counts).to(v.dtype)
+        return exact, means
 
     def _probsparse_kernel(
         self,
@@ -532,44 +611,74 @@ class SelfAttention(nn.Module):
         B: int,
         H: int,
         T: int,
+        position_mode: str | None = None,
     ) -> torch.Tensor:
         dropout_p = self.dropout_p if self.training else 0.0
+        n_top = min(T, max(1, int(self.PROBSPARSE_C * math.log(T + 1))))
+        # Arbitrary key exclusions invalidate both sampled rankings and the lazy mean.
+        if n_top == T or (position_bias is not None and position_bias.dtype == torch.bool):
+            if position_bias is None and position_mode in ("relative", "seasonal", "alibi"):
+                position_bias = self._build_relative_bias(position_mode, T, T, q.device, q.dtype)
+            exact, _ = self._probsparse_value_reductions(q, k, v, position_bias, T)
+            return exact
         if self.causal:
             return self._causal_probsparse_kernel(q, k, v, position_bias, T)
-        c = self.PROBSPARSE_C
-        n_top = min(T, max(1, int(c * math.log(T + 1))))
-        n_sample = min(T, max(1, int(c * math.log(T + 1))))
-        # Deterministic sampling: reduces variance in alpha gradients.
-        cpu_idx = torch.randperm(
-            T, generator=torch.Generator().manual_seed(0xC0FFEE)
-        )[:n_sample]
-        sample_idx = cpu_idx.to(q.device)
-        k_sample = k[:, :, sample_idx, :]
-        q_scores = torch.matmul(q, k_sample.transpose(-2, -1)) * self.scale
-        M = q_scores.amax(dim=-1) - q_scores.mean(dim=-1)
-        top_idx = M.topk(n_top, dim=-1).indices
+        samples = self._probsparse_samples
+        if (samples is None or samples[0] != T or samples[1].numel() != n_top
+                or samples[1].device != q.device):
+            # Generate on CPU so the sampled keys agree across device types.
+            permutation = torch.randperm(
+                T, generator=torch.Generator().manual_seed(0xC0FFEE), device="cpu"
+            )
+            indices = permutation[:n_top].to(q.device, copy=True)
+            samples = (T, indices)
+            self._probsparse_samples = samples
+        with torch.no_grad(), torch.autocast(device_type=q.device.type, enabled=False):
+            k_sample = k[:, :, samples[1], :]
+            top_idx = _probsparse_top_queries(q, k_sample, n_top)
+        v, value_scale = _scale_probsparse_values(v)
         v_mean = v.mean(dim=2, keepdim=True).expand(B, H, T, self.head_dim)
-        out_sparse = v_mean.clone()
+        # Allocate in the output projection layout so merging heads is a view.
+        out_sparse = v_mean.transpose(1, 2).clone(memory_format=torch.contiguous_format)
+        out_sparse = out_sparse.transpose(1, 2)
         idx_exp = top_idx.unsqueeze(-1).expand(-1, -1, -1, self.head_dim)
         q_top = q.gather(2, idx_exp)
-        scores_top = torch.matmul(q_top, k.transpose(-2, -1)) * self.scale
+        top_bias = None
         if position_bias is not None:
-            bias_expanded = position_bias.expand(B, -1, -1, -1)
-            pos_bias_top = bias_expanded.gather(
-                2, top_idx.unsqueeze(-1).expand(-1, -1, -1, T)
-            )
-            scores_top = scores_top + pos_bias_top
-        if self.causal:
-            full_idx = top_idx.unsqueeze(-1).expand(-1, -1, -1, T)
-            key_pos = torch.arange(T, device=q.device).reshape(1, 1, 1, T)
-            scores_top = scores_top.masked_fill(key_pos > full_idx, float("-inf"))
-        attn_top = F.softmax(scores_top, dim=-1)
-        attn_top = torch.nan_to_num(attn_top, nan=1.0 / float(T))
-        if dropout_p > 0:
-            attn_top = F.dropout(attn_top, p=dropout_p)
-        out_top = torch.matmul(attn_top, v)
+            top_bias = _select_bias_rows(position_bias, top_idx, T)
+        elif position_mode in ("relative", "seasonal", "alibi"):
+            top_bias = self._build_relative_bias(position_mode, T, T, q.device, q.dtype, top_idx)
+        out_top = F.scaled_dot_product_attention(
+            q_top, k, v, attn_mask=top_bias, dropout_p=dropout_p, scale=self.scale
+        )
         out_sparse.scatter_(2, idx_exp, out_top)
+        if value_scale is not None:
+            out_sparse = out_sparse * value_scale
         return out_sparse
+
+    @staticmethod
+    def _prefix_top_queries(scores, budgets, max_budget):
+        """Rank each query within its own prefix, breaking ties by earlier position."""
+        if scores.size(-1) == 0:
+            return torch.empty_like(scores, dtype=torch.bool)
+        leaders = None
+        selected = []
+        width = min(64, scores.size(-1))
+        offsets = torch.arange(width, device=scores.device)
+        earlier = offsets[:, None] > offsets[None, :]
+        for start in range(0, scores.size(-1), 64):
+            block = scores[..., start:start + 64]
+            within_block = earlier[:block.size(-1), :block.size(-1)]
+            current = block.unsqueeze(-1)
+            ahead = ((block.unsqueeze(-2) >= current) & within_block).sum(-1, dtype=torch.int32)
+            if leaders is not None:
+                ahead += (leaders.unsqueeze(-2) >= current).sum(-1, dtype=torch.int32)
+            selected.append(ahead < budgets[start:start + block.size(-1)])
+            if start + block.size(-1) < scores.size(-1):
+                # Later prefixes can have larger budgets than this block's.
+                candidates = block if leaders is None else torch.cat((leaders, block), dim=-1)
+                leaders = candidates.topk(min(max_budget, candidates.size(-1)), sorted=False).values
+        return selected[0] if len(selected) == 1 else torch.cat(selected, dim=-1)
 
     def _causal_probsparse_kernel(
         self,
@@ -592,54 +701,33 @@ class SelfAttention(nn.Module):
             query_pos + 1,
             (c * torch.log(query_pos.to(torch.float64) + 2)).long().clamp_min(1),
         )
-        valid_sample = sample_slots.unsqueeze(0) < sample_counts.unsqueeze(1)
-        # A stable per-(query, slot) hash keeps earlier samples unchanged when
-        # the sequence is extended. Repeated samples are permitted.
-        sample_idx = (
-            (query_pos.unsqueeze(1) * 1013904223
-             + sample_slots.unsqueeze(0) * 2654435761) % (2**31)
-        ) % (query_pos.unsqueeze(1) + 1)
-        sampled_keys = k[:, :, sample_idx, :]
-        sampled_scores = (q.unsqueeze(-2) * sampled_keys).sum(dim=-1) * self.scale
-        largest = sampled_scores.masked_fill(
-            ~valid_sample.reshape(1, 1, T, max_sample), float("-inf")
-        ).amax(dim=-1)
-        sample_mean = (
-            sampled_scores
-            * valid_sample.reshape(1, 1, T, max_sample)
-        ).sum(dim=-1) / sample_counts.clamp_min(1)
-        sparsity = largest - sample_mean
+        rank_dtype = torch.promote_types(q.dtype, torch.float32)
+        sparsity = q.new_empty(q.shape[:3], dtype=rank_dtype)
+        bytes_per_query = math.prod(q.shape[:2]) * q.size(-1) * max_sample * sparsity.element_size()
+        block_size = max(1, (8 << 20) // max(1, bytes_per_query))
 
-        # Online top-u: a query is exact if it enters the top-u at its own
-        # position. Global top-k would let future queries change past outputs.
-        leaders = sparsity.new_empty((*sparsity.shape[:2], 0))
-        selected = []
-        for t in range(T):
-            candidates = torch.cat((leaders, sparsity[:, :, t : t + 1]), dim=-1)
-            budget = min(t + 1, max(1, int(c * math.log(t + 2))))
-            leaders, indices = candidates.topk(budget, dim=-1)
-            selected.append((indices == candidates.size(-1) - 1).any(dim=-1))
-        active = torch.stack(selected, dim=-1)
+        def rank_block(block):
+            positions = query_pos[block, None]
+            # Derive indices from absolute positions so extending the sequence
+            # or changing the block size preserves every earlier sample.
+            sample_idx = ((positions * 1013904223 + sample_slots * 2654435761)
+                          % (2**31)) % (positions + 1)
+            sampled_keys = k.detach()[:, :, sample_idx, :].to(rank_dtype)
+            queries = q.detach()[:, :, block].to(rank_dtype)
+            # Advanced indexing produced a private tensor, safe to reuse here.
+            scores = sampled_keys.mul_(queries.unsqueeze(-2)).sum(dim=-1)
+            valid = sample_slots < sample_counts[block, None]
+            largest = scores.masked_fill(~valid, float("-inf")).amax(dim=-1)
+            mean = (scores * valid).sum(dim=-1) / sample_counts[block]
+            return largest - mean
 
-        prefix_mean = v.cumsum(dim=2) / (
-            query_pos + 1
-        ).to(v.dtype).reshape(1, 1, T, 1)
-        # Compute the exact causal values as one batched GPU kernel, then keep
-        # them only for online-selected queries. The previous Python loops over
-        # every batch item and head produced identical outputs but made a fixed
-        # ProbSparse architecture orders of magnitude slower than its searched
-        # counterpart.
-        exact_scores = torch.matmul(q, k.transpose(-2, -1)) * self.scale
-        if position_bias is not None:
-            exact_scores = exact_scores + position_bias
-        exact_scores = exact_scores.masked_fill(
-            _causal_mask(T, q.device).reshape(1, 1, T, T),
-            float("-inf"),
-        )
-        exact_weights = F.softmax(exact_scores, dim=-1)
-        if self.training and self.dropout_p:
-            exact_weights = F.dropout(exact_weights, p=self.dropout_p)
-        exact = torch.matmul(exact_weights, v).to(dtype=prefix_mean.dtype)
+        for start in range(0, T, block_size):
+            block = slice(start, min(start + block_size, T))
+            sparsity[:, :, block] = rank_block(block)
+
+        active = self._prefix_top_queries(sparsity, sample_counts, max_sample)
+
+        exact, prefix_mean = self._probsparse_value_reductions(q, k, v, position_bias, T, prefix=True)
         return torch.where(active.unsqueeze(-1), exact, prefix_mean)
 
     def _apply_kernel(
@@ -663,9 +751,9 @@ class SelfAttention(nn.Module):
         if mode == "cosine":
             return self._cosine_kernel(q, k, v, position_bias, T)
         if mode == "local":
-            return self._local_kernel(q, k, v, position_bias, T)
+            return self._local_kernel(q, k, v, position_bias, T, position_mode)
         if mode == "probsparse":
-            return self._probsparse_kernel(q, k, v, position_bias, B, H, T)
+            return self._probsparse_kernel(q, k, v, position_bias, B, H, T, position_mode)
         raise ValueError(f"Unsupported attention mode: {mode!r}")
 
     def _attn_mix_weights(self, tau: float | None = None) -> torch.Tensor:
@@ -678,14 +766,9 @@ class SelfAttention(nn.Module):
             float(tau if tau is not None else self.temperature),
             1e-3,
         )
-        if self.training:
-            return F.gumbel_softmax(
-                self.attn_alphas,
-                tau=eff_tau,
-                hard=bool(self.variant_gdas),
-                dim=0,
-            )
-        return F.softmax(self.attn_alphas / eff_tau, dim=0)
+        return architecture_weights(
+            self.attn_alphas, eff_tau, sample=self.training, hard=self.variant_gdas,
+        )
 
     def forward(self, x):
         B, T, D = x.shape
@@ -694,13 +777,19 @@ class SelfAttention(nn.Module):
         qkv = self.to_qkv(x).reshape(B, T, 3, H, self.head_dim).permute(2, 0, 3, 1, 4)
         q_raw, k_raw, v = qkv.unbind(0)
 
-        # Position-mode selection: argmax(weights) with straight-through
-        # gradient via ``weights[idx]`` multiplier below. Fixes the bug where
-        # ``position_alphas`` received zero gradient signal.
-        pos_weights = self._position_mix_weights()
-        pos_idx = int(torch.argmax(pos_weights.detach()).item())
-        position_mode = self.POSITION_MODES[pos_idx]
-        pos_scalar = pos_weights[pos_idx] if self.position_searchable else None
+        position_mode = self.position_mode
+        pos_scalar = None
+        hard_position = not self.training and self.variant_gdas
+        if self.position_searchable and hard_position and not torch.is_grad_enabled():
+            position_mode = self.resolve_position_mode()
+        elif self.position_searchable:
+            pos_weights = self._position_mix_weights()
+            scores = pos_weights if self.training else self.position_alphas
+            pos_idx = int(scores.detach().argmax().item())
+            position_mode = self.POSITION_MODES[pos_idx]
+            pos_scalar = pos_weights[pos_idx]
+            if hard_position:
+                pos_scalar = 1 + (pos_scalar - pos_scalar.detach())
         weights = self._attn_mix_weights() if self.searchable else None
         single_path = self.searchable and self.variant_gdas and self.training
         selected_idx = (
@@ -713,7 +802,7 @@ class SelfAttention(nn.Module):
         )
         q, k, position_bias = self._apply_position_mode(
             q_raw, k_raw, position_mode,
-            materialize_bias=active_mode != "linear",
+            materialize_bias=active_mode not in ("linear", "local") and (active_mode != "probsparse" or self.causal),
         )
 
         if self.searchable:

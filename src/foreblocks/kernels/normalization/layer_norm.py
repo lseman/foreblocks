@@ -63,6 +63,7 @@ if TRITON_AVAILABLE:
         HAS_WEIGHT: tl.constexpr,
         HAS_BIAS: tl.constexpr,
         BLOCK_SIZE: tl.constexpr,
+        SAVE_STATS: tl.constexpr = True,
     ):
         row_idx = tl.program_id(0)
 
@@ -73,7 +74,7 @@ if TRITON_AVAILABLE:
         x_row = tl.load(x_ptrs, mask=mask, other=0.0).to(tl.float32)
 
         mean = tl.sum(x_row, axis=0) / n_cols
-        centered = x_row - mean
+        centered = tl.where(mask, x_row - mean, 0.0)
         var = tl.sum(centered * centered, axis=0) / n_cols
         rstd = tl.math.rsqrt(var + eps)
 
@@ -89,8 +90,9 @@ if TRITON_AVAILABLE:
         y_ptrs = Y + row_idx * stride_y_row + col
         tl.store(y_ptrs, y, mask=mask)
 
-        tl.store(Mean + row_idx, mean)
-        tl.store(Rstd + row_idx, rstd)
+        if SAVE_STATS:
+            tl.store(Mean + row_idx, mean)
+            tl.store(Rstd + row_idx, rstd)
 
     @triton.jit
     def layernorm_bwd_kernel(
@@ -113,14 +115,17 @@ if TRITON_AVAILABLE:
         HAS_BIAS: tl.constexpr,
         BLOCK_SIZE: tl.constexpr,
         ROWS_PER_PROGRAM: tl.constexpr,
+        COMPUTE_DW: tl.constexpr = True,
+        COMPUTE_DX: tl.constexpr = True,
     ):
         row_block = tl.program_id(0)
         row_start = row_block * ROWS_PER_PROGRAM
         col = tl.arange(0, BLOCK_SIZE)
         mask = col < n_cols
 
-        if HAS_WEIGHT:
+        if HAS_WEIGHT and COMPUTE_DX:
             w = tl.load(W + col, mask=mask, other=1.0).to(tl.float32)
+        if HAS_WEIGHT and COMPUTE_DW:
             dw = tl.zeros((BLOCK_SIZE,), dtype=tl.float32)
         if HAS_BIAS:
             db = tl.zeros((BLOCK_SIZE,), dtype=tl.float32)
@@ -143,46 +148,29 @@ if TRITON_AVAILABLE:
             rstd = tl.load(Rstd + row_idx, mask=row_mask, other=0.0).to(tl.float32)
             x_normed = tl.where(mask, (x - mean) * rstd, 0.0)
 
-            dy_scaled = dy * w if HAS_WEIGHT else dy
-            c1 = tl.sum(dy_scaled, axis=0) / n_cols
-            c2 = tl.sum(dy_scaled * x_normed, axis=0) / n_cols
-            dx = rstd * (dy_scaled - c1 - x_normed * c2)
+            if COMPUTE_DX:
+                dy_scaled = dy * w if HAS_WEIGHT else dy
+                c1 = tl.sum(dy_scaled, axis=0) / n_cols
+                c2 = tl.sum(dy_scaled * x_normed, axis=0) / n_cols
+                dx = rstd * (dy_scaled - c1 - x_normed * c2)
 
-            tl.store(
-                DX + row_idx * stride_dx_row + col,
-                dx,
-                mask=row_mask & mask,
-            )
-            if HAS_WEIGHT:
+                tl.store(
+                    DX + row_idx * stride_dx_row + col,
+                    dx,
+                    mask=row_mask & mask,
+                )
+            if HAS_WEIGHT and COMPUTE_DW:
                 dw += tl.where(row_mask & mask, dy * x_normed, 0.0)
             if HAS_BIAS:
                 db += tl.where(row_mask & mask, dy, 0.0)
 
-        if HAS_WEIGHT:
+        if HAS_WEIGHT and COMPUTE_DW:
             tl.store(DWPartial + row_block * stride_dw_row + col, dw, mask=mask)
         if HAS_BIAS:
             tl.store(DBPartial + row_block * stride_db_row + col, db, mask=mask)
 
 
 # ============================== Autograd function ============================
-
-
-def _layernorm_grad_weight_bias_block_reduce(
-    weight: torch.Tensor,
-    bias: torch.Tensor,
-    n_row_blocks: int,
-) -> tuple[torch.Tensor, torch.Tensor]:
-    partial_dw = torch.empty(
-        (n_row_blocks, weight.numel()),
-        device=weight.device,
-        dtype=torch.float32,
-    )
-    partial_db = torch.empty(
-        (n_row_blocks, bias.numel()),
-        device=bias.device,
-        dtype=torch.float32,
-    )
-    return partial_dw, partial_db
 
 
 def _num_backward_row_blocks(x: torch.Tensor, n_rows: int) -> int:
@@ -202,13 +190,23 @@ class LayerNormTritonFunction(torch.autograd.Function):
                 "LayerNormTritonFunction expects non-None weight and bias."
             )
 
+        if x.ndim == 0:
+            raise ValueError("LayerNorm requires an input with a feature dimension.")
+        if weight.shape != x.shape[-1:] or bias.shape != x.shape[-1:]:
+            raise ValueError("LayerNorm weight and bias must match the feature dimension.")
+        if not x.is_cuda or weight.device != x.device or bias.device != x.device:
+            raise ValueError("LayerNorm inputs must be on the same CUDA device.")
+
+        weight = weight.contiguous()
+        bias = bias.contiguous()
         orig_shape = x.shape
         x = x.reshape(-1, x.shape[-1]).contiguous()
         M, N = x.shape
 
         y = torch.empty_like(x)
-        mean = torch.empty((M,), dtype=torch.float32, device=x.device)
-        rstd = torch.empty((M,), dtype=torch.float32, device=x.device)
+        save_stats = ctx is not None and any(ctx.needs_input_grad[:2])
+        mean = torch.empty((M,), dtype=torch.float32, device=x.device) if save_stats else None
+        rstd = torch.empty_like(mean) if save_stats else None
 
         BLOCK_SIZE = _block_size_for_num_cols(N, x.element_size())
 
@@ -226,12 +224,17 @@ class LayerNormTritonFunction(torch.autograd.Function):
             True,
             True,
             BLOCK_SIZE,
+            SAVE_STATS=save_stats,
             num_warps=_num_warps_for_block(BLOCK_SIZE),
         )
 
-        ctx.save_for_backward(x, weight, bias, mean, rstd)
-        ctx.orig_shape = orig_shape
-        ctx.N = N
+        if ctx is not None:
+            ctx.bias_dtype = bias.dtype
+        if save_stats:
+            ctx.weight_dtype = weight.dtype
+            ctx.save_for_backward(x, weight if ctx.needs_input_grad[0] else None, mean, rstd)
+            ctx.orig_shape = orig_shape
+            ctx.N = N
         return y.reshape(orig_shape)
 
     @staticmethod
@@ -241,24 +244,25 @@ class LayerNormTritonFunction(torch.autograd.Function):
                 "LayerNormTritonFunction backward called but Triton is not available."
             )
 
-        x, weight, bias, mean, rstd = ctx.saved_tensors
+        need_dx, need_dw, need_db = ctx.needs_input_grad[:3]
+        if not (need_dx or need_dw):
+            grad_bias = grad_output.reshape(-1, grad_output.shape[-1]).sum(dim=0)
+            return None, None, grad_bias.to(ctx.bias_dtype), None
+
+        x, weight, mean, rstd = ctx.saved_tensors
         orig_shape = ctx.orig_shape
         N = ctx.N
 
         grad_output = grad_output.reshape(-1, grad_output.shape[-1]).contiguous()
         M = grad_output.shape[0]
 
-        grad_input = torch.empty_like(x)
+        grad_input = torch.empty_like(x) if need_dx else None
         BLOCK_SIZE = _block_size_for_num_cols(N, x.element_size())
         n_row_blocks = _num_backward_row_blocks(x, M)
         rows_per_program = triton.cdiv(M, n_row_blocks)
-        grad_weight_partials, grad_bias_partials = (
-            _layernorm_grad_weight_bias_block_reduce(
-                weight,
-                bias,
-                n_row_blocks,
-            )
-        )
+        shape = (n_row_blocks, N)
+        grad_weight_partials = x.new_empty(shape, dtype=torch.float32) if need_dw else None
+        grad_bias_partials = x.new_empty(shape, dtype=torch.float32) if need_db else None
         layernorm_bwd_kernel[(n_row_blocks,)](
             grad_output,
             x,
@@ -270,21 +274,23 @@ class LayerNormTritonFunction(torch.autograd.Function):
             grad_bias_partials,
             grad_output.stride(0),
             x.stride(0),
-            grad_input.stride(0),
-            grad_weight_partials.stride(0),
-            grad_bias_partials.stride(0),
+            grad_input.stride(0) if need_dx else 0,
+            N if need_dw else 0,
+            N if need_db else 0,
             M,
             N,
             True,
-            True,
+            need_db,
             BLOCK_SIZE,
             rows_per_program,
+            COMPUTE_DW=need_dw,
+            COMPUTE_DX=need_dx,
             num_warps=_num_warps_for_block(BLOCK_SIZE),
         )
 
-        grad_weight = grad_weight_partials.sum(dim=0).to(weight.dtype)
-        grad_bias = grad_bias_partials.sum(dim=0).to(bias.dtype)
-        return grad_input.reshape(orig_shape), grad_weight, grad_bias, None
+        grad_weight = grad_weight_partials.sum(dim=0).to(ctx.weight_dtype) if need_dw else None
+        grad_bias = grad_bias_partials.sum(dim=0).to(ctx.bias_dtype) if need_db else None
+        return grad_input.reshape(orig_shape) if need_dx else None, grad_weight, grad_bias, None
 
 
 __all__ = [

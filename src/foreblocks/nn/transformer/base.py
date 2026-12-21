@@ -62,7 +62,10 @@ def _build_positional_encoder(config: TransformerConfig) -> nn.Module | None:
         )
     if config.position == "sinusoidal":
         return PositionalEncoding(
-            config.d_model, max_len=config.max_seq_len, scale=config.position_scale
+            config.d_model,
+            dropout=config.dropout,
+            max_len=config.max_seq_len,
+            scale=config.position_scale,
         )
     return None
 
@@ -288,15 +291,12 @@ class BaseTransformer(nn.Module, ABC):
         if size <= 0:
             return torch.empty(0, 0, device=device, dtype=dtype)
         mask = self._causal_mask
-        if mask.numel() == 0 or mask.device != device or mask.size(0) < size:
-            mask = torch.triu(
-                torch.full((size, size), float("-inf"), device=device),
-                diagonal=1,
-            )
+        if mask.device != device or mask.dtype != dtype or mask.size(0) < size or mask.is_inference():
+            with torch.inference_mode(False):
+                mask = torch.full((size, size), float("-inf"), device=device, dtype=dtype)
+                mask.triu_(diagonal=1)
             self._causal_mask = mask
-        else:
-            mask = mask[:size, :size]
-        return mask if mask.dtype == dtype else mask.to(dtype=dtype)
+        return mask[:size, :size]
 
     # ---- Forward steps shared by encoder and decoder ------------------------------
     def _begin_forward(self) -> None:
@@ -320,12 +320,18 @@ class BaseTransformer(nn.Module, ABC):
             return self.pos_encoder(flat).reshape(x.shape)
         if position_offset is None:
             return self.pos_encoder(x)
+        if isinstance(position_offset, int) and isinstance(
+            self.pos_encoder, (PositionalEncoding, LearnablePositionalEncoding)
+        ):
+            return self.pos_encoder(x, position_offset)
         positions = positions_from_offset(
             position_offset,
             batch_size=x.shape[0],
             length=x.shape[1],
             device=x.device,
         )
+        if isinstance(self.pos_encoder, LearnablePositionalEncoding):
+            return self.pos_encoder(x, positions=positions)
         return self.pos_encoder(x, pos=positions)
 
     def _input_dropout(self, x: torch.Tensor) -> torch.Tensor:

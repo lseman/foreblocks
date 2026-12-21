@@ -29,13 +29,14 @@ class _RoPE1D(nn.Module):
         if head_dim % 2 != 0:
             raise ValueError("head_dim must be even for RoPE.")
         self.head_dim = head_dim
-        inv_freq = 1.0 / (base ** (torch.arange(0, head_dim, 2).float() / head_dim))
-        self.register_buffer("inv_freq", inv_freq, persistent=False)
+        self.base = base
+        self.register_buffer("indices", torch.arange(0, head_dim, 2), persistent=False)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        N, T, H = x.shape
-        t = torch.arange(T, device=x.device, dtype=self.inv_freq.dtype)
-        freqs = torch.einsum("t,d->td", t, self.inv_freq)  # [T, H/2]
+        dtype = torch.promote_types(x.dtype, torch.float32)
+        t = torch.arange(x.size(-2), device=x.device, dtype=dtype)
+        inv_freq = 1.0 / (self.base ** (self.indices.to(dtype) / self.head_dim))
+        freqs = torch.outer(t, inv_freq)
         sin = freqs.sin().to(dtype=x.dtype, device=x.device)  # [T, H/2]
         cos = freqs.cos().to(dtype=x.dtype, device=x.device)
 
@@ -110,51 +111,16 @@ class TimeAttention(nn.Module):
         head_dim = d_model // n_heads
         self.rope = _RoPE1D(head_dim) if self.use_rope else None
 
-    def _attn_mask(
-        self, T: int, device: torch.device, dtype: torch.dtype
-    ) -> torch.Tensor | None:
-        if (not self.causal) and (self.window is None):
+    def _attn_mask(self, T: int, device: torch.device) -> torch.Tensor | None:
+        if self.window is None and not self.causal:
             return None
-
-        # float mask: 0 allowed, -inf disallowed
-        mask = torch.zeros((T, T), device=device, dtype=dtype)
-
-        if self.causal:
-            mask = mask + torch.triu(
-                torch.full((T, T), float("-inf"), device=device, dtype=dtype),
-                diagonal=1,
-            )
-
-        if self.window is not None:
-            idx = torch.arange(T, device=device)
-            dist = idx.unsqueeze(1) - idx.unsqueeze(0)
-            win_mask = dist.abs() > self.window
-            mask = torch.where(win_mask, torch.full_like(mask, float("-inf")), mask)
-
-        return mask
-
-    def _apply_rope_qk(
-        self, q: torch.Tensor, k: torch.Tensor
-    ) -> tuple[torch.Tensor, torch.Tensor]:
-        if self.rope is None:
-            return q, k
-        # q,k: [N, T, d_model] -> [N, T, n_heads, head_dim]
-        N, T, _ = q.shape
-        head_dim = self.d_model // self.n_heads
-        qh = q.view(N, T, self.n_heads, head_dim)
-        kh = k.view(N, T, self.n_heads, head_dim)
-
-        # apply RoPE per head (vectorized by merging N*n_heads)
-        qh2 = qh.permute(0, 2, 1, 3).contiguous().view(N * self.n_heads, T, head_dim)
-        kh2 = kh.permute(0, 2, 1, 3).contiguous().view(N * self.n_heads, T, head_dim)
-        qh2 = self.rope(qh2)
-        kh2 = self.rope(kh2)
-        qh = qh2.view(N, self.n_heads, T, head_dim).permute(0, 2, 1, 3).contiguous()
-        kh = kh2.view(N, self.n_heads, T, head_dim).permute(0, 2, 1, 3).contiguous()
-
-        q = qh.view(N, T, self.d_model)
-        k = kh.view(N, T, self.d_model)
-        return q, k
+        keys = torch.arange(T, device=device)
+        queries = keys[:, None]
+        if self.window is None:
+            return keys > queries
+        upper = queries if self.causal else queries + self.window
+        blocked = keys > upper
+        return blocked.logical_or_(keys < queries - self.window)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         if x.dim() != 3:
@@ -178,13 +144,13 @@ class TimeAttention(nn.Module):
         h = lifted.view(B * self.feature_dim, T, self.d_model)
 
         h1 = self.norm1(h)
-        q = k = v = h1
-        q, k = self._apply_rope_qk(q, k)
+        qk = h1
+        if self.rope is not None:
+            heads = h1.unflatten(-1, (self.n_heads, -1)).transpose(1, 2)
+            qk = self.rope(heads).transpose(1, 2).reshape_as(h1)
 
-        attn_mask = self._attn_mask(
-            T, device=x.device, dtype=torch.float32
-        )  # keep float32 for stability
-        y, _ = self.attn(q, k, v, attn_mask=attn_mask)
+        attn_mask = self._attn_mask(T, x.device)
+        y, _ = self.attn(qk, qk, h1, attn_mask=attn_mask, need_weights=False)
 
         h2 = h + self.drop(y)
         h3 = self.norm2(h2)

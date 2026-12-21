@@ -9,7 +9,6 @@ that single choice for post-search deployment.
 from __future__ import annotations
 
 import torch
-import torch.nn.functional as F
 
 from .block_wrappers import _collect_layer_components, _mean_component_mode_probs
 
@@ -298,8 +297,7 @@ def _resolve_searchable_patch_mode(module_obj, fallback: str = "direct") -> str:
     logits = getattr(module_obj, "patch_alpha_logits", None)
     mode_names = getattr(module_obj, "patch_mode_names", ("direct", "patch"))
     if isinstance(logits, torch.Tensor) and logits.numel() == len(mode_names):
-        probs = F.softmax(logits.detach(), dim=0)
-        idx = int(torch.argmax(probs).item())
+        idx = int(logits.argmax().item())
         if 0 <= idx < len(mode_names):
             return str(mode_names[idx])
 
@@ -371,8 +369,7 @@ def _resolve_searchable_decoder_style(
         module_obj, "decode_style_names", DECODE_STYLE_NAMES
     )
     if isinstance(logits, torch.Tensor) and logits.numel() == len(style_names):
-        probs = F.softmax(logits.detach(), dim=0)
-        idx = int(torch.argmax(probs).item())
+        idx = int(logits.argmax().item())
         if 0 <= idx < len(style_names):
             return str(style_names[idx])
 

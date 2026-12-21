@@ -453,8 +453,7 @@ class TimeSeriesDARTS(nn.Module):
             nn.init.zeros_(module.bias)
 
     def _ensure_dtype(self, tensor: torch.Tensor) -> torch.Tensor:
-        """Ensure tensor is float32 for consistent computation"""
-        return tensor.float() if tensor.dtype != torch.float32 else tensor
+        return tensor.to(dtype=self.norm_alpha.dtype)
 
     def forward(
         self,
@@ -659,9 +658,13 @@ class TimeSeriesDARTS(nn.Module):
         return self._decoder_runtime()._get_decoder_query_mode_weights()
 
     def get_decoder_query_mode_probs(self) -> torch.Tensor | None:
+        if self.forecast_decoder is None:
+            return None
         return self._decoder_runtime().get_decoder_query_mode_probs()
 
     def resolve_decoder_query_mode(self) -> str:
+        if self.forecast_decoder is None:
+            return self.decoder_query_mode
         return self._decoder_runtime().resolve_decoder_query_mode()
 
     def freeze_decoder_query_mode(self, query_mode: str) -> None:
@@ -765,28 +768,27 @@ class TimeSeriesDARTS(nn.Module):
         encoder_output: torch.Tensor,
         decoder_hidden,
     ) -> torch.Tensor:
-        style_weights = self._build_decoder_style_weights(self.forecast_decoder)
-        if style_weights is None or style_weights.numel() < 2:
-            return self._decode_autoregressive_path(
-                x_seq=x_seq,
-                x_future=x_future,
-                decoder_targets=decoder_targets,
-                teacher_forcing_ratio=teacher_forcing_ratio,
-                memory=memory,
-                encoder_output=encoder_output,
-                decoder_hidden=decoder_hidden,
-            )
-
-        # Resolve decoder style: select best path via argmax
-        idx = int(torch.argmax(style_weights.detach()).item())
-        decode_methods = [
-            self._decode_autoregressive_path,
-            self._decode_parallel_informer_path,
-            self._decode_autoformer_path,
-        ]
-        # Clamp to available methods
-        idx = min(idx, len(decode_methods) - 1)
-        decoded = decode_methods[idx](
+        methods = {
+            "autoregressive": self._decode_autoregressive_path,
+            "informer": self._decode_parallel_informer_path,
+            "autoformer": self._decode_autoformer_path,
+        }
+        fixed_style = getattr(self.forecast_decoder, "decode_style", None)
+        method = methods.get(fixed_style)
+        gate = None
+        if method is None:
+            weights = self._build_decoder_style_weights(self.forecast_decoder)
+            if weights is None or weights.numel() < 2:
+                return self._decode_autoregressive_path(
+                    x_seq=x_seq, x_future=x_future, decoder_targets=decoder_targets,
+                    teacher_forcing_ratio=teacher_forcing_ratio, memory=memory,
+                    encoder_output=encoder_output, decoder_hidden=decoder_hidden,
+                )
+            idx = min(int(weights.detach().argmax().item()), len(methods) - 1)
+            method = tuple(methods.values())[idx]
+            # Keep the chosen path connected to its architecture logit.
+            gate = 1.0 + (weights[idx] - weights[idx].detach())
+        decoded = method(
             x_seq,
             x_future,
             decoder_targets,
@@ -795,10 +797,7 @@ class TimeSeriesDARTS(nn.Module):
             encoder_output,
             decoder_hidden,
         )
-        # Keep the selected path connected to its architecture logit. With
-        # hard Gumbel weights this is the straight-through DARTS gradient.
-        gate = 1.0 + style_weights[idx] - style_weights[idx].detach()
-        return gate * decoded
+        return decoded if gate is None else gate * decoded
 
     # Analysis methods
     def get_all_alphas(self) -> dict[str, torch.Tensor]:
@@ -1040,12 +1039,9 @@ class TimeSeriesDARTS(nn.Module):
                         try:
                             alphas = edge.get_alphas()
                             if alphas.numel() > 0:
-                                weights[f"cell_{i}_edge_{j}"] = {
-                                    op: weight.item()
-                                    for op, weight in zip(
-                                        edge.available_ops, F.softmax(alphas, dim=0)
-                                    )
-                                }
+                                weights[f"cell_{i}_edge_{j}"] = dict(
+                                    zip(edge.available_ops, alphas.tolist())
+                                )
                         except Exception:
                             continue
 
@@ -1140,25 +1136,22 @@ class TimeSeriesDARTS(nn.Module):
                             }
 
         if self.forecast_decoder is not None:
-            if hasattr(self.forecast_decoder, "decode_style_alphas"):
-                probs = F.softmax(self.forecast_decoder.decode_style_alphas, dim=0)
+            decoder = self.forecast_decoder
+            style_names = getattr(
+                decoder, "decode_style_names", ("autoregressive", "informer", "autoformer")
+            )
+            if hasattr(decoder, "decode_style_alphas"):
+                probs = F.softmax(decoder.decode_style_alphas.detach(), dim=0)
+                weights["decoder_style"] = dict(zip(style_names, probs.tolist()))
+            elif getattr(decoder, "decode_style", None) in style_names:
                 weights["decoder_style"] = {
-                    str(name): float(weight.item())
-                    for name, weight in zip(
-                        getattr(
-                            self.forecast_decoder,
-                            "decode_style_names",
-                            ("autoregressive", "informer"),
-                        ),
-                        probs,
-                    )
+                    name: float(name == decoder.decode_style) for name in style_names
                 }
-            if hasattr(self, "decoder_query_alphas"):
-                probs = F.softmax(self.decoder_query_alphas, dim=0)
-                weights["decoder_query_generator"] = {
-                    str(name): float(weight.item())
-                    for name, weight in zip(self.decoder_query_mode_names, probs)
-                }
+            query_probs = self.get_decoder_query_mode_probs()
+            if query_probs is not None:
+                weights["decoder_query_generator"] = dict(
+                    zip(self.decoder_query_mode_names, query_probs.tolist())
+                )
             dec_transformer = getattr(self.forecast_decoder, "transformer", None)
             if dec_transformer is not None:
                 layers = getattr(dec_transformer, "layers", None)
@@ -1381,7 +1374,7 @@ class TimeSeriesDARTS(nn.Module):
         if epoch < warmup:
             temp = self.initial_temperature
         else:
-            progress = (epoch - warmup) / max(1, total_epochs - warmup)
+            progress = (epoch - warmup) / max(1, total_epochs - warmup - 1)
             progress = min(max(progress, 0.0), 1.0)
 
             if schedule == "cosine":

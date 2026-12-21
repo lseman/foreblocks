@@ -9,7 +9,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch.utils.checkpoint import checkpoint
 
-from ...utils.tensors import hard_one_hot
+from ...utils.tensors import architecture_weights, hard_one_hot
 from ..common.interpolation import deterministic_linear_interpolate_1d
 from .attention import SelfAttention
 from .bridges import AttentionBridge
@@ -203,20 +203,21 @@ class LightweightTransformerEncoder(nn.Module):
             return weights
 
         tau = max(float(temperature), 1e-3)
-        logits = self.patch_alpha_logits
-        if self.training:
-            return F.gumbel_softmax(logits, tau=tau, hard=bool(variant_gdas), dim=0)
-        probs = F.softmax(logits / tau, dim=0)
-        if self.variant_gdas:
-            return hard_one_hot(probs)
-        return probs
+        if not self.training and self.variant_gdas:
+            return hard_one_hot(self.patch_alpha_logits)
+        return architecture_weights(
+            self.patch_alpha_logits, tau, sample=self.training, hard=variant_gdas
+        )
 
     def get_patch_mode_probs(self) -> torch.Tensor:
+        if self.enable_patch_search and self.patching_mode == "auto":
+            return F.softmax(self.patch_alpha_logits, dim=0)
         return self._get_patch_mode_weights(temperature=1.0, variant_gdas=False)
 
     def resolve_patch_mode(self) -> str:
-        weights = self.get_patch_mode_probs()
-        idx = int(torch.argmax(weights.detach()).item())
+        if not self.enable_patch_search or self.patching_mode != "auto":
+            return self.patching_mode if self.patching_mode in self.patch_mode_names else "direct"
+        idx = int(self.patch_alpha_logits.argmax().item())
         return self.patch_mode_names[idx]
 
     def freeze_patch_mode(self, patch_mode: str) -> None:
@@ -244,7 +245,7 @@ class LightweightTransformerEncoder(nn.Module):
     def _run_encoder_layers(self, tokens: torch.Tensor) -> torch.Tensor:
         x = tokens
         for layer in self.layers:
-            if self.training and self.use_checkpoint:
+            if self.training and self.use_checkpoint and torch.is_grad_enabled():
                 x = checkpoint(self._layer_fn, layer, x, use_reentrant=False)
             else:
                 x = self._layer_fn(layer, x)
@@ -352,7 +353,7 @@ class LightweightTransformerEncoder(nn.Module):
             if mix_logits:
                 mix_weights = torch.stack(
                     [
-                        F.softmax(logits / self.temperature, dim=0)
+                        architecture_weights(logits, self.temperature)
                         for logits in mix_logits
                     ],
                     dim=0,
@@ -394,14 +395,14 @@ class LightweightTransformerEncoder(nn.Module):
         variant_gdas: bool = False,
     ):
         _, T, _ = x.shape
+        if not self.enable_patch_search or self.patching_mode != "auto":
+            mode = self.patching_mode if self.patching_mode in self.patch_mode_names else "direct"
+            return self._encode_mode(x, mode, output_len=T)
+
         tokenizer_weights = self._get_patch_mode_weights(
             temperature=temperature, variant_gdas=variant_gdas
         )
-        active_indices = [
-            idx
-            for idx, weight in enumerate(tokenizer_weights.detach())
-            if float(weight.item()) > 0.0
-        ]
+        active_indices = (tokenizer_weights.detach() > 0).nonzero(as_tuple=True)[0].tolist()
         if not active_indices:
             active_indices = [0]
 
@@ -413,7 +414,7 @@ class LightweightTransformerEncoder(nn.Module):
                 self._encode_mode(x, mode, output_len=T),
             ))
 
-        if len(outputs) == 1:
+        if len(outputs) == 1 and not tokenizer_weights.requires_grad:
             _, (out, ctx, state) = outputs[0]
             return out, ctx, state
 
@@ -623,7 +624,7 @@ class LightweightTransformerDecoder(nn.Module):
             return tgt + ffn_out
 
         for layer in self.layers:
-            if self.training and self.use_checkpoint:
+            if self.training and self.use_checkpoint and torch.is_grad_enabled():
                 tgt = checkpoint(
                     _decoder_layer, layer, tgt, memory, use_reentrant=False
                 )

@@ -81,3 +81,36 @@ def test_strided_batch_offsets_preserve_outputs_and_gradients(offset_stride):
         torch.autograd.grad(actual, x, grad)[0],
         torch.autograd.grad(expected, x, grad)[0],
     )
+
+
+@pytest.mark.parametrize("interleaved", [False, True])
+def test_tensor_offsets_outside_cache_preserve_tokens_and_gradients(interleaved):
+    x = torch.randn(2, 4, 1, 8, device="cuda", requires_grad=True)
+    offsets = torch.tensor([-1, 2], device=x.device)
+    cos = torch.full((4, 3), -1.0, device=x.device)
+    actual = triton_apply_rope_bthd(
+        x, cos, torch.zeros_like(cos), seqlen_offset=offsets, interleaved=interleaved
+    )
+    positions = offsets[:, None] + torch.arange(4, device=x.device)
+    valid = ((positions >= 0) & (positions < 4))[:, :, None, None]
+    expected = torch.cat((torch.where(valid, -x[..., :6], x[..., :6]), x[..., 6:]), -1)
+    torch.testing.assert_close(actual, expected)
+    grad = torch.randn_like(actual)
+    torch.testing.assert_close(
+        torch.autograd.grad(actual, x, grad)[0], torch.autograd.grad(expected, x, grad)[0]
+    )
+
+
+@pytest.mark.parametrize("interleaved", [False, True])
+def test_odd_width_rotary_kernel_preserves_unpaired_channels(interleaved):
+    from foreblocks.nn.embeddings.rotary import apply_rotary_emb_torch
+
+    x = torch.randn(2, 3, 7, 13, device="cuda", requires_grad=True).transpose(1, 2)
+    phase = torch.randn(7, 5, device=x.device)
+    actual = triton_apply_rope_bthd(x, phase.cos(), phase.sin(), interleaved=interleaved)
+    expected = apply_rotary_emb_torch(x, phase.cos(), phase.sin(), interleaved)
+    torch.testing.assert_close(actual, expected)
+    torch.testing.assert_close(actual[..., 10:], x[..., 10:], atol=0, rtol=0)
+    grad = torch.randn_like(x)
+    torch.testing.assert_close(torch.autograd.grad(actual, x, grad)[0],
+                               torch.autograd.grad(expected, x, grad)[0])

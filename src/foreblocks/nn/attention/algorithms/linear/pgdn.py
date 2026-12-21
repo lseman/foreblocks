@@ -15,6 +15,7 @@ import torch.nn.functional as F
 
 from foreblocks.kernels.attention.pgdn import HAS_TRITON, pgdn_step
 from foreblocks.nn.attention.algorithms.linear.base import (
+    validate_head_dimensions,
     RoPEMixin,
     mask_padded_tokens,
     validate_key_padding_mask,
@@ -56,12 +57,7 @@ class PreconditionedGatedDeltaNetBackend(RoPEMixin, nn.Module):
         cross_attention: bool = False,
     ) -> None:
         super().__init__()
-        if d_model <= 0 or n_heads <= 0 or d_model % n_heads:
-            raise ValueError(
-                "d_model and n_heads must be positive; n_heads must divide d_model"
-            )
-        if any(dim is not None and dim <= 0 for dim in (d_key, d_val)):
-            raise ValueError("d_key and d_val must be positive")
+        validate_head_dimensions(d_model, n_heads, d_key, d_val)
         if chunk_size < 0 or conv_kernel <= 0:
             raise ValueError("chunk_size must be nonnegative and conv_kernel positive")
         if not 1 <= squash_x <= 2:
@@ -188,6 +184,9 @@ class PreconditionedGatedDeltaNetBackend(RoPEMixin, nn.Module):
             )
             write_keys = self._write_key(kc, statistics)
             statistic = statistics[..., -1, :]
+            if end == length:
+                # Decode retains one step and the Triton kernel expects contiguous state.
+                statistic = statistic.clone(memory_format=torch.contiguous_format)
 
             # U_t = beta_t (v_t - k_t^T alpha_t S_{t-1}); interactions
             # use read k_t against earlier WRITE keys, never k_t against k_j.
@@ -319,12 +318,12 @@ class PreconditionedGatedDeltaNetBackend(RoPEMixin, nn.Module):
         validate_linear_attention_mask(attn_mask, query, query, True)
         state = layer_state.get("pgdn_state") if layer_state is not None else None
         conv = (
-            layer_state.setdefault("pgdn_conv", {}) if layer_state is not None else None
+            layer_state.get("pgdn_conv", {}).copy() if layer_state is not None else None
         )
         offset = layer_state.get("pgdn_position", 0) if layer_state is not None else 0
         output, state = self._forward(query, state, conv, key_padding_mask, offset)
         if layer_state is not None:
-            layer_state["pgdn_state"] = state
+            layer_state.update(pgdn_state=state, pgdn_conv=conv)
             if self.pos_encoding_type == "rope":
                 layer_state["pgdn_position"] = offset + (
                     query.size(1)

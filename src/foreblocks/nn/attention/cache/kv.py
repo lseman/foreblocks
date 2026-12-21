@@ -16,6 +16,7 @@ Core API:
 """
 
 from abc import ABC, abstractmethod
+from copy import copy
 
 import torch
 import torch.nn as nn
@@ -72,20 +73,28 @@ class DenseKVProvider(KVProvider):
         self.use_mla = bool(use_mla)
         self.k_up_proj = k_up_proj
         self.v_up_proj = v_up_proj
-        # Per-batch state (populated lazily on first batch_idx call)
-        self._batch_states: list[dict] | None = None
+        self._batch_states: dict[int, dict] = {}
 
     def _get_batch_state(self, b: int) -> dict:
-        """Get or create per-batch state dict."""
-        if self._batch_states is None:
-            # Initialize from existing layer_state keys (shared mode)
-            shared = dict(self.layer_state)
-            self._batch_states = [shared]
-        while len(self._batch_states) <= b:
-            # Copy shared state for new batch members
-            prev = self._batch_states[-1] if self._batch_states else {}
-            self._batch_states.append({k: v for k, v in prev.items()})
+        """Start each indexed row from its own part of the shared prefix."""
+        if b < 0:
+            raise IndexError("batch index must be nonnegative")
+        if b not in self._batch_states:
+            length = self.get_current_length(b)
+            self._batch_states[b] = {
+                key: tensor[b][..., :length, :]
+                for key in ("k", "v", "kv_latent")
+                if isinstance(tensor := self.layer_state.get(key), torch.Tensor)
+            }
         return self._batch_states[b]
+
+    def get_start_positions(self, batch_size: int, device: torch.device) -> torch.Tensor:
+        if self._batch_states:
+            return super().get_start_positions(batch_size, device)
+        lengths = self.layer_state.get("dynamic_lengths")
+        if lengths is not None:
+            return lengths.to(device)
+        return torch.full((batch_size,), self.get_current_length(0), device=device, dtype=torch.long)
 
     def get_kv(
         self,
@@ -115,7 +124,7 @@ class DenseKVProvider(KVProvider):
                 state["kv_latent"] = latent_full
                 T = latent_full.size(0)
                 Hkv = new_k.size(0)
-                D = new_k.size(1)
+                D = new_k.size(-1)
                 k_full = (
                     self.k_up_proj(latent_full)
                     .view(T, Hkv, D)
@@ -139,6 +148,52 @@ class DenseKVProvider(KVProvider):
             state["v"] = v_full
             return k_full, v_full
 
+        active = self.layer_state.get("cache_update_mask")
+        ragged = active is not None or "dynamic_lengths" in self.layer_state
+        if ragged:
+            batch, _, count, _ = new_k.shape
+            starts = self.get_start_positions(batch, new_k.device)
+            if active is not None:
+                active = active.to(device=new_k.device, dtype=torch.bool)
+                if active.shape != (batch,):
+                    raise ValueError("cache_update_mask must have shape [B]")
+            lengths = starts + (count if active is None else active.long() * count)
+            # Keep at least a chunk of storage for fully inactive initial rows.
+            if active is None:
+                previous = self.layer_state["kv_latent" if self.use_mla else "k"]
+                capacity = previous.size(-2) + count
+            else:
+                capacity = max(count, int(lengths.max().item()))
+            steps = torch.arange(count, device=new_k.device)
+            slots = starts[:, None] + steps
+            if active is not None:
+                slots = torch.where(active[:, None], slots, steps)
+
+        def append_rows(name, chunk):
+            previous = self.layer_state.get(name)
+            if not ragged:
+                return (
+                    chunk if previous is None else torch.cat((previous, chunk), dim=-2)
+                )
+            shape = (*chunk.shape[:-2], capacity, chunk.size(-1))
+            result = chunk.new_zeros(shape)
+            if previous is not None:
+                retained = min(capacity, previous.size(-2))
+                result[..., :retained, :] = previous[..., :retained, :]
+            index = slots.reshape(batch, *([1] * (chunk.ndim - 3)), count, 1).expand_as(
+                chunk
+            )
+            if active is not None:
+                chunk = torch.where(
+                    active.view(batch, *([1] * (chunk.ndim - 1))),
+                    chunk,
+                    result.gather(-2, index),
+                )
+            if active is not None and result.requires_grad:
+                # Gather backward retains the pre-write tensor.
+                return result.scatter(-2, index, chunk)
+            return result.scatter_(-2, index, chunk)
+
         # Shared (prefill) mode — concatenate across batch dim
         if self.use_mla:
             if kv_latent is None:
@@ -148,14 +203,10 @@ class DenseKVProvider(KVProvider):
                     "MLA projections are not configured in DenseKVProvider"
                 )
 
-            prev_latent = self.layer_state.get("kv_latent")
-            if isinstance(prev_latent, torch.Tensor):
-                latent_full = torch.cat(
-                    [prev_latent, kv_latent], dim=1
-                )
-            else:
-                latent_full = kv_latent
+            latent_full = append_rows("kv_latent", kv_latent)
             self.layer_state["kv_latent"] = latent_full
+            if ragged:
+                self.layer_state["dynamic_lengths"] = lengths
 
             B, T, _ = latent_full.shape
             k_full = (
@@ -170,14 +221,9 @@ class DenseKVProvider(KVProvider):
             )
             return k_full, v_full
 
-        prev_k = self.layer_state.get("k")
-        prev_v = self.layer_state.get("v")
-        if isinstance(prev_k, torch.Tensor):
-            k_full = torch.cat([prev_k, new_k], dim=2)
-            v_full = torch.cat([prev_v, new_v], dim=2)
-        else:
-            k_full, v_full = new_k, new_v
-
+        k_full, v_full = append_rows("k", new_k), append_rows("v", new_v)
+        if ragged:
+            self.layer_state["dynamic_lengths"] = lengths
         self.layer_state["k"] = k_full
         self.layer_state["v"] = v_full
         return k_full, v_full
@@ -219,21 +265,13 @@ class DenseKVProvider(KVProvider):
     def get_current_length(self, batch_idx: int) -> int:
         if self.cross_attention:
             return 0
-        if self._batch_states is not None and 0 <= batch_idx < len(self._batch_states):
-            state = self._batch_states[batch_idx]
-        else:
-            state = self.layer_state
-        if self.use_mla:
-            latent = state.get("kv_latent")
-            if isinstance(latent, torch.Tensor):
-                return int(latent.size(1))  # shared/per-batch: [B, T, L]
+        if batch_idx not in self._batch_states and "dynamic_lengths" in self.layer_state:
+            return int(self.layer_state["dynamic_lengths"][batch_idx].item())
+        state = self._batch_states.get(batch_idx, self.layer_state)
+        tensor = state.get("kv_latent" if self.use_mla else "k")
+        if not isinstance(tensor, torch.Tensor):
             return 0
-        k_prev = state.get("k")
-        if not isinstance(k_prev, torch.Tensor):
-            return 0
-        if self._batch_states is not None and 0 <= batch_idx < len(self._batch_states):
-            return int(k_prev.size(1))  # per-batch: [H, T]
-        return int(k_prev.size(2))  # shared mode: [B, H, T]
+        return tensor.size(-2)
 
 
 class StaticKVCache:
@@ -253,6 +291,7 @@ class StaticKVCache:
         self.keys = torch.zeros(shape, device=device, dtype=dtype)
         self.values = torch.zeros(shape, device=device, dtype=dtype)
         self.lengths = torch.zeros(batch_size, device=device, dtype=torch.long)
+        self.occupied = torch.zeros(batch_size, max_cache_len, device=device, dtype=torch.bool)
         self.max_cache_len = int(max_cache_len)
 
     @property
@@ -290,6 +329,13 @@ class StaticKVCache:
                     "cache_position must have shape [T] or [B, T], got "
                     f"{tuple(cache_position.shape)}"
                 )
+        if update_mask is not None:
+            active = update_mask.to(device=self.keys.device, dtype=torch.bool)
+            if active.shape != (batch_size,):
+                raise ValueError("update_mask must have shape [B]")
+            # Inactive rows have no destination. Use a valid scratch index
+            # for the gather/scatter that writes their existing values back.
+            positions = torch.where(active[:, None], positions, 0)
         compiler = getattr(torch, "compiler", None)
         is_compiling = bool(
             compiler is not None
@@ -305,17 +351,25 @@ class StaticKVCache:
 
         indices = positions[:, None, :, None].expand_as(key_states)
         if update_mask is not None:
-            active = update_mask.to(device=self.keys.device, dtype=torch.bool)
-            if active.shape != (batch_size,):
-                raise ValueError("update_mask must have shape [B]")
             active_values = active[:, None, None, None]
             old_keys = self.keys.gather(2, indices)
             old_values = self.values.gather(2, indices)
             key_states = torch.where(active_values, key_states, old_keys)
             value_states = torch.where(active_values, value_states, old_values)
+        # Validate both scatter sources before mutating either cache buffer.
+        for source, buffer in ((key_states, self.keys), (value_states, self.values)):
+            if source.dtype != buffer.dtype or source.device != buffer.device:
+                raise ValueError("KV update dtype and device must match the static cache")
+            if source.layout != torch.strided:
+                raise ValueError("KV update requires strided key and value tensors")
         self.keys.scatter_(2, indices, key_states)
         self.values.scatter_(2, indices, value_states)
         if token_count:
+            if update_mask is None:
+                self.occupied.scatter_(1, positions, True)
+            else:
+                occupied = active[:, None] | self.occupied.gather(1, positions)
+                self.occupied.scatter_(1, positions, occupied)
             if cache_position is None:
                 increment = (
                     token_count if update_mask is None else active.long() * token_count
@@ -343,53 +397,99 @@ class StaticKVCache:
         if max_length < 0:
             max_length = max(0, self.get_seq_length() + max_length)
         self.lengths.clamp_(max=min(max_length, self.max_cache_len))
+        self.occupied[:, max_length:] = False
+
+    def truncate_rows(self, lengths: torch.Tensor) -> None:
+        """Discard slots beyond each row's accepted prefix."""
+        self.lengths.copy_(torch.minimum(self.lengths, lengths))
+        slots = torch.arange(self.max_cache_len, device=self.lengths.device)
+        self.occupied.logical_and_(slots < self.lengths[:, None])
 
     def reset(self) -> None:
         self.keys.zero_()
         self.values.zero_()
         self.lengths.zero_()
+        self.occupied.zero_()
 
     def state_dict(self) -> dict:
         return {
-            "keys": self.keys.detach().cpu(),
-            "values": self.values.detach().cpu(),
-            "lengths": self.lengths.detach().cpu(),
+            "keys": self.keys.detach().to(device="cpu", copy=True),
+            "values": self.values.detach().to(device="cpu", copy=True),
+            "lengths": self.lengths.detach().to(device="cpu", copy=True),
+            "occupied": self.occupied.to(device="cpu", copy=True),
             "max_cache_len": self.max_cache_len,
         }
 
     @classmethod
     def from_state_dict(cls, state: dict, *, device=None) -> "StaticKVCache":
         keys = state["keys"]
-        cache = cls(
-            keys.size(0),
-            keys.size(1),
-            state["max_cache_len"],
-            keys.size(3),
-            device=device or keys.device,
-            dtype=keys.dtype,
-        )
-        cache.keys.copy_(keys.to(cache.keys.device))
-        cache.values.copy_(state["values"].to(cache.values.device))
-        cache.lengths.copy_(state["lengths"].to(cache.lengths.device))
+        if keys.ndim != 4 or keys.size(2) != state["max_cache_len"]:
+            raise ValueError("snapshot keys must have shape [batch, heads, max_cache_len, head_dim]")
+        if state["values"].shape != keys.shape:
+            raise ValueError("snapshot values must match the shape of keys")
+        if state["lengths"].shape != (keys.size(0),):
+            raise ValueError("snapshot lengths must contain one entry per batch row")
+        if "occupied" in state and state["occupied"].shape != (keys.size(0), keys.size(2)):
+            raise ValueError("snapshot occupied mask must have shape [batch, max_cache_len]")
+        # Restore directly into independent contiguous buffers, including when
+        # the snapshot already lives on the requested device.
+        target = keys.device if device is None else device
+        occupied = state.get("occupied")
+        if cls is not StaticKVCache:
+            # Subclasses may create views of these buffers in their constructor.
+            cache = cls(keys.size(0), keys.size(1), keys.size(2), keys.size(3),
+                        device=target, dtype=keys.dtype)
+            cache.keys.copy_(keys)
+            cache.values.copy_(state["values"])
+            cache.lengths.copy_(state["lengths"])
+            if occupied is None:
+                occupied = torch.arange(cache.max_cache_len, device=target) < cache.lengths[:, None]
+            cache.occupied.copy_(occupied)
+            return cache
+
+        def restore(tensor, dtype):
+            return tensor.to(device=target, dtype=dtype, copy=True,
+                             memory_format=torch.contiguous_format)
+
+        cache = cls.__new__(cls)
+        cache.max_cache_len = keys.size(2)
+        cache.keys = restore(keys, keys.dtype)
+        cache.values = restore(state["values"], keys.dtype)
+        cache.lengths = restore(state["lengths"], torch.long)
+        if occupied is None:
+            cache.occupied = torch.arange(cache.max_cache_len, device=target) < cache.lengths[:, None]
+        else:
+            cache.occupied = restore(occupied, torch.bool)
         return cache
 
     def to(self, device) -> "StaticKVCache":
-        return type(self).from_state_dict(self.state_dict(), device=device)
+        if type(self) is not StaticKVCache:
+            return type(self).from_state_dict(
+                {"keys": self.keys.detach(), "values": self.values.detach(), "lengths": self.lengths,
+                 "occupied": self.occupied, "max_cache_len": self.max_cache_len}, device=device)
+        cache = copy(self)
+        cache.keys = self.keys.detach().to(device=device, copy=True)
+        cache.values = self.values.detach().to(device=device, copy=True)
+        cache.lengths = self.lengths.to(device=device, copy=True)
+        cache.occupied = self.occupied.to(device=device, copy=True)
+        return cache
 
     def reorder_cache(self, beam_idx: torch.LongTensor) -> "StaticKVCache":
         """Reorder cache sequences according to beam indices."""
         selected = beam_idx.to(self.keys.device)
-        cache = type(self)(
-            selected.numel(),
-            self.keys.size(1),
-            self.max_cache_len,
-            self.keys.size(3),
-            device=self.keys.device,
-            dtype=self.keys.dtype,
-        )
-        cache.keys.copy_(self.keys.index_select(0, selected))
-        cache.values.copy_(self.values.index_select(0, selected))
-        cache.lengths.copy_(self.lengths.index_select(0, selected))
+        if type(self) is not StaticKVCache:
+            cache = type(self)(selected.numel(), self.keys.size(1), self.max_cache_len,
+                               self.keys.size(3), device=self.keys.device, dtype=self.keys.dtype)
+            for name in ("keys", "values", "lengths", "occupied"):
+                getattr(cache, name).copy_(getattr(self, name).index_select(0, selected))
+            return cache
+        # Each selection allocates independent storage, including duplicate
+        # parents. Avoid zero-initializing buffers that would be overwritten.
+        cache = copy(self)
+        cache.keys = self.keys.index_select(0, selected)
+        cache.values = self.values.index_select(0, selected)
+        cache.lengths = self.lengths.index_select(0, selected)
+        cache.occupied = self.occupied.index_select(0, selected)
         return cache
 
     def batch_select(self, indices: torch.LongTensor) -> "StaticKVCache":

@@ -99,15 +99,24 @@ class BilevelOptimizer:
     ):
         if not already_backward:
             scaler.scale(total_arch_loss).backward()
+        # Include finite-difference corrections in the scaler's overflow check.
+        if implicit_corrections is not None:
+            scale = scaler.get_scale()
+            for p, corr in zip(self.arch_params, implicit_corrections):
+                if corr is None:
+                    continue
+                if p.grad is None:
+                    p.grad = corr.detach().to(p) * scale
+                else:
+                    p.grad.add_(corr.to(p.grad), alpha=scale)
         scaler.unscale_(self.arch_optimizer)
 
-        # Apply implicit arch gradient corrections (DARTS second-order term).
-        # These are pre-computed via finite differences in model-weight space and
-        # added directly to arch param gradients after unscaling.
-        if implicit_corrections is not None:
-            for p, corr in zip(self.arch_params, implicit_corrections):
-                if p.grad is not None and corr is not None:
-                    p.grad.add_(corr.to(p.grad.device, p.grad.dtype))
+        if self.arch_grad_ema_beta > 0.0:
+            # One overflowing gradient skips the entire optimizer update. Keep
+            # every EMA buffer at its last accepted step, including unseen edges.
+            finite = [p.grad.isfinite().all() for p in self.arch_params if p.grad is not None]
+            if finite and not torch.stack(finite).all():
+                return
 
         if gradient_balance_params is not None:
             from .darts_engine import compute_gradient_norm_balance
@@ -118,6 +127,7 @@ class BilevelOptimizer:
                 model_grads=[
                     p.grad for p in gradient_balance_params if p.grad is not None
                 ],
+                model_grad_scale=scaler.get_scale(),
                 warmup_epochs=gradient_balance_warmup,
                 epoch=gradient_balance_epoch,
             )

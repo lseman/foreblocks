@@ -24,6 +24,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from foreblocks.nn.attention.algorithms.linear.base import (
+    validate_head_dimensions,
     mask_padded_tokens,
     validate_key_padding_mask,
     validate_linear_attention_mask,
@@ -68,8 +69,7 @@ class GatedDeltaNetBackend(GatedDeltaExecutionMixin, nn.Module):
         pos_encoding_type: str = "sinusoidal",
     ):
         super().__init__()
-        if n_heads <= 0 or d_model % n_heads:
-            raise ValueError("n_heads must be positive and divide d_model")
+        validate_head_dimensions(d_model, n_heads, d_key, d_val)
 
         self.d_model = d_model
         self.h = n_heads
@@ -122,8 +122,9 @@ class GatedDeltaNetBackend(GatedDeltaExecutionMixin, nn.Module):
         # β: per-head scalar write strength
         self.beta_proj = nn.Linear(d_model, self.h, bias=True)
         # g: output gate, matched to value dim
-        self.g_down = nn.Linear(d_model, self.h * self.dv // 2, bias=False)
-        self.g_up = nn.Linear(self.h * self.dv // 2, self.h * self.dv, bias=False)
+        gate_width = max(1, self.h * self.dv // 2)
+        self.g_down = nn.Linear(d_model, gate_width, bias=False)
+        self.g_up = nn.Linear(gate_width, self.h * self.dv, bias=False)
 
         # ── Normalisation & dropout ────────────────────────────────────────
         self.h_rms = HeadRMSNorm(self.h, self.dv, eps=eps)
@@ -292,6 +293,9 @@ class GatedDeltaNetBackend(GatedDeltaExecutionMixin, nn.Module):
         device, dtype = x.device, x.dtype
         BH = B * self.h
 
+        if B == 0 or T == 0:
+            return self._empty_recurrent(x, state, v if skip_proj else None)
+
         # Project + (optional) short conv
         if skip_proj:
             # Oryx: use pre-projected K/V from shared projections.
@@ -397,6 +401,7 @@ class GatedDeltaNetBackend(GatedDeltaExecutionMixin, nn.Module):
                     self.h_rms.weight,
                     self.h_rms.eps,
                     gate_activation="sigmoid",
+                    promote_output=True,
                 )
             else:
                 out_h = self.h_rms(out_h)
@@ -433,8 +438,8 @@ class GatedDeltaNetBackend(GatedDeltaExecutionMixin, nn.Module):
         skip_gate_norm: bool = False,
     ) -> tuple[torch.Tensor, None, None]:
         B, Tq, D = query.shape
-        is_cross = (
-            key is not None and key is not query and key.data_ptr() != query.data_ptr()
+        is_cross = (key is not None and key is not query) or (
+            value is not None and value is not query
         )
         validate_linear_attention_mask(
             attn_mask,
@@ -468,8 +473,13 @@ class GatedDeltaNetBackend(GatedDeltaExecutionMixin, nn.Module):
             # each step - however for T_q != T_k this is ill-defined.
             # We fall back to: encode KV into a fixed state via a fast
             # summary pass, then decode with query.
+            memory = query if key is None else key
             y = self._cross_attention_approx(
-                query, key, value, key_padding_mask, write_rate=0.5
+                query,
+                memory,
+                memory if value is None else value,
+                key_padding_mask,
+                write_rate=0.5
             )
             return y, None, None
 
@@ -480,14 +490,15 @@ class GatedDeltaNetBackend(GatedDeltaExecutionMixin, nn.Module):
         # ── Incremental multi-step (carry state across calls) ─────────────
         if layer_state is not None:
             prev_s = layer_state.get("gdn_state", None)
+            conv_cache = layer_state.get("gdn_conv", {}).copy()
             y, next_s = self._forward_recurrent(
                 x,
                 prev_s,
                 skip_gate_norm=skip_gate_norm,
-                conv_cache=layer_state.setdefault("gdn_conv", {}),
+                conv_cache=conv_cache,
                 padding_mask=key_padding_mask,
             )
-            layer_state["gdn_state"] = next_s
+            layer_state.update(gdn_state=next_s, gdn_conv=conv_cache)
             return y, None, None
 
         # ── Standard full-sequence forward ────────────────────────────────

@@ -148,7 +148,7 @@ class ForecastingModel(nn.Module):
         self._direct_backbone_projection: nn.Module | None = None
 
         # Small cache for causal masks to avoid re-allocating every step
-        self._mask_cache: dict[tuple[int, torch.device], torch.Tensor] = {}
+        self.register_buffer("_cached_causal_mask", None, persistent=False)
 
         # === Decoder input/feedback projection bridges (if decoder exists) ===
         if self.decoder is not None:
@@ -728,14 +728,13 @@ class ForecastingModel(nn.Module):
 
     # --- mask cache helpers ---------------------------------------------------
     def _causal_mask(self, L: int, device: torch.device) -> torch.Tensor:
-        key = (L, device)
-        mask = self._mask_cache.get(key)
-        if mask is None or mask.device != device:
-            mask = torch.triu(
-                torch.ones(L, L, dtype=torch.bool, device=device), diagonal=1
-            )
-            self._mask_cache[key] = mask
-        return mask
+        mask = self._cached_causal_mask
+        if mask is None or mask.device != device or mask.size(0) < L or mask.is_inference():
+            with torch.inference_mode(False):
+                positions = torch.arange(L, device=device)
+                mask = positions[None, :] > positions[:, None]
+            self._cached_causal_mask = mask
+        return mask[:L, :L]
 
     # -------------------------------------------------------------------------
     # Forward (Public) — finalize exactly once here

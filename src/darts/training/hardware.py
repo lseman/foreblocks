@@ -32,16 +32,41 @@ class HardwareCostTable:
         self.cuda_peak_memory_bytes = 0
         self.entries: dict[tuple, OperationCost] = {}
 
+    @staticmethod
+    def _layout(modules):
+        storage_groups = {}
+        layout = []
+        for root in modules:
+            tensors = []
+            for name, tensor in (*root.named_parameters(), *root.named_buffers()):
+                storage = tensor.untyped_storage()
+                # Canonical indices preserve sharing across equivalent model instances.
+                group = storage_groups.setdefault(
+                    (tensor.device, storage.data_ptr()), len(storage_groups)
+                )
+                tensors.append((
+                    name, tuple(tensor.shape), tensor.stride(), tensor.dtype, tensor.device,
+                    tensor.storage_offset(), storage.nbytes(), group,
+                ))
+            layout.append((repr(root), tuple(tensors)))
+        return tuple(layout)
+
     def for_edge(self, edge: nn.Module) -> torch.Tensor:
         parameter = next(edge.parameters())
         device, dtype = parameter.device, parameter.dtype
+        autocast_dtype = (
+            torch.get_autocast_dtype(device.type)
+            if torch.is_autocast_enabled(device.type)
+            else None
+        )
         shape = (self.batch_size, edge.seq_length, edge.input_dim)
         rows = []
         for name, op in zip(edge.available_ops, edge.ops):
-            key = (str(device), dtype, shape, edge.latent_dim, name, type(op))
+            modules = (op, edge.output_proj)
+            layout = self._layout(modules)
+            key = (str(device), dtype, shape, edge.latent_dim, name, type(op), layout, autocast_dtype)
             if key not in self.entries:
                 x = torch.zeros(shape, device=device, dtype=dtype)
-                modules = (op, edge.output_proj)
                 modes = [(module, module.training) for root in modules for module in root.modules()]
                 try:
                     for root in modules:
@@ -61,6 +86,7 @@ class HardwareCostTable:
             {
                 "device": device,
                 "dtype": str(dtype),
+                "autocast_dtype": str(autocast_dtype) if autocast_dtype is not None else None,
                 "input_shape": list(shape),
                 "latent_dim": latent_dim,
                 "operation": name,
@@ -68,7 +94,7 @@ class HardwareCostTable:
                 "latency_ms": cost.latency_ms,
                 "memory_bytes": cost.memory_bytes,
             }
-            for (device, dtype, shape, latent_dim, name, module), cost in self.entries.items()
+            for (device, dtype, shape, latent_dim, name, module, _layout, autocast_dtype), cost in self.entries.items()
         ]
 
     @torch.inference_mode()
@@ -82,15 +108,21 @@ class HardwareCostTable:
         uses_projection = raw_output.size(-1) != edge.latent_dim
         output = edge._ensure_output_dim(raw_output)
         del raw_output
-        resident = sum(
-            tensor.numel() * tensor.element_size()
-            for tensor in (*op.parameters(), *op.buffers())
-        )
+        tensors = [*op.parameters(), *op.buffers()]
         if uses_projection:
-            resident += sum(p.numel() * p.element_size() for p in edge.output_proj.parameters())
-        temporary = 0 if output.data_ptr() == x.data_ptr() else (
-            output.numel() * output.element_size()
-        )
+            tensors.extend(edge.output_proj.parameters())
+            tensors.extend(edge.output_proj.buffers())
+        storages = {}
+        for tensor in tensors:
+            storage = tensor.untyped_storage()
+            storages[tensor.device, storage.data_ptr()] = storage.nbytes()
+        resident = sum(storages.values())
+        if device.type != "cuda":
+            storage = output.untyped_storage()
+            alias = (output.device, storage.data_ptr()) in storages or (
+                storage.data_ptr() == x.untyped_storage().data_ptr() and output.device == x.device
+            )
+            temporary = 0 if alias else storage.nbytes()
         del output
 
         times = []

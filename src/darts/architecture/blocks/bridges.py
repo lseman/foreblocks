@@ -9,10 +9,17 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from ...utils.tensors import architecture_weights
 from ..common.attention_math import (
+    _biased_kernel_weights,
+    _alibi_relative_bias,
     _make_alibi_slopes,
+    _cosine_unit_vector,
+    _scale_probsparse_values,
+    _probsparse_top_queries,
     _seasonal_relative_bias,
-    _sinusoidal_features,
+    _select_bias_rows,
+    _add_sinusoidal_positions,
 )
 from .positional import RotaryPositionalEncoding
 from .primitives import RMSNorm
@@ -62,22 +69,26 @@ class AttentionBridge(nn.Module):
         variant_gdas: bool = False,
     ):
         super().__init__()
-        resolved_modes = tuple(
-            str(mode).lower() for mode in (attention_modes or self.MODES)
-        )
+        candidates = self.MODES if attention_modes is None else attention_modes
+        resolved_modes = tuple(str(mode).lower() for mode in candidates)
         if not resolved_modes:
             raise ValueError("attention_modes must contain at least one mode")
+        unknown = set(resolved_modes).difference(self.MODES)
+        if unknown:
+            raise ValueError(f"Unsupported cross-attention modes: {sorted(unknown)}")
+        if len(set(resolved_modes)) != len(resolved_modes):
+            raise ValueError("attention_modes contains duplicate candidates")
         self.MODES = resolved_modes
         resolved_attention_type = str(attention_type).lower()
         resolved_position_mode = str(position_mode).lower()
-        assert resolved_attention_type in (*self.MODES, "auto"), (
-            "attention_type must be one of "
-            f"{(*self.MODES, 'auto')}, got {resolved_attention_type!r}"
-        )
-        assert resolved_position_mode in (*self.POSITION_MODES, "auto"), (
-            "position_mode must be one of "
-            f"{(*self.POSITION_MODES, 'auto')}, got {resolved_position_mode!r}"
-        )
+        if resolved_attention_type not in (*self.MODES, "auto"):
+            raise ValueError(
+                f"attention_type must be one of {(*self.MODES, 'auto')}, got {resolved_attention_type!r}"
+            )
+        if resolved_position_mode not in (*self.POSITION_MODES, "auto"):
+            raise ValueError(
+                f"position_mode must be one of {(*self.POSITION_MODES, 'auto')}, got {resolved_position_mode!r}"
+            )
         self.d_model = int(d_model)
         self.attention_type = resolved_attention_type
         self.searchable = resolved_attention_type == "auto"
@@ -122,6 +133,7 @@ class AttentionBridge(nn.Module):
         self.cos_log_scale = nn.Parameter(torch.tensor(math.log(self.head_dim**0.5)))
         # Deterministic generator for ProbSparse sampling.
         self._probsparse_gen = torch.Generator().manual_seed(0xC0FFEE)
+        self._eval_samples = None
 
     def set_temperature(self, temperature: float) -> None:
         self.temperature = max(float(temperature), 1e-3)
@@ -141,20 +153,7 @@ class AttentionBridge(nn.Module):
         """[B, H, L, hd] → [B, L, D]"""
         return x.transpose(1, 2).contiguous().reshape(B, L, self.d_model)
 
-    def _apply_rotary_pair(
-        self, q: torch.Tensor, k: torch.Tensor, q_len: int, k_len: int
-    ) -> tuple[torch.Tensor, torch.Tensor]:
-        cos_q, sin_q = self.rotary_emb.get_embeddings_for_length(q_len, q.device)
-        cos_k, sin_k = self.rotary_emb.get_embeddings_for_length(k_len, k.device)
-        q = self.rotary_emb.apply_rotary_pos_emb(
-            q, cos_q.to(dtype=q.dtype), sin_q.to(dtype=q.dtype)
-        )
-        k = self.rotary_emb.apply_rotary_pos_emb(
-            k, cos_k.to(dtype=k.dtype), sin_k.to(dtype=k.dtype)
-        )
-        return q, k
-
-    def _position_mix_weights(self) -> torch.Tensor:
+    def _position_mix_weights(self, tau=None, hard=None) -> torch.Tensor:
         """Soft (differentiable) weights over POSITION_MODES.
 
         When searchable + training, use Gumbel-Softmax (hard when
@@ -172,15 +171,10 @@ class AttentionBridge(nn.Module):
             )
             w[self.POSITION_MODES.index(resolved)] = 1.0
             return w
-        tau = max(float(self.temperature), 1e-3)
-        if self.training:
-            return F.gumbel_softmax(
-                self.position_alphas,
-                tau=tau,
-                hard=bool(self.variant_gdas),
-                dim=0,
-            )
-        return F.softmax(self.position_alphas / tau, dim=0)
+        tau = max(float(self.temperature if tau is None else tau), 1e-3)
+        return architecture_weights(
+            self.position_alphas, tau, sample=self.training, hard=self.variant_gdas if hard is None else hard,
+        )
 
     def get_position_mode_probs(self) -> torch.Tensor:
         if self.position_searchable and hasattr(self, "position_alphas"):
@@ -194,9 +188,9 @@ class AttentionBridge(nn.Module):
         return probs
 
     def resolve_position_mode(self) -> str:
-        probs = self.get_position_mode_probs()
-        idx = int(torch.argmax(probs).item())
-        return self.POSITION_MODES[idx]
+        if self.position_searchable:
+            return self.POSITION_MODES[int(self.position_alphas.argmax().item())]
+        return self.position_mode
 
     def freeze_position_mode(self, position_mode: str) -> None:
         resolved = str(position_mode).lower()
@@ -210,16 +204,12 @@ class AttentionBridge(nn.Module):
                 pass
 
     def _build_relative_bias(
-        self, position_mode: str, query_len: int, key_len: int, device, dtype
+        self, position_mode: str, query_len: int, key_len: int, device, dtype, query_rows=None, *, lag_offset=0
     ) -> torch.Tensor | None:
         if position_mode == "alibi":
-            q_pos = torch.arange(query_len, device=device, dtype=dtype).unsqueeze(1)
-            k_pos = torch.arange(key_len, device=device, dtype=dtype).unsqueeze(0)
-            rel = (q_pos - k_pos).abs()
-            slopes = self.alibi_slopes.to(device=device, dtype=dtype).reshape(
-                1, self.num_heads, 1, 1
+            return _alibi_relative_bias(
+                self.alibi_slopes, query_len, key_len, device=device, dtype=dtype, query_rows=query_rows, lag_offset=lag_offset
             )
-            return -slopes * rel.reshape(1, 1, query_len, key_len)
         if position_mode == "seasonal":
             return _seasonal_relative_bias(
                 query_len,
@@ -227,6 +217,7 @@ class AttentionBridge(nn.Module):
                 self.num_heads,
                 device=device,
                 dtype=dtype,
+                query_rows=query_rows, lag_offset=lag_offset,
             )
         return None
 
@@ -237,33 +228,19 @@ class AttentionBridge(nn.Module):
         position_mode: str,
         q_len: int,
         k_len: int,
+        *,
+        defer_bias: bool = False,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
         if position_mode == "rope":
-            return (*self._apply_rotary_pair(q, k, q_len, k_len), None)
+            return (*self.rotary_emb.apply_pair(q, k), None)
         if position_mode == "none":
             return q, k, None
         if position_mode == "seasonal":
-            pos_q = _sinusoidal_features(
-                q_len, self.head_dim, device=q.device, dtype=q.dtype
-            ).reshape(1, 1, q_len, self.head_dim)
-            pos_k = _sinusoidal_features(
-                k_len, self.head_dim, device=k.device, dtype=k.dtype
-            ).reshape(1, 1, k_len, self.head_dim)
-            scale = self.positional_scale.to(dtype=q.dtype)
-            q = q + scale * pos_q
-            k = k + scale * pos_k
-            return (
-                q,
-                k,
-                self._build_relative_bias(
-                    position_mode, q_len, k_len, q.device, q.dtype
-                ),
-            )
-        return (
-            q,
-            k,
-            self._build_relative_bias(position_mode, q_len, k_len, q.device, q.dtype),
+            q, k = _add_sinusoidal_positions(q, k, self.positional_scale)
+        bias = None if defer_bias else self._build_relative_bias(
+            position_mode, q_len, k_len, q.device, q.dtype
         )
+        return q, k, bias
 
     # ---- vanilla SDP --------------------------------------------------
 
@@ -298,6 +275,21 @@ class AttentionBridge(nn.Module):
     def _elu_feature(x: torch.Tensor) -> torch.Tensor:
         return F.elu(x) + 1.0
 
+    @staticmethod
+    def _kernel_average(q_f, k_f, values):
+        # Factor out channel magnitudes before summing over source tokens.
+        # The detached scale cancels algebraically in the weighted average.
+        scale = None
+        if values.dtype != torch.float16 and values.size(2):
+            scale = values.detach().abs().amax(dim=2, keepdim=True).clamp_min(1)
+        values = values.to(q_f.dtype)
+        if scale is not None:
+            values = values / scale
+        kv = torch.einsum("bhtd,bhtv->bhdv", k_f, values)
+        denom = torch.einsum("bhtd,bhd->bht", q_f, k_f.sum(dim=2)).clamp_min(1e-6)
+        out = torch.einsum("bhtd,bhdv->bhtv", q_f, kv) / denom.unsqueeze(-1)
+        return out if scale is None else out * scale
+
     def _linear(
         self,
         q: torch.Tensor,
@@ -311,17 +303,36 @@ class AttentionBridge(nn.Module):
         q = self._reshape(q, B, L_dec)
         k = self._reshape(k, B, L_enc)
         v = self._reshape(v, B, L_enc)
-        q_f = self._elu_feature(q * self.scale)
-        k_f = self._elu_feature(k)
-        kv = torch.einsum("bhtd,bhtv->bhdv", k_f, v)
-        k_sum = k_f.sum(dim=2)
-        denom = torch.einsum("bhtd,bhd->bht", q_f, k_sum).clamp_min(1e-6)
-        out = torch.einsum("bhtd,bhdv->bhtv", q_f, kv) / denom.unsqueeze(-1)
+        dtype = torch.promote_types(q.dtype, torch.float32)
+        with torch.autocast(device_type=q.device.type, enabled=False):
+            q_f = self._elu_feature(q.to(dtype) * self.scale)
+            k_f = self._elu_feature(k.to(dtype))
+            if bias is None:
+                out = self._kernel_average(q_f, k_f, v)
+            else:
+                scores = q_f @ k_f.transpose(-1, -2)
+                out = _biased_kernel_weights(scores, bias) @ v.to(dtype)
+        out = out.to(v.dtype)
         if self.training and self.dropout_p > 0:
             out = F.dropout(out, p=self.dropout_p)
         return self._merge(out, B, L_dec)
 
     # ---- Informer ProbSparse -----------------------------------------
+
+    def _sample_encoder_keys(self, length, count, device):
+        generator = self._probsparse_gen
+        if self.training:
+            return torch.randperm(length, generator=generator, device="cpu")[:count].to(device)
+
+        key = (generator.initial_seed(), length, count, device)
+        cached = self._eval_samples
+        if cached is None or cached[0] != key:
+            # Validation uses the seed independently of the training generator's state.
+            generator = torch.Generator().manual_seed(key[0])
+            permutation = torch.randperm(length, generator=generator, device="cpu")
+            cached = (key, permutation[:count].to(device, copy=True))
+            self._eval_samples = cached
+        return cached[1]
 
     def _probsparse(
         self,
@@ -332,51 +343,58 @@ class AttentionBridge(nn.Module):
         L_dec: int,
         L_enc: int,
         bias: torch.Tensor | None = None,
+        *,
+        deferred_mode: str | None = None,
     ) -> torch.Tensor:
+        c = self.PROBSPARSE_C
+        n_top = min(L_dec, max(1, int(c * math.log(L_dec + 1))))
+        # A shared mean cannot represent a different set of allowed keys per query.
+        # With a single key, dropout-free exact attention also returns the
+        # sole value. During dropout training only selected rows are dropped.
+        sole_value = L_enc == 1 and (not self.training or self.dropout_p == 0)
+        if n_top == L_dec or L_enc == 0 or sole_value or (bias is not None and bias.dtype == torch.bool):
+            if bias is None and deferred_mode is not None:
+                bias = self._build_relative_bias(deferred_mode, L_dec, L_enc, q.device, q.dtype)
+            return self._sdp(q, k, v, B, L_dec, L_enc, bias)
         q = self._reshape(q, B, L_dec)  # [B, H, L_dec, hd]
         k = self._reshape(k, B, L_enc)  # [B, H, L_enc, hd]
         v = self._reshape(v, B, L_enc)  # [B, H, L_enc, hd]
 
-        c = self.PROBSPARSE_C
-        n_top = min(L_dec, max(1, int(c * math.log(L_dec + 1))))
         n_sample = min(L_enc, max(1, int(c * math.log(L_enc + 1))))
 
-        # Deterministic sampling: reduces variance in alpha gradients during
-        # DARTS search; Informer itself uses fresh randomness per step.
-        cpu_idx = torch.randperm(L_enc, generator=self._probsparse_gen)[:n_sample]
-        sample_idx = cpu_idx.to(q.device)
-        k_sample = k[:, :, sample_idx, :]  # [B, H, n_sample, hd]
-
-        # Sparsity measure M  (max - mean over sampled keys)
-        q_scores = (
-            torch.matmul(q, k_sample.transpose(-2, -1)) * self.scale
-        )  # [B,H,L_dec,n_s]
-        M = q_scores.amax(dim=-1) - q_scores.mean(dim=-1)  # [B, H, L_dec]
-
-        # Select top-u query positions
-        top_idx = M.topk(n_top, dim=-1).indices  # [B, H, n_top]
+        with torch.no_grad(), torch.autocast(device_type=q.device.type, enabled=False):
+            k_sample = k
+            if n_sample < L_enc:
+                sample_idx = self._sample_encoder_keys(L_enc, n_sample, q.device)
+                k_sample = k[:, :, sample_idx, :]
+            top_idx = _probsparse_top_queries(q, k_sample, n_top)  # [B, H, n_top]
 
         # Lazy fill: initialise output as mean(V) broadcast to query shape
+        v, value_scale = _scale_probsparse_values(v)
         v_mean = v.mean(dim=2, keepdim=True).expand(
             B, self.num_heads, L_dec, self.head_dim
         )
-        out = v_mean.clone()
+        # Store the lazy fill in decoder layout so merging heads is a view.
+        out = v_mean.transpose(1, 2).clone(memory_format=torch.contiguous_format)
+        out = out.transpose(1, 2)
 
         # Full attention for top-u queries only
         idx_exp = top_idx.unsqueeze(-1).expand(-1, -1, -1, self.head_dim)
         q_top = q.gather(2, idx_exp)  # [B, H, n_top, hd]
-        scores_top = torch.matmul(q_top, k.transpose(-2, -1)) * self.scale
-        if bias is not None:
-            bias_expanded = bias.expand(B, -1, -1, -1)
-            pos_bias_top = bias_expanded.gather(
-                2, top_idx.unsqueeze(-1).expand(-1, -1, -1, L_enc)
+        top_bias = None
+        if deferred_mode is not None:
+            top_bias = self._build_relative_bias(
+                deferred_mode, L_dec, L_enc, q.device, q.dtype, query_rows=top_idx
             )
-            scores_top = scores_top + pos_bias_top
-        attn_top = F.softmax(scores_top, dim=-1)
-        if self.training and self.dropout_p > 0:
-            attn_top = F.dropout(attn_top, p=self.dropout_p)
-        out_top = torch.matmul(attn_top, v)  # [B, H, n_top, hd]
+        elif bias is not None:
+            top_bias = _select_bias_rows(bias, top_idx, L_enc)
+        out_top = F.scaled_dot_product_attention(
+            q_top, k, v, attn_mask=top_bias, scale=self.scale,
+            dropout_p=self.dropout_p if self.training else 0.0,
+        )
         out.scatter_(2, idx_exp, out_top)
+        if value_scale is not None:
+            out = out * value_scale
 
         return self._merge(out, B, L_dec)
 
@@ -398,27 +416,24 @@ class AttentionBridge(nn.Module):
         q = self._reshape(q, B, L_dec)
         k = self._reshape(k, B, L_enc)
         v = self._reshape(v, B, L_enc)
-        scale = torch.exp(self.cos_log_scale)
-        qn = F.normalize(q, p=2, dim=-1)
-        kn = F.normalize(k, p=2, dim=-1)
+        dtype = torch.promote_types(q.dtype, torch.float32)
+        qn = _cosine_unit_vector(q)
+        kn = _cosine_unit_vector(k)
 
         if bias is not None:
-            scores = torch.matmul(qn, kn.transpose(-2, -1)) * scale + bias
-            attn = F.softmax(scores, dim=-1)
-            attn = torch.nan_to_num(attn, nan=1.0 / float(max(L_enc, 1)))
-            if self.training and self.dropout_p > 0:
-                attn = F.dropout(attn, p=self.dropout_p)
-            out = torch.matmul(attn, v)
+            scaled_q = qn * self.cos_log_scale.to(dtype).clamp_max(math.log(100.0)).exp()
+            out = F.scaled_dot_product_attention(
+                scaled_q.to(v.dtype), kn.to(v.dtype), v, attn_mask=bias,
+                dropout_p=self.dropout_p if self.training else 0.0, scale=1.0,
+            )
             return self._merge(out, B, L_dec)
 
-        # Linear-time path (CosFormer-style): ReLU on unit-norm features is a
-        # non-negative kernel that preserves cosine similarity structure.
-        q_f = F.relu(qn) + 1e-6
-        k_f = F.relu(kn) + 1e-6
-        kv = torch.einsum("bhtd,bhtv->bhdv", k_f, v)
-        k_sum = k_f.sum(dim=2)
-        denom = torch.einsum("bhtd,bhd->bht", q_f, k_sum).clamp_min(1e-6)
-        out = torch.einsum("bhtd,bhdv->bhtv", q_f, kv) / denom.unsqueeze(-1)
+        # Small positive features can underflow when multiplied in half precision.
+        with torch.autocast(device_type=q.device.type, enabled=False):
+            q_f = F.relu(qn) + 1e-6
+            k_f = F.relu(kn) + 1e-6
+            out = self._kernel_average(q_f, k_f, v)
+        out = out.to(v.dtype)
         if self.training and self.dropout_p > 0:
             out = F.dropout(out, p=self.dropout_p)
         return self._merge(out, B, L_dec)
@@ -434,46 +449,47 @@ class AttentionBridge(nn.Module):
         L_dec: int,
         L_enc: int,
         bias: torch.Tensor | None = None,
+        *, deferred_mode: str | None = None,
     ) -> torch.Tensor:
-        q = self._reshape(q, B, L_dec)
-        k = self._reshape(k, B, L_enc)
-        v = self._reshape(v, B, L_enc)
-
-        W = max(4, int(L_enc * self.LOCAL_WINDOW_RATIO))
-
-        # For each decoder position i, find the aligned encoder centre
-        dec_pos = torch.arange(L_dec, device=q.device, dtype=torch.float32)
-        enc_center = (
-            (dec_pos * (L_enc / max(L_dec, 1))).long().clamp(0, L_enc - 1)
-        )  # [L_dec]
-
-        enc_pos = torch.arange(L_enc, device=q.device)  # [L_enc]
-        half = W // 2
-        lo = (enc_center.unsqueeze(1) - half).clamp(0, L_enc - 1)  # [L_dec, 1]
-        hi = (enc_center.unsqueeze(1) + half).clamp(0, L_enc - 1)  # [L_dec, 1]
-        window_mask = (enc_pos.unsqueeze(0) >= lo) & (
-            enc_pos.unsqueeze(0) <= hi
-        )  # [L_dec, L_enc]
-
-        scores = torch.matmul(q, k.transpose(-2, -1)) * self.scale  # [B,H,L_dec,L_enc]
+        half = max(4, int(L_enc * self.LOCAL_WINDOW_RATIO)) // 2
+        if L_dec == 0 or half >= L_enc - 1:
+            # Every decoder window covers the entire encoder. A single SDPA
+            # call also lets the unmasked case use the fused CUDA kernel.
+            if bias is None and deferred_mode is not None:
+                bias = self._build_relative_bias(deferred_mode, L_dec, L_enc, q.device, q.dtype)
+            return self._sdp(q, k, v, B, L_dec, L_enc, bias)
         if bias is not None:
-            scores = scores + bias
-        scores = scores.masked_fill(
-            ~window_mask.unsqueeze(0).unsqueeze(0), float("-inf")
-        )
-        attn = F.softmax(scores, dim=-1)
-        # Rows that are fully masked → NaN; replace with uniform attention
-        attn = torch.nan_to_num(attn, nan=1.0 / L_enc)
-        if self.training and self.dropout_p > 0:
-            attn = F.dropout(attn, p=self.dropout_p)
-        out = torch.matmul(attn, v)
-        return self._merge(out, B, L_dec)
+            bias = bias.expand(*bias.shape[:-2], L_dec, L_enc)
+
+        # Only score encoder positions reachable by this block of queries.
+        blocks = []
+        for start in range(0, L_dec, 64):
+            end = min(start + 64, L_dec)
+            left = max(0, start * L_enc // L_dec - half)
+            right = min(L_enc, (end - 1) * L_enc // L_dec + half + 1)
+            centers = torch.arange(start, end, device=q.device) * L_enc // L_dec
+            keys = torch.arange(left, right, device=q.device)
+            mask = (centers[:, None] - keys).abs() <= half
+            local_bias = None
+            if bias is not None:
+                local_bias = bias[..., start:end, left:right]
+            elif deferred_mode is not None:
+                local_bias = self._build_relative_bias(
+                    deferred_mode, end - start, right - left, q.device, q.dtype,
+                    lag_offset=left - start,
+                )
+            if local_bias is not None:
+                mask = (local_bias & mask if local_bias.dtype == torch.bool
+                        else local_bias.masked_fill(~mask, -torch.inf))
+            blocks.append(self._sdp(q[:, start:end], k[:, left:right], v[:, left:right],
+                                    B, end - start, right - left, mask))
+        return blocks[0] if len(blocks) == 1 else torch.cat(blocks, dim=1)
 
     # ------------------------------------------------------------------
     # Forward
     # ------------------------------------------------------------------
 
-    def _attn_mix_weights(self, tau: float | None = None) -> torch.Tensor:
+    def _attn_mix_weights(self, tau: float | None = None, hard: bool | None = None) -> torch.Tensor:
         """Soft weights over MODES; honours ``variant_gdas``.
 
         ``tau`` defaults to ``self.temperature``; pass an explicit value to
@@ -483,14 +499,9 @@ class AttentionBridge(nn.Module):
             float(tau if tau is not None else self.temperature),
             1e-3,
         )
-        if self.training:
-            return F.gumbel_softmax(
-                self.attn_alphas,
-                tau=eff_tau,
-                hard=bool(self.variant_gdas),
-                dim=0,
-            )
-        return F.softmax(self.attn_alphas / eff_tau, dim=0)
+        return architecture_weights(
+            self.attn_alphas, eff_tau, sample=self.training, hard=self.variant_gdas if hard is None else hard,
+        )
 
     def forward(
         self,
@@ -501,57 +512,13 @@ class AttentionBridge(nn.Module):
         variant_gdas: bool | None = None,
     ) -> torch.Tensor:
         source = encoder_output if encoder_output is not None else encoder_context
-        if source is None:
+        if source is None or (not self.searchable and self.attention_type == "none"):
             return decoder_hidden
         if source.dim() == 2:
             source = source.unsqueeze(1)
 
         B, L_dec, _ = decoder_hidden.shape
         L_enc = source.size(1)
-
-        q = self.q_proj(decoder_hidden)
-        k = self.k_proj(source)
-        v = self.v_proj(source)
-
-        # Position-mode selection: argmax(weights) with straight-through
-        # gradient via weights[idx]. Fixes the bug where position_alphas
-        # received no gradient signal.
-        pos_weights = self._position_mix_weights()
-        pos_idx = int(torch.argmax(pos_weights.detach()).item())
-        position_mode = self.POSITION_MODES[pos_idx]
-        pos_scalar = pos_weights[pos_idx] if self.position_searchable else None
-
-        _kernels = {
-            "sdp": self._sdp,
-            "linear": self._linear,
-            "probsparse": self._probsparse,
-            "cosine": self._cosine,
-            "local": self._local,
-        }
-
-        def _apply(mode: str) -> torch.Tensor:
-            if mode == "none":
-                return decoder_hidden
-            q_heads = self._reshape(q, B, L_dec)
-            k_heads = self._reshape(k, B, L_enc)
-            q_pos, k_pos, position_bias = self._apply_position_mode(
-                q_heads, k_heads, position_mode, L_dec, L_enc
-            )
-            raw = _kernels[mode](
-                self._merge(q_pos, B, L_dec),
-                self._merge(k_pos, B, L_enc),
-                v,
-                B,
-                L_dec,
-                L_enc,
-                position_bias,
-            )
-            if pos_scalar is not None:
-                raw = pos_scalar * raw
-            return self.norm(decoder_hidden + self.out_proj(raw))
-
-        if not self.searchable:
-            return _apply(self.attention_type)
 
         # Resolve effective temperature / single-path: explicit call arg wins
         # over module state (set via set_temperature / set_variant_gdas).
@@ -564,15 +531,80 @@ class AttentionBridge(nn.Module):
             bool(variant_gdas) if variant_gdas is not None else bool(self.variant_gdas)
         )
 
+        position_mode = self.position_mode
+        pos_scalar = None
+        hard_position = not self.training and eff_single
+        if self.position_searchable and hard_position and not torch.is_grad_enabled():
+            position_mode = self.resolve_position_mode()
+        elif self.position_searchable:
+            pos_weights = self._position_mix_weights(eff_tau, eff_single)
+            scores = pos_weights if self.training else self.position_alphas
+            pos_idx = int(scores.detach().argmax().item())
+            position_mode = self.POSITION_MODES[pos_idx]
+            pos_scalar = pos_weights[pos_idx]
+            if hard_position:
+                pos_scalar = 1 + (pos_scalar - pos_scalar.detach())
+
+        if (
+            L_enc == 1 and (not self.training or self.dropout_p == 0) and not torch.is_grad_enabled()
+            and not self.searchable and self.attention_type in ("sdp", "local", "probsparse")
+            and source.shape == (B, 1, self.d_model) and decoder_hidden.size(-1) == self.d_model
+        ):
+            # A singleton softmax and the ProbSparse mean both return the sole value.
+            value = self.v_proj(source)
+            if pos_scalar is not None:
+                value = pos_scalar * value
+            return self.norm(decoder_hidden + self.out_proj(value))
+
+        _kernels = {
+            "sdp": self._sdp,
+            "linear": self._linear,
+            "probsparse": self._probsparse,
+            "cosine": self._cosine,
+            "local": self._local,
+        }
+
+        positioned_inputs = None
+
+        def _apply(mode: str) -> torch.Tensor:
+            nonlocal positioned_inputs
+            if mode == "none":
+                return decoder_hidden
+            defer_bias = (
+                mode in ("probsparse", "local") and position_mode in ("alibi", "seasonal")
+                and (not self.searchable or (self.training and eff_single))
+            )
+            if positioned_inputs is None:
+                q = self.q_proj(decoder_hidden)
+                k = self.k_proj(source)
+                v = self.v_proj(source)
+                q_pos, k_pos, bias = self._apply_position_mode(
+                    self._reshape(q, B, L_dec), self._reshape(k, B, L_enc),
+                    position_mode, L_dec, L_enc, defer_bias=defer_bias,
+                )
+                positioned_inputs = (
+                    self._merge(q_pos, B, L_dec), self._merge(k_pos, B, L_enc), v, bias
+                )
+            q_pos, k_pos, v, bias = positioned_inputs
+            if defer_bias:
+                raw = _kernels[mode](q_pos, k_pos, v, B, L_dec, L_enc, deferred_mode=position_mode)
+            else:
+                raw = _kernels[mode](q_pos, k_pos, v, B, L_dec, L_enc, bias)
+            if pos_scalar is not None:
+                raw = pos_scalar * raw
+            return self.norm(decoder_hidden + self.out_proj(raw))
+
+        if not self.searchable:
+            return _apply(self.attention_type)
+
+        weights = self._attn_mix_weights(eff_tau, eff_single)
         if self.training and eff_single:
             # Single path (GDAS-style): only the argmax kernel runs, cutting
             # peak memory and FLOPs ~6x across all MODES. Gradient reaches the
             # alphas via the weights[idx] multiplier (straight-through).
-            weights = F.gumbel_softmax(self.attn_alphas, tau=eff_tau, hard=True, dim=0)
             idx = int(weights.argmax().item())
             return weights[idx] * _apply(self.MODES[idx])
 
-        weights = self._attn_mix_weights(eff_tau)
         return sum(weights[i] * _apply(self.MODES[i]) for i in range(len(self.MODES)))
 
 
@@ -607,6 +639,29 @@ class LearnedPoolingBridge(nn.Module):
         if encoder_output.dim() == 2:
             encoder_output = encoder_output.unsqueeze(1)
         batch_size = encoder_output.size(0)
-        queries = self.queries.expand(batch_size, -1, -1)
-        memory, _ = self.attn(queries, encoder_output, encoder_output)
+        source_length = encoder_output.size(1)
+        head_dim = self.dim // self.num_heads
+        # Learned queries are shared across examples. Project them once.
+        weights = self.attn.in_proj_weight
+        if source_length == 1 and (not self.attn.training or self.attn.dropout == 0):
+            # Every query assigns unit weight to the sole encoder value.
+            value = F.linear(encoder_output, weights[2 * self.dim:])
+            if torch.is_grad_enabled():
+                # Keep the learned queries in the graph with their exact zero
+                # gradient. Expand before projection to preserve its backward
+                # accumulation in mixed precision.
+                value = value + self.queries[:, :0].sum().to(value.dtype)
+                value = value.expand(-1, self.num_queries, -1)
+                return self.norm(self.attn.out_proj(value))
+            memory = self.norm(self.attn.out_proj(value))
+            return memory.expand(-1, self.num_queries, -1).contiguous()
+        query = F.linear(self.queries, weights[:self.dim])
+        query = query.reshape(1, self.num_queries, self.num_heads, head_dim).transpose(1, 2)
+        kv = F.linear(encoder_output, weights[self.dim:])
+        key, value = kv.reshape(batch_size, source_length, 2, self.num_heads, head_dim).unbind(2)
+        pooled = F.scaled_dot_product_attention(
+            query.expand(batch_size, -1, -1, -1), key.transpose(1, 2), value.transpose(1, 2),
+            dropout_p=self.attn.dropout if self.attn.training else 0.0,
+        )
+        memory = self.attn.out_proj(pooled.transpose(1, 2).reshape(batch_size, self.num_queries, self.dim))
         return self.norm(memory)

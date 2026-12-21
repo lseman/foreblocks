@@ -32,6 +32,19 @@ except Exception:  # pragma: no cover
 if HAS_TRITON:
 
     @triton.jit
+    def _normalize_gate_rows(x, width: tl.constexpr, eps: tl.constexpr, wide: tl.constexpr):
+        if wide:
+            peak = tl.maximum(tl.max(tl.abs(x), -1), 1.0)
+            unit = tl.div_rn(x, tl.expand_dims(peak, -1))
+            variance = tl.sum(unit * unit, -1) / width
+            inv = tl.rsqrt(variance + eps / peak / peak)
+        else:
+            peak = tl.full(x.shape[:-1], 1.0, tl.float32)
+            unit = x
+            inv = tl.rsqrt(tl.sum(x * x, -1) / width + eps)
+        return unit * tl.expand_dims(inv, -1), inv, peak
+
+    @triton.jit
     def _rmsnorm_sigmoid_gate_kernel(
         X,
         G,
@@ -55,9 +68,11 @@ if HAS_TRITON:
             g = tl.sigmoid(g)
         elif ACTIVATION == "silu":
             g = g * tl.sigmoid(g)
+        if G.dtype.element_ty != X.dtype.element_ty:
+            g = g.to(G.dtype.element_ty).to(tl.float32)
         w = tl.load(W + h * N + offs, mask=mask, other=0.0).to(tl.float32)
-        var = tl.sum(x * x, axis=0) / N
-        y = x * tl.rsqrt(var + eps) * w * g
+        normalized, _, _ = _normalize_gate_rows(x, N, eps, X.dtype.element_ty != tl.float16)
+        y = normalized * w * g
         tl.store(OUT + row * N + offs, y, mask=mask)
 
     @triton.jit
@@ -102,19 +117,26 @@ if HAS_TRITON:
             else:
                 sig = tl.sigmoid(raw)
                 if ACTIVATION == "sigmoid":
+                    if G.dtype.element_ty != X.dtype.element_ty:
+                        sig = sig.to(G.dtype.element_ty).to(tl.float32)
                     gate = sig
                     derivative = sig * (1 - sig)
                 else:
                     gate = raw * sig
                     derivative = sig * (1 + raw * (1 - sig))
-            rms = tl.rsqrt(tl.sum(x * x, 1) / D + EPS)
+            if G.dtype.element_ty != X.dtype.element_ty:
+                gate = gate.to(G.dtype.element_ty).to(tl.float32)
+            normalized, inv, peak = _normalize_gate_rows(x, D, EPS, X.dtype.element_ty != tl.float16)
             scaled = dy * weight[None, :] * gate
-            projection = tl.sum(scaled * x, 1) / D
-            dx = rms[:, None] * (scaled - x * (rms * rms * projection)[:, None])
-            dg = dy * x * rms[:, None] * weight[None, :] * derivative
+            projection = tl.sum(scaled * normalized, 1) / D
+            dx = tl.div_rn((scaled - normalized * projection[:, None]) * inv[:, None], peak[:, None])
+            dg = dy * (normalized * weight[None, :])
+            if G.dtype.element_ty != X.dtype.element_ty:
+                dg = dg.to(G.dtype.element_ty).to(tl.float32)
+            dg *= derivative
             tl.store(DX + offsets, dx, mask)
             tl.store(DG + offsets, dg, mask)
-            dw += tl.sum(tl.where(mask, dy * x * rms[:, None] * gate, 0.0), 0)
+            dw += tl.sum(tl.where(mask, dy * normalized * gate, 0.0), 0)
         tl.store(DW + (head * GROUPS + group) * D + cols, dw, cols < D)
 
 
@@ -131,7 +153,11 @@ def can_use_fused_rmsnorm_sigmoid_gate(
         return False
     if x.dtype not in (torch.float16, torch.bfloat16, torch.float32):
         return False
-    if gate.dtype != x.dtype:
+    # Under autocast the recurrence can stay FP32 while the gate projection
+    # produces FP16 or BF16 logits. Both kernel loads accumulate in FP32.
+    if gate.dtype != x.dtype and not (
+        x.dtype == torch.float32 and gate.dtype in (torch.float16, torch.bfloat16)
+    ):
         return False
     if x.shape != gate.shape or x.ndim != 4:
         return False
@@ -150,16 +176,12 @@ def _gate_forward(
     x: torch.Tensor,
     gate: torch.Tensor,
     weight: torch.Tensor,
-    eps: float = 1e-6,
-    gate_activation: str = "identity",
+    eps: float,
+    gate_activation: str,
+    output_dtype: torch.dtype,
 ) -> torch.Tensor:
-    if not can_use_fused_rmsnorm_sigmoid_gate(x, gate, weight):
-        raise RuntimeError("fused_rmsnorm_sigmoid_gate is not available")
-    x = x.contiguous()
-    gate = gate.contiguous()
-    weight = weight.contiguous()
     B, H, T, D = x.shape
-    out = torch.empty_like(x)
+    out = torch.empty_like(x, dtype=output_dtype)
     block_n = min(65536 // x.element_size(), triton.next_power_of_2(D))
     num_warps = min(max(block_n // 256, 1), 8)
     grid = (B * H * T,)
@@ -181,12 +203,12 @@ def _gate_forward(
 
 class _RMSNormGateFunction(torch.autograd.Function):
     @staticmethod
-    def forward(ctx, x, gate, weight, eps, gate_activation):
+    def forward(ctx, x, gate, weight, eps, gate_activation, output_dtype):
         x, gate, weight = x.contiguous(), gate.contiguous(), weight.contiguous()
         ctx.save_for_backward(x, gate, weight)
         ctx.eps = eps
         ctx.gate_activation = gate_activation
-        return _gate_forward(x, gate, weight, eps, gate_activation)
+        return _gate_forward(x, gate, weight, eps, gate_activation, output_dtype)
 
     @staticmethod
     def backward(ctx, grad_out):
@@ -217,7 +239,7 @@ class _RMSNormGateFunction(torch.autograd.Function):
             triton.next_power_of_2(D),
             ctx.gate_activation,
         )
-        return dx, dg, partial.sum(1).to(weight.dtype), None, None
+        return dx, dg, partial.sum(1).to(weight.dtype), None, None, None
 
 
 @torch.compiler.disable
@@ -228,17 +250,20 @@ def fused_rmsnorm_sigmoid_gate(
     eps: float = 1e-6,
     *,
     gate_activation: str = "identity",
+    promote_output: bool = False,
 ) -> torch.Tensor:
     """RMSNorm(x) * weight * gate, with optional fused gate activation.
 
     The default preserves the legacy preactivated-gate API. Pass ``sigmoid``
     or ``silu`` for raw gate logits. All three tensor inputs support autograd.
+    Set promote_output to use the common dtype of activations and weights.
     """
     if gate_activation not in {"identity", "sigmoid", "silu"}:
         raise ValueError("gate_activation must be identity, sigmoid, or silu")
     if not can_use_fused_rmsnorm_sigmoid_gate(x, gate, weight):
         raise RuntimeError("fused_rmsnorm_sigmoid_gate is not available")
-    return _RMSNormGateFunction.apply(x, gate, weight, eps, gate_activation)
+    dtype = torch.promote_types(x.dtype, weight.dtype) if promote_output else x.dtype
+    return _RMSNormGateFunction.apply(x, gate, weight, eps, gate_activation, dtype)
 
 
 __all__ = [

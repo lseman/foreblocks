@@ -129,57 +129,29 @@ def _prepare_cos_sin_batch(
     seqlen_offsets: Tensor | None,
     max_seqlen: int | None,
     device: torch.device,
-) -> tuple[Tensor, Tensor]:
-    if cos.dim() == 2:
-        # cos/sin: (seqlen_rotary, rotary_dim/2)
-        if max_seqlen is None:
-            if seqlen_offsets is None:
-                max_seqlen = seqlen
-            else:
-                max_seqlen = seqlen + int(seqlen_offsets.max().item())
-        cos = cos[:max_seqlen]
-        sin = sin[:max_seqlen]
+) -> tuple[Tensor, Tensor, Tensor | None]:
+    shared = cos.dim() == 2
+    if shared:
+        if max_seqlen is not None:
+            cos, sin = cos[:max_seqlen], sin[:max_seqlen]
+    elif cos.dim() != 3:
+        raise ValueError("rotary tables must be shared or batched")
+    if cos.shape != sin.shape or (not shared and cos.size(0) != batch) or cos.size(-1) * 2 != ro_dim:
+        raise ValueError("rotary table shapes must match the batch and rotary dimension")
+    if seqlen_offsets is None:
+        return cos[..., :seqlen, :], sin[..., :seqlen, :], None
 
-        if seqlen_offsets is not None:
-            # (batch, seqlen) offsets → per-position indices
-            positions = torch.arange(seqlen, device=device)  # (seqlen,)
-            indices = seqlen_offsets.unsqueeze(1) + positions.unsqueeze(
-                0
-            )  # (batch, seqlen)
-            cos = cos[indices]  # (batch, seqlen, d/2)
-            sin = sin[indices]
-        else:
-            cos = cos[:seqlen].unsqueeze(0).expand(batch, -1, -1)
-            sin = sin[:seqlen].unsqueeze(0).expand(batch, -1, -1)
-
-    elif cos.dim() == 3:
-        # cos/sin: (batch, seqlen_rotary, rotary_dim/2)
-        assert cos.shape[0] == batch and sin.shape[0] == batch
-        assert cos.shape[2] * 2 == ro_dim
-
-        if seqlen_offsets is not None:
-            positions = torch.arange(seqlen, device=device)
-            indices = seqlen_offsets.unsqueeze(1) + positions.unsqueeze(0)
-            cos = torch.gather(
-                cos,
-                1,
-                indices.unsqueeze(-1).expand(-1, -1, cos.shape[-1]),
-            )
-            sin = torch.gather(
-                sin,
-                1,
-                indices.unsqueeze(-1).expand(-1, -1, sin.shape[-1]),
-            )
-        else:
-            cos = cos[:, :seqlen]
-            sin = sin[:, :seqlen]
-    else:
-        raise ValueError(
-            "cos and sin must be (seqlen_rotary, rotary_dim/2) or "
-            "(batch, seqlen_rotary, rotary_dim/2)"
-        )
-
-    return cos, sin
+    indices = seqlen_offsets[:, None] + torch.arange(seqlen, device=device)
+    length = cos.size(-2)
+    valid = (indices >= 0) & (indices < length)
+    if length == 0:
+        shape = (batch, seqlen, ro_dim // 2)
+        return cos.sum().expand(shape), sin.sum().expand(shape), valid
+    indices = indices.clamp(0, length - 1)
+    if shared:
+        return cos[indices], sin[indices], valid
+    indices = indices.unsqueeze(-1).expand(-1, -1, ro_dim // 2)
+    return cos.gather(1, indices), sin.gather(1, indices), valid
 
 
 def _apply_rotary_batch(
@@ -196,6 +168,15 @@ def _apply_rotary_batch(
     batch, seqlen, nheads, headdim = x.shape
     device = x.device
 
+    if cos.ndim not in (2, 3) or sin.shape != cos.shape:
+        raise ValueError("rotary tables must have matching shared or batched shapes")
+    if cos.ndim == 3 and cos.size(0) != batch:
+        raise ValueError("rotary table batch must match the input batch")
+    if isinstance(seqlen_offsets, int):
+        end = seqlen_offsets + seqlen
+        if seqlen_offsets < 0 or end > cos.size(-2):
+            raise ValueError("rotary position range exceeds the cached sequence")
+
     if cos.dim() == 2:
         if (
             x.is_cuda
@@ -205,6 +186,7 @@ def _apply_rotary_batch(
             and sin.is_cuda
             and x.dtype == cos.dtype
             and x.dtype == sin.dtype
+            and not (torch.is_grad_enabled() and (cos.requires_grad or sin.requires_grad))
         ):
             try:
                 return triton_apply_rope_bthd(
@@ -221,9 +203,6 @@ def _apply_rotary_batch(
 
     # A shared scalar offset is a contiguous slice for either cache layout.
     if isinstance(seqlen_offsets, int) and seqlen_offsets != 0:
-        end = seqlen_offsets + seqlen
-        if seqlen_offsets < 0 or end > cos.size(-2) or end > sin.size(-2):
-            raise ValueError("rotary position range exceeds the cached sequence")
         cos = cos[..., seqlen_offsets:end, :]
         sin = sin[..., seqlen_offsets:end, :]
         seqlen_offsets = 0
@@ -261,7 +240,7 @@ def _apply_rotary_batch(
     else:
         assert seqlen_offsets.dim() == 1 and seqlen_offsets.shape[0] == batch
 
-    cos, sin = _prepare_cos_sin_batch(
+    cos, sin, valid = _prepare_cos_sin_batch(
         cos,
         sin,
         batch,
@@ -272,6 +251,10 @@ def _apply_rotary_batch(
         device,
     )
 
+    return _rotate_selected_rows(x, cos, sin, valid, ro_dim, interleaved, inplace, conjugate)
+
+
+def _rotate_selected_rows(x, cos, sin, valid, ro_dim, interleaved, inplace, conjugate):
     if conjugate:
         sin = -sin
 
@@ -285,12 +268,22 @@ def _apply_rotary_batch(
     )
 
     x_rot = x[..., :ro_dim]
-    rotated = x_rot * cos_full + rotate_half(x_rot, interleaved) * sin_full
+    if valid is not None:
+        valid = valid[..., None, None]
+        # Excluded inputs and table entries must contribute no parameter gradients.
+        source = torch.where(valid, x_rot, 0)
+        cos_full = torch.where(valid, cos_full, 0)
+        sin_full = torch.where(valid, sin_full, 0)
+    else:
+        source = x_rot
+    rotated = source * cos_full + rotate_half(source, interleaved) * sin_full
+    if valid is not None:
+        rotated = torch.where(valid, rotated, x_rot)
 
     if inplace:
         x[..., :ro_dim] = rotated
         return x
-    if ro_dim == headdim:
+    if ro_dim == x.size(-1):
         return rotated
     return torch.cat([rotated, x[..., ro_dim:]], dim=-1)
 
@@ -326,41 +319,23 @@ def _apply_rotary_cu_seqlens(
     )
     positions = tokens - boundaries[batch_indices] + offsets
 
-    if cos.dim() == 2:
-        cos = cos[positions]
-        sin = sin[positions]
-    elif cos.dim() == 3:
-        assert cos.shape[0] == batch and sin.shape[0] == batch
-        assert cos.shape[2] * 2 == ro_dim
-        cos = cos[batch_indices, positions]  # (total_seqlen, d/2)
-        sin = sin[batch_indices, positions]
+    if cos.shape != sin.shape or cos.ndim not in (2, 3):
+        raise ValueError("packed rotary tables must have matching shared or batched shapes")
+    if cos.ndim == 3 and cos.size(0) != batch:
+        raise ValueError("packed rotary table batch must match cu_seqlens")
+    length = cos.size(-2)
+    valid = None
+    if not isinstance(seqlen_offsets, int):
+        valid = (positions >= 0) & (positions < length)
+        positions = positions.clamp(0, max(length - 1, 0))
+    if length == 0 and valid is not None:
+        shape = (total_seqlen, ro_dim // 2)
+        cos, sin = cos.sum().expand(shape), sin.sum().expand(shape)
+    elif cos.dim() == 2:
+        cos, sin = cos[positions], sin[positions]
     else:
-        raise ValueError(
-            "cos and sin must be (seqlen_rotary, rotary_dim/2) or "
-            "(batch, seqlen_rotary, rotary_dim/2)"
-        )
-
-    if conjugate:
-        sin = -sin
-
-    cos_full = repeat(
-        cos,
-        "... d -> ... 1 (2 d)" if not interleaved else "... d -> ... 1 (d 2)",
-    )
-    sin_full = repeat(
-        sin,
-        "... d -> ... 1 (2 d)" if not interleaved else "... d -> ... 1 (d 2)",
-    )
-
-    x_rot = x[..., :ro_dim]
-    rotated = x_rot * cos_full + rotate_half(x_rot, interleaved) * sin_full
-
-    if inplace:
-        x[..., :ro_dim] = rotated
-        return x
-    if ro_dim == headdim:
-        return rotated
-    return torch.cat([rotated, x[..., ro_dim:]], dim=-1)
+        cos, sin = cos[batch_indices, positions], sin[batch_indices, positions]
+    return _rotate_selected_rows(x, cos, sin, valid, ro_dim, interleaved, inplace, conjugate)
 
 
 # ---------------------------------------------------------------------------
@@ -398,7 +373,6 @@ class ApplyRotaryEmb(torch.autograd.Function):
             ctx.save_for_backward(cos, sin, cu_seqlens, seqlen_offsets)
             ctx.seqlen_offsets = None
         ctx.interleaved = interleaved
-        ctx.inplace = inplace
         ctx.max_seqlen = max_seqlen
         return out if not inplace else x
 
@@ -418,7 +392,7 @@ class ApplyRotaryEmb(torch.autograd.Function):
             cu_seqlens=cu_seqlens,
             max_seqlen=ctx.max_seqlen,
             interleaved=ctx.interleaved,
-            inplace=ctx.inplace,
+            inplace=False,
             conjugate=True,
         )
         return dx, None, None, None, None, None, None, None
@@ -434,6 +408,11 @@ def apply_rotary_emb(
     cu_seqlens: Tensor | None = None,
     max_seqlen: int | None = None,
 ) -> Tensor:
+    if torch.is_grad_enabled() and (cos.requires_grad or sin.requires_grad):
+        # Autograd needs the original inputs to differentiate the rotation tables.
+        result = apply_rotary(x.clone() if inplace else x, cos, sin, seqlen_offsets,
+                              cu_seqlens, max_seqlen, interleaved)
+        return x.copy_(result) if inplace else result
     return ApplyRotaryEmb.apply(
         x,
         cos,
@@ -475,7 +454,7 @@ def _apply_rotary_emb_qkv(
         if qkv.dim() == 5:
             batch, seqlen, three, nheads, headdim = qkv.shape
             assert three == 3
-            qk = qkv[:, :, :2].reshape(batch, seqlen, -1, headdim)
+            qk = qkv[:, :, :2].reshape(batch, seqlen, 2 * nheads, headdim)
             qk = apply_rotary_fn(qk, cos, sin)
         else:
             assert qkv.dim() == 4
@@ -576,7 +555,7 @@ class ApplyRotaryEmbQKV_(torch.autograd.Function):
             cos_k,
             sin_k,
             interleaved=ctx.interleaved,
-            inplace=True,
+            inplace=False,
             seqlen_offsets=seqlen_offsets,
             num_heads_q=ctx.num_heads_q,
             conjugate=True,
@@ -594,6 +573,10 @@ def apply_rotary_emb_qkv_(
     seqlen_offsets: int | Tensor = 0,
     num_heads_q: int | None = None,
 ) -> Tensor:
+    if torch.is_grad_enabled() and any(t is not None and t.requires_grad for t in (cos, sin, cos_k, sin_k)):
+        result = _apply_rotary_emb_qkv(qkv.clone(), cos, sin, cos_k, sin_k, interleaved,
+                                       seqlen_offsets=seqlen_offsets, num_heads_q=num_heads_q)
+        return qkv.copy_(result)
     return ApplyRotaryEmbQKV_.apply(
         qkv,
         cos,
@@ -643,16 +626,16 @@ class ApplyRotaryEmbKV_(torch.autograd.Function):
             cos, sin, seqlen_offsets = ctx.saved_tensors
         else:
             cos, sin = ctx.saved_tensors
-        apply_rotary(
+        dk = apply_rotary(
             dkv[:, :, 0],
             cos,
             sin,
             seqlen_offsets=seqlen_offsets,
             interleaved=ctx.interleaved,
-            inplace=True,
+            inplace=False,
             conjugate=True,
         )
-        return dkv, None, None, None, None
+        return torch.stack((dk, dkv[:, :, 1]), dim=2), None, None, None, None
 
 
 def apply_rotary_emb_kv_(
@@ -662,6 +645,11 @@ def apply_rotary_emb_kv_(
     interleaved: bool = False,
     seqlen_offsets: int | Tensor = 0,
 ) -> Tensor:
+    if torch.is_grad_enabled() and (cos.requires_grad or sin.requires_grad):
+        key = kv[:, :, 0]
+        result = apply_rotary(key.clone(), cos, sin, seqlen_offsets, interleaved=interleaved)
+        key.copy_(result)
+        return kv
     return ApplyRotaryEmbKV_.apply(kv, cos, sin, interleaved, seqlen_offsets)
 
 
@@ -683,7 +671,10 @@ class RotaryEmbedding(torch.nn.Module):
         original_context_length: int = 4096,
     ):
         super().__init__()
-        self.dim = dim
+        if dim < 0:
+            raise ValueError("rotary dimension must be nonnegative")
+        # Each frequency rotates two channels. Leave any unpaired channel intact.
+        self.dim = dim - dim % 2
         self.base = float(base)
         self.scaling_type = str(scaling_type)
         self.scaling_factor = float(scaling_factor)
@@ -706,23 +697,41 @@ class RotaryEmbedding(torch.nn.Module):
         self.register_buffer("inv_freq", inv_freq, persistent=False)
 
         self.interleaved = interleaved
+        if scale_base is not None and (not math.isfinite(scale_base) or scale_base <= 0):
+            raise ValueError("scale_base must be finite and positive")
         self.scale_base = scale_base
-        scale = (
-            (torch.arange(0, dim, 2, device=device, dtype=torch.float32) + 0.4 * dim)
-            / (1.4 * dim)
-            if scale_base is not None
-            else None
-        )
+        scale = self._compute_xpos_scale(device) if scale_base is not None else None
         self.register_buffer("scale", scale, persistent=False)
 
+        self._clear_cache()
+
+    def _clear_cache(self) -> None:
         self._seq_len_cached = 0
+        self._xpos_center = None
         self._cos_cached: Tensor | None = None
         self._sin_cached: Tensor | None = None
         self._cos_k_cached: Tensor | None = None
         self._sin_k_cached: Tensor | None = None
 
-    def _compute_inv_freq(self, device=None) -> Tensor:
-        indices = torch.arange(0, self.dim, 2, device=device, dtype=torch.float32)
+    def _apply(self, fn, recurse=True):
+        # Derived tables can be large. Rebuild them on demand after module moves.
+        self._clear_cache()
+        previous_dtype = self.inv_freq.dtype
+        super()._apply(fn, recurse=recurse)
+        if previous_dtype != self.inv_freq.dtype and self.inv_freq.dtype in (torch.float32, torch.float64):
+            # Widening rounded constants cannot recover their original values.
+            device = self.inv_freq.device
+            self.inv_freq = self._compute_inv_freq(device, self.inv_freq.dtype)
+            if self.scale is not None:
+                self.scale = self._compute_xpos_scale(device, self.inv_freq.dtype)
+        return self
+
+    def _compute_xpos_scale(self, device, dtype=torch.float32) -> Tensor:
+        indices = torch.arange(0, self.dim, 2, device=device, dtype=dtype)
+        return (indices + 0.4 * self.dim) / (1.4 * self.dim)
+
+    def _compute_inv_freq(self, device=None, dtype=torch.float32) -> Tensor:
+        indices = torch.arange(0, self.dim, 2, device=device, dtype=dtype)
         inv_freq = 1.0 / (self.base ** (indices / self.dim))
         if self.scaling_type == "none" or self.scaling_factor == 1:
             return inv_freq
@@ -742,28 +751,29 @@ class RotaryEmbedding(torch.nn.Module):
         seqlen: int,
         device=None,
         dtype=None,
+        *, grow: bool = True, xpos_center: int | None = None,
     ) -> None:
-        # Recompute if:
-        #  - seqlen grows
-        #  - device changes
-        #  - dtype changes
-        #  - we switch from inference -> training (need grad)
+        center = seqlen // 2 if xpos_center is None else xpos_center
         if (
-            seqlen > self._seq_len_cached
-            or self._cos_cached is None
-            or self._cos_cached.device != device
-            or self._cos_cached.dtype != dtype
-            or (
-                torch.is_grad_enabled()
-                and not torch.is_inference_mode_enabled()
-                and self._cos_cached.is_inference()
-            )
+            self._cos_cached is not None
+            and self._cos_cached.device == device
+            and self._cos_cached.dtype == dtype
         ):
-            self._seq_len_cached = seqlen
-            t = torch.arange(seqlen, device=device, dtype=torch.float32)
+            same_center = self.scale is None or center == self._xpos_center
+            if seqlen <= self._seq_len_cached and same_center:
+                return
+            # With a fixed decode center, reserving additional XPos rows
+            # leaves all requested rotations independent of capacity.
+            if grow and same_center and (self.scale is None or xpos_center is not None):
+                seqlen = max(seqlen, 2 * self._seq_len_cached)
 
-            if self.inv_freq.dtype != torch.float32:
-                inv_freq = self._compute_inv_freq(device=device)
+        # Cached tables must be usable by autograd after an inference pass.
+        with torch.inference_mode(False):
+            phase_dtype = torch.float64 if dtype == torch.float64 else torch.float32
+            t = torch.arange(seqlen, device=device, dtype=phase_dtype)
+
+            if self.inv_freq.dtype != phase_dtype:
+                inv_freq = self._compute_inv_freq(device=device, dtype=phase_dtype)
             else:
                 inv_freq = self.inv_freq.to(device)
 
@@ -779,20 +789,19 @@ class RotaryEmbedding(torch.nn.Module):
                 self._cos_k_cached = None
                 self._sin_k_cached = None
             else:
-                power = (
-                    torch.arange(
-                        seqlen,
-                        dtype=self.scale.dtype,
-                        device=self.scale.device,
-                    )
-                    - seqlen // 2
-                ) / self.scale_base
-                scale = self.scale.to(power.device) ** rearrange(power, "s -> s 1")
+                power = (t - center) / self.scale_base
+                base_scale = (
+                    self.scale.to(device) if self.scale.dtype == phase_dtype
+                    else self._compute_xpos_scale(device, phase_dtype)
+                )
+                scale = base_scale ** power[:, None]
 
                 self._cos_cached = (cos * scale).to(dtype)
                 self._sin_cached = (sin * scale).to(dtype)
                 self._cos_k_cached = (cos / scale).to(dtype)
                 self._sin_k_cached = (sin / scale).to(dtype)
+            self._xpos_center = center
+            self._seq_len_cached = seqlen
 
     def forward(
         self,
@@ -806,6 +815,7 @@ class RotaryEmbedding(torch.nn.Module):
         if max_seqlen is not None:
             self._update_cos_sin_cache(
                 max_seqlen,
+                grow=False,
                 device=qkv.device,
                 dtype=qkv.dtype,
             )
@@ -818,7 +828,7 @@ class RotaryEmbedding(torch.nn.Module):
         else:
             # tensor offsets
             self._update_cos_sin_cache(
-                seqlen + int(seqlen_offset.max().item()),
+                seqlen + (int(seqlen_offset.max().item()) if seqlen_offset.numel() else 0),
                 device=qkv.device,
                 dtype=qkv.dtype,
             )
