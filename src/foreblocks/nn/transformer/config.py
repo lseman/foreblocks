@@ -88,6 +88,11 @@ class TransformerConfig:
         ``attention`` (attention over earlier layer outputs,
         ``attention_residual_*``).
 
+    Execution
+        ``loop_steps`` repeats the same configured layer stack with shared weights.
+        ``num_layers`` counts slots in one pass, and ``effective_depth`` counts
+        all layer invocations. The default of one pass preserves existing stacks.
+
     Encoder input
         ``patching`` tokenizes the series: ``shared`` embeds patches of the
         projected input, ``channel`` embeds each channel's patches and fuses
@@ -152,6 +157,7 @@ class TransformerConfig:
     attention_residual_block_size: int = 8
     # Stack execution and initialization.
     share_layers: bool = False
+    loop_steps: int = field(default=1, kw_only=True)
     gradient_checkpointing: bool = False
     init_std: float = 0.02
     depth_scaled_init: bool = True
@@ -224,6 +230,8 @@ class TransformerConfig:
         object.__setattr__(self, "quantiles", tuple(float(q) for q in self.quantiles))
         _check_positive(self, "input_size", "output_size", "d_model", "n_heads")
         _check_positive(self, "num_layers", "ff_dim", "max_seq_len")
+        if type(self.loop_steps) is not int or self.loop_steps < 1:
+            raise ValueError("loop_steps must be a positive integer")
         _check_positive(self, "mhc_streams", "mhc_sinkhorn_iters")
         _check_positive(self, "patch_len", "patch_stride")
         _check_positive(self, "attention_residual_block_size", "frequency_modes")
@@ -321,8 +329,18 @@ class TransformerConfig:
     def use_moe(self) -> bool:
         return self.moe_experts > 0
 
+    @property
+    def effective_depth(self) -> int:
+        """Number of layer invocations in a complete stack forward."""
+        return self.num_layers * self.loop_steps
+
+    def layer_index(self, depth: int) -> int:
+        """Map an execution depth to its slot in the reusable stack."""
+        return depth % self.num_layers if self.loop_steps > 1 else depth
+
     def layer_attention(self, index: int) -> str:
-        """Attention backend of the layer at depth ``index``."""
+        """Attention backend of the layer at execution depth ``index``."""
+        index = self.layer_index(index)
         if self.blocks is not None:
             return self.blocks[index].attention_name
         if self.attention_pattern == "uniform":
@@ -337,7 +355,10 @@ class TransformerConfig:
         self, index: int, *, dropout: float | None = None
     ) -> TransformerConfig:
         """The uniform config of the layer at depth ``index``."""
+        index = self.layer_index(index)
         changes: dict[str, Any] = {}
+        if self.loop_steps != 1:
+            changes["loop_steps"] = 1
         if self.blocks is not None:
             block = self.blocks[index]
             changes.update(block.layer_options(), blocks=None)

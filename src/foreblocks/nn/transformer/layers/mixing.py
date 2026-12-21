@@ -327,7 +327,8 @@ class StackedMixingTransformer(nn.Module):
         output = input_embeddings
         sequence_weights: list[torch.Tensor | None] = []
         variate_weights: list[torch.Tensor | None] = []
-        for layer in self.layers:
+        for depth in range(self.config.effective_depth):
+            layer = self.layers[self.config.layer_index(depth)]
             output, seq_weights, var_weights = layer(
                 output,
                 patch_mask,

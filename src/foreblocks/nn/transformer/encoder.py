@@ -173,7 +173,7 @@ class TransformerEncoder(BaseTransformer):
         trace = StackTrace.start(x, output_hidden_states)
         variate_attentions: list[torch.Tensor] = []
 
-        for index in range(self.config.num_layers):
+        for index in range(self.config.effective_depth):
             layer = self._resolve_layer(index)
             if use_ckpt and not output_attentions:
 
