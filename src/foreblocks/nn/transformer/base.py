@@ -204,7 +204,7 @@ class BaseTransformer(nn.Module, ABC):
         config = self.config
         if not config.depth_scaled_init:
             return
-        residual_std = config.init_std / math.sqrt(2.0 * config.num_layers)
+        residual_std = config.init_std / math.sqrt(2.0 * config.effective_depth)
         residual_suffixes = ("out_proj", "o_proj", "w3", "fc2")
         with torch.no_grad():
             for name, module in self.named_modules():
@@ -222,7 +222,8 @@ class BaseTransformer(nn.Module, ABC):
         lines = [
             f"[{type(self).__name__}]",
             f"  shape:     d_model={config.d_model} n_heads={config.n_heads} "
-            f"layers={config.num_layers} max_seq_len={config.max_seq_len} "
+            f"layers={config.num_layers} effective_depth={config.effective_depth} "
+            f"max_seq_len={config.max_seq_len} "
             f"dropout={config.dropout}",
             f"  attention: {config.attention} pattern={config.attention_pattern} "
             f"(layers={', '.join(self._configured_attention_types())})",
@@ -241,13 +242,16 @@ class BaseTransformer(nn.Module, ABC):
             )
         lines.append(
             f"  runtime:   share_layers={config.share_layers} "
+            f"loop_steps={config.loop_steps} "
             f"gradient_checkpointing={config.gradient_checkpointing}"
         )
         print("\n".join(lines))
 
     # ---- Layers ------------------------------------------------------------------
     def _get_layer(self, idx: int) -> nn.Module:
-        return self.shared_layer if self.layers is None else self.layers[idx]
+        if self.layers is None:
+            return self.shared_layer
+        return self.layers[self.config.layer_index(idx)]
 
     def _resolve_layer(self, layer_idx: int) -> nn.Module:
         layer = self._get_layer(layer_idx)
@@ -367,14 +371,14 @@ class BaseTransformer(nn.Module, ABC):
             tuple[torch.Tensor, torch.Tensor],
         ],
     ) -> torch.Tensor:
-        """Run every layer, through Mixture-of-Depths routing when enabled.
+        """Run every logical depth, through Mixture-of-Depths routing when enabled.
 
         ``run_layer(index, x)`` executes a layer on the full sequence.
         ``run_routed(index, x, layer, indices, slots)`` gathers the routed
         tokens of ``x``, executes the layer on them, and returns
         ``(routed_input, routed_output)``.
         """
-        for index in range(self.config.num_layers):
+        for index in range(self.config.effective_depth):
             if self.config.residual == "mod":
                 x, used = run_mod_layer(
                     self,
@@ -452,11 +456,13 @@ class BaseTransformer(nn.Module, ABC):
         if self.mod_routers is None:
             return layer, None, None, None, None
 
-        router_logits = self.mod_routers[layer_idx](x).squeeze(-1)
+        # Routers and their schedules repeat with the physical layer slots.
+        slot = self.config.layer_index(layer_idx)
+        router_logits = self.mod_routers[slot](x).squeeze(-1)
         keep_rate = (
             1.0
             if self.mod_scheduler is None
-            else float(self.mod_scheduler.get_keep_rate(layer_idx))
+            else float(self.mod_scheduler.get_keep_rate(slot))
         )
         keep_mask = mod_topk_mask(router_logits, keep_rate, active_mask=active_mask)
         weight = self.config.mod_aux_weight

@@ -16,7 +16,7 @@ The current implementation supports:
 - encoder patching (shared or per-channel) and variate mixing
 - one residual policy per model: standard, GateSkip, mHC, Mixture-of-Depths, or Attention Residuals
 - MoE feedforward blocks with multiple routers and load-balancing
-- per-layer dropout schedules, gradient checkpointing, and shared-layer reuse
+- per-layer dropout schedules, gradient checkpointing, and shared-layer reuse, and looped stacks
 - incremental KV-cache decoding (greedy, beam, speculative)
 
 Related docs:
@@ -62,9 +62,51 @@ Live objects are constructor arguments rather than config fields:
 | Normalization | `norm` (`rms`/`layer`), `norm_placement` (`pre`/`post`/`sandwich`), `norm_eps`, `final_norm` |
 | Mixture of experts | `moe_experts` (0 = dense), `moe_top_k`, `moe_latent`, `moe_latent_dim`, `moe_latent_ff_dim`, `moe_aux_weight`, `moe_options` |
 | Residual | `residual`, `gate_budget`, `gate_aux_weight`, `mhc_streams`, `mhc_sinkhorn_iters`, `mhc_collapse`, `mod_aux_weight`, `attention_residual_mode`, `attention_residual_block_size` |
-| Execution | `share_layers`, `gradient_checkpointing`, `init_std`, `depth_scaled_init` |
+| Execution | `share_layers`, `loop_steps`, `gradient_checkpointing`, `init_std`, `depth_scaled_init` |
 | Encoder input | `patching`, `patch_len`, `patch_stride`, `patch_pad_end`, `channel_fuse`, `variate_attention`, `variate_fuse`, `variate_position`, `contiguous_decoding`, `quantiles` |
 | Decoder | `informer`, `label_len`, `kv_cache` |
+
+## Looped transformers
+
+Set `loop_steps` to repeat the entire configured stack, reusing exactly the
+same parameters on each pass. This is depth recurrence, not recurrence over
+the time-series tokens. The default `loop_steps=1` preserves ordinary stacks
+and existing architectures.
+
+```python
+from foreblocks.nn import transformer as tf
+
+encoder = tf.TransformerEncoder(
+    input_size=4, d_model=64, patching="none",
+    blocks=[
+        tf.EncoderBlock(tf.GQA(4, 2), tf.SwiGLU(128)),
+        tf.EncoderBlock(tf.GQA(4, 2), tf.SwiGLU(256)),
+    ],
+    loop_steps=4,
+)
+assert encoder.config.num_layers == 2
+assert encoder.config.effective_depth == 8
+```
+
+For flat configurations, set `num_layers=2, loop_steps=4` instead.
+`share_layers=True` retains its original meaning (one module shared by all
+slots); `loop_steps` repeats the whole stack regardless of that setting.
+Attention patterns, explicit blocks, per-layer dropout schedules, and
+Mixture-of-Depths routers repeat in the same order on each pass. The input
+embedding and final normalization execute once; the intervening state flows
+through every invocation without detaching gradients.
+
+The decoder also supports fixed-depth loops: each logical depth has a
+separate KV/recurrent-state slot in cached inference. The cache size and
+number of hidden-state entries scale with effective depth, not physical
+parameter count. Do not resume a cache with a different loop count.
+
+Looping reduces stack parameters relative to an equally deep untied model,
+but not the number of layer computations. Activation memory still grows
+with depth; use `gradient_checkpointing=True` where compatible. To change
+the loop count for an experiment, rebuild from the same configuration with
+a different `loop_steps` and load the same model weights; no cache from
+the old depth should be reused.
 
 ## Attention
 
