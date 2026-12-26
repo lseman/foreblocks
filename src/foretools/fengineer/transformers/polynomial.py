@@ -7,7 +7,6 @@ InteractionTransformer.
 
 from __future__ import annotations
 
-import warnings
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -95,9 +94,7 @@ class PolynomialTransformer(BaseFeatureTransformer):
             return None
         return arr
 
-    def fit(
-        self, X: pd.DataFrame, y: pd.Series | None = None
-    ) -> "PolynomialTransformer":
+    def fit(self, X: pd.DataFrame, y: pd.Series | None = None) -> PolynomialTransformer:
         self.numerical_cols_ = self.get_numerical_cols(X)
         self.selected_features_ = []
         candidates: list[tuple[float, str, str]] = []

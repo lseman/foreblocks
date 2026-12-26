@@ -13,74 +13,26 @@ from __future__ import annotations
 
 import pickle
 import time
-import warnings
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from foreblocks.evaluation import _benchmark_results as results
+from . import results
+from .comparison import _plot_cd_diagram
 
-# NeuralForecast
-from neuralforecast import NeuralForecast
-from neuralforecast.models import (
-    GRU,
-    LSTM,
-    NBEATS,
-    NHITS,
-    TCN,
-    TFT,
-    BiTCN,
-    DeepAR,
-    FEDformer,
-    Informer,
-    NBEATSx,
-    PatchTST,
-    TiDE,
-    TimesNet,
-)
+if TYPE_CHECKING:
+    import matplotlib.pyplot as plt
 
-# Metric helpers
-from sklearn.metrics import (
-    mean_absolute_error,
-    mean_absolute_percentage_error,
-    mean_squared_error,
-)
 
-# CD diagram deps (optional)
-try:
-    import scikit_posthocs as sp
-    from scipy.stats import friedmanchisquare, studentized_range
-
-    _HAS_POSTHOCS = True
-except Exception:
-    _HAS_POSTHOCS = False
-
-# Try newer models if available in your install
-try:
-    from neuralforecast.models import (
-        Autoformer,
-        StemGNN,
-        TimeMixer,
-        TimeXer,
-        VanillaTransformer,
-        iTransformer,
-    )
-
-    _NEW_MODELS = [
-        Autoformer,
-        VanillaTransformer,
-        iTransformer,
-        TimeMixer,
-        TimeXer,
-        StemGNN,
-    ]
-except Exception:
-    _NEW_MODELS = []
-
-warnings.filterwarnings("ignore")
+def _window_rmse(frame, truth, prediction):
+    if "cutoff" not in frame or frame.empty:
+        return {}
+    error = frame[truth].astype(float) - frame[prediction].astype(float)
+    rmse = np.sqrt(error.pow(2).groupby(frame["cutoff"]).mean())
+    return {str(key): float(value) for key, value in rmse.items()}
 
 
 def _ffill_numpy_colwise(arr: np.ndarray) -> np.ndarray:
@@ -90,6 +42,12 @@ def _ffill_numpy_colwise(arr: np.ndarray) -> np.ndarray:
 
 
 def _metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float]:
+    from sklearn.metrics import (
+        mean_absolute_error,
+        mean_absolute_percentage_error,
+        mean_squared_error,
+    )
+
     mse_v = mean_squared_error(y_true, y_pred)
     rmse_v = float(np.sqrt(mse_v))
     mae_v = mean_absolute_error(y_true, y_pred)
@@ -103,150 +61,6 @@ def _metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float]:
         "MAE": float(mae_v),
         "MAPE": float(mape_v),
     }
-
-
-def _find_cliques(
-    avg_ranks: pd.Series,
-    nemenyi_pvalues: pd.DataFrame,
-    alpha: float,
-) -> list[tuple[float, float]]:
-    models = avg_ranks.sort_values().index.tolist()
-    ranks = avg_ranks.loc[models].values.astype(float)
-    K = len(models)
-
-    not_sig = np.ones((K, K), dtype=bool)
-    for i in range(K):
-        for j in range(K):
-            if i == j:
-                continue
-            mi, mj = models[i], models[j]
-            not_sig[i, j] = bool(nemenyi_pvalues.loc[mi, mj] > alpha)
-
-    segments: list[tuple[int, int]] = []
-    for i in range(K):
-        for j in range(i + 1, K):
-            ok = True
-            for a in range(i, j + 1):
-                for b in range(a + 1, j + 1):
-                    if not not_sig[a, b]:
-                        ok = False
-                        break
-                if not ok:
-                    break
-            if ok:
-                segments.append((i, j))
-
-    maximal: list[tuple[int, int]] = []
-    for i, j in segments:
-        is_subset = False
-        for i2, j2 in segments:
-            if (i2 <= i and j <= j2) and (i2 < i or j < j2):
-                is_subset = True
-                break
-        if not is_subset:
-            maximal.append((i, j))
-
-    out: list[tuple[float, float]] = [
-        (float(ranks[i]), float(ranks[j])) for i, j in maximal
-    ]
-    out.sort(key=lambda x: (x[0], -(x[1] - x[0])))
-    return out
-
-
-def _plot_cd_diagram(
-    ranks_df: pd.DataFrame,
-    alpha: float = 0.05,
-    title: str = "Critical Difference Diagram",
-    figsize: tuple[float, float] = (10, 4),
-    save_path: str | None = None,
-) -> plt.Figure:
-    if not _HAS_POSTHOCS:
-        raise ImportError(
-            "scikit-posthocs + scipy required. Install: pip install scikit-posthocs scipy"
-        )
-
-    N, K = ranks_df.shape
-    model_names = list(ranks_df.columns)
-
-    ranks = ranks_df.rank(axis=1, method="average", ascending=True)
-    avg_ranks = ranks.mean(axis=0).sort_values(ascending=True)
-
-    stat, p_value = friedmanchisquare(*[ranks_df[c].values for c in model_names])
-
-    nemenyi = sp.posthoc_nemenyi_friedman(ranks_df.values)
-    nemenyi.index = model_names
-    nemenyi.columns = model_names
-
-    df = max(1, (K - 1) * (N - 1))
-    q_alpha = float(studentized_range.ppf(1 - alpha, K, df))
-    cd = q_alpha * np.sqrt(K * (K + 1) / (6.0 * N))
-
-    fig, ax = plt.subplots(figsize=figsize)
-    lowv, highv = 1.0, float(K)
-    ax.set_xlim(lowv - 0.5, highv + 0.5)
-    ax.set_ylim(0.0, 1.0)
-    for side in ("top", "right", "bottom", "left"):
-        ax.spines[side].set_visible(False)
-    ax.get_yaxis().set_visible(False)
-    ax.xaxis.set_ticks_position("top")
-    ax.xaxis.set_label_position("top")
-    ax.tick_params(axis="x", direction="out", pad=5)
-    ax.set_xticks(range(1, K + 1))
-    ax.set_xlabel("Average Rank (lower is better)", fontsize=11)
-
-    axis_y = 0.70
-    ax.hlines(axis_y, lowv, highv, color="black", linewidth=1.4)
-    for i in range(1, K + 1):
-        ax.vlines(i, axis_y - 0.02, axis_y + 0.02, color="black", linewidth=1.2)
-
-    cd_y = 0.86
-    cd_start = lowv
-    cd_end = min(highv, lowv + cd)
-    ax.hlines(cd_y, cd_start, cd_end, color="black", linewidth=2)
-    ax.vlines(cd_start, cd_y - 0.02, cd_y + 0.02, color="black", linewidth=2)
-    ax.vlines(cd_end, cd_y - 0.02, cd_y + 0.02, color="black", linewidth=2)
-    ax.text(
-        (cd_start + cd_end) / 2,
-        cd_y + 0.04,
-        f"CD = {cd:.2f}",
-        ha="center",
-        va="bottom",
-        fontsize=10,
-    )
-
-    sorted_models = avg_ranks.index.tolist()
-    sorted_vals = avg_ranks.values.astype(float)
-    half = (K + 1) // 2
-    left_models, left_vals = sorted_models[:half], sorted_vals[:half]
-    right_models, right_vals = sorted_models[half:], sorted_vals[half:]
-
-    text_y_left = np.linspace(0.56, 0.12, len(left_models)) if left_models else []
-    text_y_right = np.linspace(0.56, 0.12, len(right_models)) if right_models else []
-
-    for y, m, r in zip(text_y_left, left_models, left_vals):
-        ax.plot([r, r], [axis_y, y], "k-", linewidth=0.8)
-        ax.plot([r, lowv - 0.30], [y, y], "k-", linewidth=0.8)
-        ax.text(lowv - 0.35, y, f"{m} ({r:.2f})", ha="right", va="center", fontsize=9)
-        ax.plot(r, axis_y, "ko", markersize=5)
-
-    for y, m, r in zip(text_y_right, right_models, right_vals):
-        ax.plot([r, r], [axis_y, y], "k-", linewidth=0.8)
-        ax.plot([r, highv + 0.30], [y, y], "k-", linewidth=0.8)
-        ax.text(highv + 0.35, y, f"({r:.2f}) {m}", ha="left", va="center", fontsize=9)
-        ax.plot(r, axis_y, "ko", markersize=5)
-
-    clique_y = axis_y - 0.09
-    cliques = _find_cliques(avg_ranks, nemenyi, alpha)
-    for start_r, end_r in cliques:
-        ax.hlines(clique_y, start_r, end_r, color="red", linewidth=3, alpha=0.7)
-        clique_y -= 0.06
-
-    ax.set_title(f"{title}\n(Friedman p={p_value:.4g})", fontsize=12, pad=14)
-    plt.tight_layout()
-
-    if save_path:
-        fig.savefig(save_path, dpi=150, bbox_inches="tight")
-    return fig
 
 
 @dataclass
@@ -320,12 +134,17 @@ class NPTimeseriesNFBenchmark:
         Trains/evaluates all models with NeuralForecast cross_validation.
         Returns (metrics_normalized_df, metrics_original_df)
         """
+        step_size = self.horizon if step_size is None else int(step_size)
+        if step_size < 1:
+            raise ValueError("step_size must be positive")
+        if self._T - self._split_point < self.horizon:
+            raise ValueError("The test split must cover at least one full horizon")
+        from neuralforecast import NeuralForecast
+
         if models is None:
             models = self.default_models()
-
-        step_size = int(step_size or self.horizon)
-        if step_size <= 0:
-            raise ValueError("step_size must be > 0")
+        if not models:
+            raise ValueError("No forecast models available")
 
         # Dicts for row-wise assembly
         m_norm: dict[str, dict[str, float]] = {}
@@ -361,7 +180,9 @@ class NPTimeseriesNFBenchmark:
                     cv_kwargs["val_size"] = val_size_eff
                 try:
                     cv_df = nf.cross_validation(**cv_kwargs)
-                except TypeError:
+                except TypeError as exc:
+                    if "val_size" not in cv_kwargs or "val_size" not in str(exc):
+                        raise
                     cv_kwargs.pop("val_size", None)
                     cv_df = nf.cross_validation(**cv_kwargs)
                 elapsed = time.time() - start
@@ -372,24 +193,7 @@ class NPTimeseriesNFBenchmark:
                 m_norm_row = _metrics(y_true_norm, y_pred_norm)
                 m_norm_row.update({"Time": elapsed, "N_Points": len(y_true_norm)})
                 m_norm[model_name] = m_norm_row
-                if "cutoff" in cv_df.columns:
-                    g_norm = (
-                        cv_df.assign(
-                            y_true=cv_df["y"].astype(np.float64),
-                            y_pred=cv_df[model_name].astype(np.float64),
-                        )
-                        .groupby("cutoff", sort=True)
-                        .apply(
-                            lambda d: float(
-                                np.sqrt(mean_squared_error(d["y_true"], d["y_pred"]))
-                            )
-                        )
-                    )
-                    per_win_rmse_norm[model_name] = {
-                        str(k): float(v) for k, v in g_norm.items()
-                    }
-                else:
-                    per_win_rmse_norm[model_name] = {}
+                per_win_rmse_norm[model_name] = _window_rmse(cv_df, "y", model_name)
 
                 # Compute original-scale metrics:
                 # 1) denormalize predictions per (unique_id, ds)
@@ -420,30 +224,9 @@ class NPTimeseriesNFBenchmark:
                 m_orig_row = _metrics(y_true_orig[ok], y_pred_orig[ok])
                 m_orig_row.update({"Time": elapsed, "N_Points": int(ok.sum())})
                 m_orig[model_name] = m_orig_row
-                if "cutoff" in join_df.columns:
-                    d_ok = join_df.loc[ok].copy()
-                    if not d_ok.empty:
-                        g_orig = (
-                            d_ok.assign(
-                                y_true=d_ok["y_true_orig"].astype(np.float64),
-                                y_pred=d_ok["y_pred_orig"].astype(np.float64),
-                            )
-                            .groupby("cutoff", sort=True)
-                            .apply(
-                                lambda d: float(
-                                    np.sqrt(
-                                        mean_squared_error(d["y_true"], d["y_pred"])
-                                    )
-                                )
-                            )
-                        )
-                        per_win_rmse_orig[model_name] = {
-                            str(k): float(v) for k, v in g_orig.items()
-                        }
-                    else:
-                        per_win_rmse_orig[model_name] = {}
-                else:
-                    per_win_rmse_orig[model_name] = {}
+                per_win_rmse_orig[model_name] = _window_rmse(
+                    join_df.loc[ok], "y_true_orig", "y_pred_orig"
+                )
 
                 if verbose:
                     print(f"ok ({elapsed:.1f}s, {int(ok.sum())} pts)")
@@ -460,14 +243,7 @@ class NPTimeseriesNFBenchmark:
                     "Time": np.nan,
                     "N_Points": 0,
                 }
-                m_orig[model_name] = {
-                    "RMSE": np.nan,
-                    "MSE": np.nan,
-                    "MAE": np.nan,
-                    "MAPE": np.nan,
-                    "Time": np.nan,
-                    "N_Points": 0,
-                }
+                m_orig[model_name] = m_norm[model_name].copy()
                 per_win_rmse_norm[model_name] = {}
                 per_win_rmse_orig[model_name] = {}
 
@@ -513,7 +289,7 @@ class NPTimeseriesNFBenchmark:
             pickle.dump(snapshot, f, protocol=pickle.HIGHEST_PROTOCOL)
 
     @classmethod
-    def load_results(cls, path: str) -> "NPTimeseriesNFBenchmark":
+    def load_results(cls, path: str) -> NPTimeseriesNFBenchmark:
         """Reconstruct a benchmark instance from a pickled results file.
 
         Returns an instance with result fields populated so you can call
@@ -634,11 +410,6 @@ class NPTimeseriesNFBenchmark:
         figsize: tuple[float, float] = (12, 5),
         save_path: str | None = None,
     ) -> plt.Figure:
-        if not _HAS_POSTHOCS:
-            raise ImportError(
-                "scikit-posthocs + scipy are required. Install: pip install scikit-posthocs scipy"
-            )
-
         if str(space).lower() == "original":
             df = self._per_window_rmse_orig
             space_label = "Original Scale"
@@ -656,8 +427,8 @@ class NPTimeseriesNFBenchmark:
             raise ValueError(
                 f"Need at least 3 windows for CD diagram, got {df.shape[0]}"
             )
-        if df.shape[1] < 2:
-            raise ValueError(f"Need at least 2 models, got {df.shape[1]}")
+        if df.shape[1] < 3:
+            raise ValueError(f"Need at least 3 models, got {df.shape[1]}")
 
         if title is None:
             title = (
@@ -673,14 +444,10 @@ class NPTimeseriesNFBenchmark:
         )
 
     def summarize(self) -> None:
-        results.summarize(
-            self.metrics_normalized, self.metrics_original
-        )
+        results.summarize(self.metrics_normalized, self.metrics_original)
 
     def latex_table_original(self) -> str:
-        return results.latex_table_original(
-            self.metrics_original
-        )
+        return results.latex_table_original(self.metrics_original)
 
     # ──────────────────────────────────────────────────────────────────────────
     # Configuration helpers
@@ -688,30 +455,34 @@ class NPTimeseriesNFBenchmark:
     @staticmethod
     def default_models() -> list[tuple[type, str]]:
         """Safe default list: include what’s available in this environment."""
-        base = [
-            (TiDE, "TiDE"),
-            (NHITS, "NHITS"),
-            (NBEATS, "NBEATS"),
-            (NBEATSx, "NBEATSx"),
-            (LSTM, "LSTM"),
-            (GRU, "GRU"),
-            (DeepAR, "DeepAR"),
-            (TFT, "TFT"),
-            (Informer, "Informer"),
-            (PatchTST, "PatchTST"),
-            (FEDformer, "FEDformer"),
-            (TCN, "TCN"),
-            (BiTCN, "BiTCN"),
-            (TimesNet, "TimesNet"),
-        ]
-        # Add newer models if import was successful
-        for cls in _NEW_MODELS:
-            base.append((cls, cls.__name__))
-        return base
+        from neuralforecast import models
 
-    # ──────────────────────────────────────────────────────────────────────────
-    # Internals: data prep & transforms
-    # ──────────────────────────────────────────────────────────────────────────
+        names = (
+            "TiDE",
+            "NHITS",
+            "NBEATS",
+            "NBEATSx",
+            "LSTM",
+            "GRU",
+            "DeepAR",
+            "TFT",
+            "Informer",
+            "PatchTST",
+            "FEDformer",
+            "TCN",
+            "BiTCN",
+            "TimesNet",
+            "Autoformer",
+            "VanillaTransformer",
+            "iTransformer",
+            "TimeMixer",
+            "TimeXer",
+            "StemGNN",
+        )
+        return [
+            (getattr(models, name), name) for name in names if hasattr(models, name)
+        ]
+
     def _prepare_data(self) -> None:
         arr = np.asarray(self.time_series_original, dtype=np.float64)
         if arr.ndim != 2:
@@ -724,8 +495,16 @@ class NPTimeseriesNFBenchmark:
         elif len(self.series_names) != self._N:
             raise ValueError("`series_names` length must match N.")
 
+        if not self._N or len(set(self.series_names)) != self._N:
+            raise ValueError("Expected at least one series and unique series_names")
+        if self.horizon < 1 or self.input_size < 1:
+            raise ValueError("Expected positive horizon and input_size")
         # Basic NaN handling
         arr = _ffill_numpy_colwise(arr)
+        if not np.isfinite(arr).all():
+            raise ValueError(
+                "Leading missing values and infinite values are unsupported"
+            )
 
         # Calendar
         self._date_index = pd.date_range(
@@ -817,38 +596,23 @@ class NPTimeseriesNFBenchmark:
 
     @staticmethod
     def _wide_to_long(df_wide: pd.DataFrame) -> pd.DataFrame:
-        parts = []
-        for name in df_wide.columns:
-            parts.append(
-                pd.DataFrame(
-                    {
-                        "unique_id": name,
-                        "ds": df_wide.index,
-                        "y": df_wide[name].to_numpy(),
-                    }
-                )
-            )
-        return (
-            pd.concat(parts, ignore_index=True)
-            .sort_values(["unique_id", "ds"])
-            .reset_index(drop=True)
+        return pd.DataFrame(
+            {
+                "unique_id": np.repeat(df_wide.columns.to_numpy(), len(df_wide)),
+                "ds": np.tile(df_wide.index.to_numpy(), df_wide.shape[1]),
+                "y": df_wide.to_numpy().T.ravel(),
+            }
         )
 
     def _split_long(
         self, df_long_norm: pd.DataFrame, split_point: int
     ) -> tuple[pd.DataFrame, pd.DataFrame]:
-        train_list, test_list = [], []
-        for name in self.series_names:
-            d = df_long_norm[df_long_norm["unique_id"] == name].reset_index(drop=True)
-            train_list.append(d.iloc[:split_point])
-            test_list.append(d.iloc[split_point:])
-        return pd.concat(train_list, ignore_index=True), pd.concat(
-            test_list, ignore_index=True
+        train = df_long_norm["ds"] < self._date_index[split_point]
+        return (
+            df_long_norm.loc[train].reset_index(drop=True),
+            df_long_norm.loc[~train].reset_index(drop=True),
         )
 
-    # ──────────────────────────────────────────────────────────────────────────
-    # Internals: model construction & denorm
-    # ──────────────────────────────────────────────────────────────────────────
     def _make_model(self, ModelClass: type, model_name: str):
         kwargs = dict(
             h=self.horizon,
@@ -886,8 +650,13 @@ class NPTimeseriesNFBenchmark:
 
     def _denorm_row_pred(self, uid: str, ds: pd.Timestamp, y_pred_norm: float) -> float:
         return results.denormalize_prediction(
-            self._norm_params[uid], ds, y_pred_norm, normalize=self.normalize,
-            detrend=self.detrend, date_index=self._date_index, freq=self.freq
+            self._norm_params[uid],
+            ds,
+            y_pred_norm,
+            normalize=self.normalize,
+            detrend=self.detrend,
+            date_index=self._date_index,
+            freq=self.freq,
         )
 
     def _denorm_vectorized(
@@ -920,38 +689,3 @@ class NPTimeseriesNFBenchmark:
 # ──────────────────────────────────────────────────────────────────────────────
 # Example usage
 # ──────────────────────────────────────────────────────────────────────────────
-if __name__ == "__main__":
-    # Demo generator (disable if you pass your own array)
-    USE_DEMO = False
-
-    if USE_DEMO:
-        T, N = 800, 4
-        t = np.arange(T)
-        A = np.array([1.0, 0.7, 1.4, 0.9])
-        f = np.array([2 * np.pi / 30, 2 * np.pi / 50, 2 * np.pi / 80, 2 * np.pi / 120])
-        base = np.stack([A[i] * np.sin(f[i] * t) for i in range(N)], axis=1)
-        noise = 0.2 * np.random.randn(T, N)
-        trends = np.array([0.001, -0.0005, 0.0008, 0.0])[None, :] * t[:, None]
-        arr = (base + noise + trends).astype(np.float32)
-        names = ["SANTA CLARA-PR", "G B MUNHOZ", "GOV JAYME CANET JR", "G P SOUZA"]
-    else:
-        # Replace with your own array and names
-        # e.g., arr = processed_data  # shape [T, N]
-        raise SystemExit("Provide your array in your notebook: see class usage below.")
-
-    bench = NPTimeseriesNFBenchmark(
-        time_series_original=arr,
-        series_names=names,
-        start_date="2018-01-01",
-        freq="D",
-        data_split=0.2,
-        input_size=50,
-        horizon=5,
-        max_steps=100,
-        normalize=False,
-        detrend=False,
-    )
-    bench.run()
-    bench.summarize()
-    print("\nLaTeX (Original):")
-    print(bench.latex_table_original())

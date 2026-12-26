@@ -198,7 +198,7 @@ class RandomFourierFeaturesTransformer(BaseFeatureTransformer):
 
     def fit(
         self, X: pd.DataFrame, y: pd.Series | None = None
-    ) -> "RandomFourierFeaturesTransformer":
+    ) -> RandomFourierFeaturesTransformer:
         if not getattr(self.config, "create_rff", False):
             self.selected_features_ = []
             self.is_fitted = True
@@ -261,7 +261,7 @@ class RandomFourierFeaturesTransformer(BaseFeatureTransformer):
         try:
             X_normalized = self.scaler_.transform(X_selected[self.selected_features_])
         except Exception as e:
-            raise ValueError(f"Error during scaling: {e}")
+            raise ValueError(f"Error during scaling: {e}") from e
 
         projection = np.dot(X_normalized, self.random_weights_) + self.random_offset_
         features = {}

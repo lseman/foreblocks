@@ -16,7 +16,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-
 __all__ = ["TimeSeriesGenerator"]
 
 
@@ -36,7 +35,7 @@ def _piecewise_linear_trend(
     knots: sorted list of change indices (0 < k < n). Length m.
     slopes: length m+1, slope per segment.
     """
-    segments = [0] + knots + [n]
+    segments = [0, *knots, n]
     y = np.zeros(n, dtype=float)
     current = intercept
     for i in range(len(segments) - 1):
@@ -461,7 +460,7 @@ class TimeSeriesGenerator:
     def plot_decompose(
         self, meta: dict[str, Any], series_id: int = 0, max_points: int | None = None
     ) -> None:
-        comps = meta.get("components", None)
+        comps = meta.get("components")
         if comps is None:
             return
         idx = meta["time_index"]

@@ -69,13 +69,13 @@ __all__ = [
 # Import all public symbols from the implementation module.
 # These are re-exported so users can do:
 #   from foretools.arima import SarimaxSpec, auto_sarimax_stepwise
-from .arima import (  # noqa: F401
+from .arima import (
     AutoConfig,
     SarimaxFit,
     SarimaxScratch,
     SarimaxSpec,
-    auto_sarimax_stepwise,
     aicc,
+    auto_sarimax_stepwise,
     difference,
     difference_exog,
     future_difference_exog,

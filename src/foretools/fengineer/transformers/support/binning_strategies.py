@@ -6,8 +6,7 @@ transformer suitable for sklearn-compatible ``transform`` calls.
 
 from __future__ import annotations
 
-import warnings
-from math import log2
+from heapq import heappop, heappush
 
 import numpy as np
 import pandas as pd
@@ -225,92 +224,103 @@ def uniform_transformer(
     return None
 
 
+def _paired_observations(x, y):
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y)
+    if x.ndim != 1 or x.shape != y.shape:
+        raise ValueError("Expected equally sized feature and target vectors")
+    valid = np.isfinite(x) & pd.notna(y)
+    if np.issubdtype(y.dtype, np.number):
+        valid &= np.isfinite(y)
+    return x[valid], y[valid]
+
+
+def _prefix_entropy(labels):
+    """Entropy and class count of every prefix, without a dense rows-by-classes table."""
+    # The j-th occurrence of a class adds j log(j) - (j-1) log(j-1).
+    order = np.argsort(labels, kind="stable")
+    positions = np.arange(len(labels))
+    first = np.r_[True, np.diff(labels[order]) != 0]
+    rank = np.empty_like(positions)
+    rank[order] = positions - np.maximum.accumulate(np.where(first, positions, 0)) + 1
+    size = positions + 1
+    terms = size * np.log2(size)
+    increments = np.diff(terms, prepend=0)
+    entropy = (terms - np.cumsum(increments[rank - 1])) / size
+    return entropy, np.cumsum(rank == 1)
+
+
 def mdlp_edges(x: np.ndarray, y: np.ndarray, max_bins: int = 100) -> np.ndarray:
-    """Fayyad–Irani MDL supervised binning → edges."""
-    x_f = _finite(x)
-    mask = np.isfinite(y)
-    x_v, y_v = x_f[mask], y[mask]
-    if x_v.size == 0:
+    """Fayyad-Irani supervised splits, prioritizing information gain under a bin budget."""
+    if max_bins < 1:
+        raise ValueError("max_bins must be positive")
+    x, y = _paired_observations(x, y)
+    if not len(x):
         return np.array([0.0, 1.0])
+    order = np.argsort(x, kind="stable")
+    x = x[order]
+    labels = pd.factorize(y[order])[0]
+    pending = []
 
-    order = np.argsort(x_v)
-    x_v, y_v = x_v[order], y_v[order]
+    def propose(start, stop):
+        n = stop - start
+        if n < 2 or x[start] == x[stop - 1]:
+            return
+        target = labels[start:stop]
+        left, lc = _prefix_entropy(target)
+        parent, k = left[-1], int(lc[-1])
+        if k < 2:
+            return
+        right, rc = _prefix_entropy(target[::-1])
+        cuts = np.flatnonzero(x[start : stop - 1] < x[start + 1 : stop]) + 1
+        li, ri = cuts - 1, n - cuts - 1
+        gain = parent - (left[li] * cuts + right[ri] * (n - cuts)) / n
+        best = int(gain.argmax())
+        a, b = li[best], ri[best]
+        # log2(3**k - 2), evaluated without overflowing for many labels.
+        penalty = k * np.log2(3) + np.log2(1 - 2 * 3.0 ** (-k))
+        delta = penalty - k * parent + lc[a] * left[a] + rc[b] * right[b]
+        if gain[best] > (np.log2(n - 1) + delta) / n:
+            heappush(pending, (-n * gain[best], start, stop, start + cuts[best]))
 
-    def candidate_splits(xv, yv):
-        cs = []
-        for i in range(1, xv.size):
-            if xv[i] != xv[i - 1] and yv[i] != yv[i - 1]:
-                cs.append((xv[i - 1] + xv[i]) / 2.0)
-        return cs
-
-    def entropy(labels):
-        _, cnt = np.unique(labels, return_counts=True)
-        p = cnt / cnt.sum()
-        return float(-(p * np.log2(p + 1e-12)).sum())
-
-    def mdl_stop(parent_y, left_y, right_y, N, k):
-        H_p = entropy(parent_y)
-        H_l, H_r = entropy(left_y), entropy(right_y)
-        Nl, Nr = len(left_y), len(right_y)
-        gain = H_p - (Nl / N) * H_l - (Nr / N) * H_r
-        k_l, k_r = len(np.unique(left_y)), len(np.unique(right_y))
-        delta = log2(3**k - 2) - (k * H_p - k_l * H_l - k_r * H_r)
-        threshold = (log2(max(N - 1, 1)) + delta) / max(N, 1)
-        return gain > threshold, gain
-
-    def split_rec(xv, yv):
-        if len(np.unique(yv)) <= 1 or xv.size < 2:
-            return []
-        k = len(np.unique(yv))
-        splits = candidate_splits(xv, yv)
-        if not splits:
-            return []
-        best_s, best_gain = None, -np.inf
-        for s in splits:
-            left_mask = xv <= s
-            yl, yr = yv[left_mask], yv[~left_mask]
-            if yl.size == 0 or yr.size == 0:
-                continue
-            ok, gain = mdl_stop(yv, yl, yr, xv.size, k)
-            if ok and gain > best_gain:
-                best_gain, best_s = gain, s
-        if best_s is None:
-            return []
-        left = xv <= best_s
-        return (
-            split_rec(xv[left], yv[left]) + [best_s] + split_rec(xv[~left], yv[~left])
-        )
-
-    cut_points = split_rec(x_v, y_v)
-    cut_points = sorted(set(cut_points))
-    if len(cut_points) + 1 > max_bins:
-        step = max(1, int(np.ceil(len(cut_points) / (max_bins - 1))))
-        cut_points = cut_points[::step][: max(0, max_bins - 1)]
-
-    return np.array([x_v.min() - 1e-12] + cut_points + [x_v.max() + 1e-12], dtype=float)
+    propose(0, len(x))
+    boundaries = []
+    while pending and len(boundaries) < max_bins - 1:
+        _, start, stop, cut = heappop(pending)
+        midpoint = x[cut - 1] / 2 + x[cut] / 2
+        boundaries.append(midpoint if midpoint > x[cut - 1] else x[cut])
+        if len(boundaries) < max_bins - 1:
+            propose(start, cut)
+            propose(cut, stop)
+    return np.array(
+        [np.nextafter(x[0], -np.inf), *sorted(boundaries), np.nextafter(x[-1], np.inf)]
+    )
 
 
 def woe_edges_and_map(
-    x: np.ndarray, y: np.ndarray, max_bins: int = 100
+    x: np.ndarray, y: np.ndarray, max_bins: int = 100, *, min_count: int = 1
 ) -> tuple[np.ndarray, dict[int, float], float]:
-    """MDLP edges + Weight of Evidence map + Information Value.
+    """Compute event odds from the final bins after low-support merges."""
+    x, y = _paired_observations(x, y)
+    classes, encoded = np.unique(y, return_inverse=True)
+    if len(classes) > 2:
+        raise ValueError("Weight of evidence requires a binary target")
+    edges = _enforce_min_support_edges(x, mdlp_edges(x, y, max_bins), min_count)
+    size = len(edges) - 1
+    if len(classes) < 2:
+        return edges, dict.fromkeys(range(size), 0.0), 0.0
+    bins = _digitize_edges(x, edges)
+    woe, iv = _weight_of_evidence(bins, encoded, size)
+    return edges, dict(enumerate(woe.tolist())), iv
 
-    Returns (edges, woe_map, iv).
-    """
-    edges = mdlp_edges(x, y, max_bins)
-    binned = _digitize_edges(x, edges)
-    df = pd.DataFrame({"bin": binned, "target": y})
-    total_events = float(df["target"].sum())
-    total_non_events = len(df) - total_events
-    if total_events == 0 or total_non_events == 0:
-        return edges, {i: 0.0 for i in range(len(edges) - 1)}, 0.0
 
-    stats = df.groupby("bin")["target"].agg(["sum", "count"])
-    stats["non_sum"] = stats["count"] - stats["sum"]
-    eps = 1e-6
-    dist_event = (stats["sum"] + eps) / (total_events + eps)
-    dist_non_event = (stats["non_sum"] + eps) / (total_non_events + eps)
-    stats["woe"] = np.log(dist_event / dist_non_event)
-    iv = float(((dist_event - dist_non_event) * stats["woe"]).sum())
-
-    return edges, stats["woe"].to_dict(), iv
+def _weight_of_evidence(bins, encoded, size, eps=1e-6):
+    """Compute smoothed class-conditional log ratios and information value."""
+    if not np.isfinite(eps) or eps <= 0:
+        raise ValueError("smoothing must be finite and positive")
+    events = np.bincount(bins, weights=encoded, minlength=size)
+    others = np.bincount(bins, minlength=size) - events
+    pos = (events + eps) / (events.sum() + size * eps)
+    neg = (others + eps) / (others.sum() + size * eps)
+    woe = np.log(pos / neg)
+    return woe, float((pos - neg) @ woe)

@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import numpy as np
 
-
 try:
     from scipy.ndimage import gaussian_filter
     from scipy.signal import fftconvolve

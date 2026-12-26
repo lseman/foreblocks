@@ -115,7 +115,9 @@ class FeatureEngineer(BaseEstimator, TransformerMixin):
         # Track feature creation statistics
         self.feature_stats_ = {}
 
-        self.logger = logging.getLogger(f"{self.__class__.__module__}.{self.__class__.__name__}")
+        self.logger = logging.getLogger(
+            f"{self.__class__.__module__}.{self.__class__.__name__}"
+        )
         self.logger.setLevel(
             getattr(logging, str(self.config.log_level).upper(), logging.WARNING)
         )
@@ -153,9 +155,7 @@ class FeatureEngineer(BaseEstimator, TransformerMixin):
             "clustering",
         }:
             return False
-        if backend == "neural" and name == "binning":
-            return False
-        return True
+        return not (backend == "neural" and name == "binning")
 
     def _should_use_quantile_transform(self) -> bool:
         if not getattr(self.config, "use_quantile_transform", True):
@@ -245,7 +245,7 @@ class FeatureEngineer(BaseEstimator, TransformerMixin):
 
             # Ensure encoder ends with latent_dim
             if ae_encoder_raw and ae_encoder_raw[-1] != ae_latent_dim:
-                ae_encoder_raw = ae_encoder_raw + [ae_latent_dim]
+                ae_encoder_raw = [*ae_encoder_raw, ae_latent_dim]
             elif not ae_encoder_raw:
                 ae_encoder_raw = [
                     max(8, ae_latent_dim * 4),
@@ -255,7 +255,7 @@ class FeatureEngineer(BaseEstimator, TransformerMixin):
 
             # Ensure decoder starts from latent_dim and ends at input_dim
             if ae_decoder_raw and ae_decoder_raw[0] != ae_latent_dim:
-                ae_decoder_raw = [ae_latent_dim] + ae_decoder_raw
+                ae_decoder_raw = [ae_latent_dim, *ae_decoder_raw]
 
             ae_cfg = AutoencoderConfig(
                 enabled=True,
@@ -337,9 +337,7 @@ class FeatureEngineer(BaseEstimator, TransformerMixin):
         if y is not None:
             y = pd.Series(y) if not isinstance(y, pd.Series) else y.copy()
 
-        self._log(
-            f"Fitting FeatureEngineer on {X.shape[0]} rows, {X.shape[1]} columns"
-        )
+        self._log(f"Fitting FeatureEngineer on {X.shape[0]} rows, {X.shape[1]} columns")
         self.feature_stats_ = {}
 
         self.transformers_ = self._build_transformers()
@@ -400,9 +398,7 @@ class FeatureEngineer(BaseEstimator, TransformerMixin):
                     X_filled = current_X.fillna(current_X.median())
                     self.final_scaler_.fit(X_filled)
 
-                self._log(
-                    f"Selected {len(selected_features)} features after filtering"
-                )
+                self._log(f"Selected {len(selected_features)} features after filtering")
             else:
                 self._log(
                     "No features selected - pipeline may need tuning",

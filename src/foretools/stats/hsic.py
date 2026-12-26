@@ -9,7 +9,6 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-
 # ----------------------------
 # Optional Numba
 # ----------------------------
@@ -361,9 +360,9 @@ def _top_eigs_randomized(
     Kc: np.ndarray, q: int = 64, oversample: int = 16, n_iter: int = 2
 ) -> np.ndarray:
     n = Kc.shape[0]
-    l = min(q + oversample, n)
+    sketch_size = min(q + oversample, n)
     rng = np.random.default_rng(0)
-    G = rng.standard_normal((n, l))
+    G = rng.standard_normal((n, sketch_size))
     Y = Kc @ G
     for _ in range(n_iter):
         Y = Kc @ (Kc @ Y)
@@ -1013,8 +1012,8 @@ class HSIC:
             dx = float(np.dot(X[A[i]] - X[B[i]], X[A[i]] - X[B[i]]))
             dy = float(np.dot(Y[A[i]] - Y[B[i]], Y[A[i]] - Y[B[i]]))
             k = math.exp(-dx * inv2x)
-            l = math.exp(-dy * inv2y)
-            s += (k - 1.0) * (l - 1.0)
+            kernel_y = math.exp(-dy * inv2y)
+            s += (k - 1.0) * (kernel_y - 1.0)
         val = float(max(0.0, s / m))
         return val
 
@@ -1438,8 +1437,10 @@ class ConditionalHSIC:
             stat = np.trace(Kx_proj @ Ky_proj) / (n * (n - 1))
             return float(max(0.0, stat))
 
-        except np.linalg.LinAlgError:
-            raise ValueError("Numerical instability in conditional HSIC computation")
+        except np.linalg.LinAlgError as exc:
+            raise ValueError(
+                "Numerical instability in conditional HSIC computation"
+            ) from exc
 
     def pvalue(
         self,

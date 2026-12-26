@@ -6,7 +6,7 @@ exposes it through the :class:`FeatureSelectorABC` interface.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -16,8 +16,6 @@ from foretools.stats.adaptive_mi import AdaptiveMI
 from .adaptive_mrmr import AdaptiveMRMR
 from .base import FeatureSelectorABC
 from .mi_selector import MISelector
-
-
 
 
 class MRMRSelector(FeatureSelectorABC):
@@ -91,7 +89,7 @@ class MRMRSelector(FeatureSelectorABC):
     def selection_method(self) -> str:
         return "mrmr"
 
-    def fit(self, X: pd.DataFrame, y: pd.Series) -> "MRMRSelector":
+    def fit(self, X: pd.DataFrame, y: pd.Series) -> MRMRSelector:
         numerical_cols = X.select_dtypes(include=[np.number]).columns.tolist()
         if not numerical_cols:
             return self

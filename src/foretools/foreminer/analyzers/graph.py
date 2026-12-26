@@ -10,15 +10,7 @@ from sklearn.preprocessing import StandardScaler
 
 from ..core import AnalysisConfig, AnalysisStrategy
 
-
 # Try to import advanced graph libraries
-try:
-    import igraph as ig
-
-    HAS_IGRAPH = True
-except ImportError:
-    HAS_IGRAPH = False
-
 try:
     from node2vec import Node2Vec
 
@@ -169,7 +161,7 @@ class GraphAnalyzer(AnalysisStrategy):
                             random_state=42,
                         )[0]
                         mi_matrix[i, j] = mi_val
-                    except:
+                    except Exception:
                         mi_matrix[i, j] = 0
 
         # Normalize MI values
@@ -292,7 +284,7 @@ class GraphAnalyzer(AnalysisStrategy):
         # Assortativity
         try:
             topology["degree_assortativity"] = nx.degree_assortativity_coefficient(G)
-        except:
+        except Exception:
             topology["degree_assortativity"] = None
 
         # Small world properties
@@ -314,7 +306,7 @@ class GraphAnalyzer(AnalysisStrategy):
                     )
                     topology["small_world_sigma"] = small_world_sigma
                     topology["is_small_world"] = small_world_sigma > 1
-        except:
+        except Exception:
             pass
 
         return topology
@@ -402,7 +394,7 @@ class GraphAnalyzer(AnalysisStrategy):
                             best_score = modularity
                             best_n_clusters = n_clusters
                             best_partition = partition
-                    except:
+                    except Exception:
                         continue
 
                 if best_score > -1:
@@ -889,7 +881,7 @@ class GraphAnalyzer(AnalysisStrategy):
             # Community insights
             community_methods = [
                 method
-                for method in best_communities.keys()
+                for method in best_communities
                 if "error" not in best_communities[method]
             ]
             if community_methods:
@@ -1091,7 +1083,7 @@ class GraphAnalyzer(AnalysisStrategy):
                 if node_id in pos:
                     node_info["x"] = float(pos[node_id][0])
                     node_info["y"] = float(pos[node_id][1])
-        except:
+        except Exception:
             # Fallback to random positions
             np.random.seed(42)
             for i, node_info in enumerate(nodes):

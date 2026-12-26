@@ -37,18 +37,17 @@ from numba import njit
 from scipy.signal import decimate
 from scipy.stats import kurtosis
 
+from .analysis.fractal import box_counting_dimension
+from .analysis.mode_processor import ModeProcessor
+from .analysis.signal_analysis import SignalAnalyzer
 from .common import (
     _energy,
 )
-from .support.boundary import BoundaryHandler
-from .support.fft import FFTWManager
-from .analysis.mode_processor import ModeProcessor
-from .analysis.signal_analysis import SignalAnalyzer
-from .analysis.fractal import box_counting_dimension
 from .config import HierarchicalParameters, VMDParameters
 from .core import VMDCore, refine_modes_cross_nn, refine_modes_nn
 from .emd import EMDVariants
-
+from .support.boundary import BoundaryHandler
+from .support.fft import FFTWManager
 
 # Notebook detection (Optuna progress bar can be annoying in some envs)
 try:
@@ -231,12 +230,6 @@ class VMDOptimizer:
         self.core = VMDCore(fftw)
         self.proc = ModeProcessor()
         self.analyzer = SignalAnalyzer()
-
-    def __init__(self, fftw: FFTWManager):
-        self.fftw = fftw
-        self.core = VMDCore(fftw)
-        self.proc = ModeProcessor()
-        self.analyzer = SignalAnalyzer()
         self._core_decompose_params = set(
             inspect.signature(self.core.decompose).parameters
         )
@@ -319,7 +312,7 @@ class VMDOptimizer:
             "if_hop_size": int(getattr(p, "if_hop_size", 128)),
             "if_center_smooth": float(getattr(p, "if_center_smooth", 0.85)),
             "omega_tol": (
-                float(getattr(p, "tol_omega"))
+                float(p.tol_omega)
                 if getattr(p, "tol_omega", None) is not None
                 else 1e-8
             ),
@@ -359,7 +352,7 @@ class VMDOptimizer:
                 "window_alpha": p.window_alpha,
                 "use_anderson": bool(getattr(p, "use_anderson", False)),
                 "omega_tol": (
-                    float(getattr(p, "tol_omega"))
+                    float(p.tol_omega)
                     if getattr(p, "tol_omega", None) is not None
                     else 1e-8
                 ),
@@ -428,7 +421,7 @@ class VMDOptimizer:
             "omega_shrinkage": float(p.omega_shrinkage),
             "omega_max_step": float(p.omega_max_step),
             "omega_tol": (
-                float(getattr(p, "tol_omega"))
+                float(p.tol_omega)
                 if getattr(p, "tol_omega", None) is not None
                 else 1e-8
             ),
@@ -827,7 +820,9 @@ class VMDOptimizer:
             modes_ch, freqs_ch = self._postprocess_modes(U[ch], X[ch], fs, p)
             all_modes.extend([np.asarray(m, dtype=np.float64).copy() for m in modes_ch])
             all_freqs.extend([float(f) for f in freqs_ch])
-            channel_costs.append(float(self.proc.cost_signal(modes_ch, X[ch], fs, weights=weights)))
+            channel_costs.append(
+                float(self.proc.cost_signal(modes_ch, X[ch], fs, weights=weights))
+            )
 
         if not all_modes:
             return [], [], float(np.mean(channel_costs) if channel_costs else 10.0)

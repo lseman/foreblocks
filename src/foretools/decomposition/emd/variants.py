@@ -6,10 +6,9 @@ from typing import Any
 
 import numpy as np
 
-
 try:
-    from .support.fft import FFTWManager
     from .core import VMDCore
+    from .support.fft import FFTWManager
 except Exception:
     try:
         from vmd_common import FFTWManager  # type: ignore[assignment]

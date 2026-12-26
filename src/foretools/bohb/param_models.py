@@ -28,9 +28,50 @@ class BaseParamModel:
     def log_pdf(self, x: Any) -> float:
         raise NotImplementedError
 
+    def log_pdf_batch(self, values):
+        return np.fromiter(map(self.log_pdf, values), dtype=float, count=len(values))
+
+
+class _NumericModel(BaseParamModel):
+    """Shared Gaussian kernels and prior mixing for integer and float parameters."""
+
+    def log_pdf(self, x):
+        return float(self.log_pdf_batch([x])[0])
+
+    def _density(self, values, scale):
+        if self.kind.startswith("prior_only"):
+            return np.full(
+                values.shape, self.log_prior_model_space(self.param), dtype=float
+            )
+        if self.kind.startswith("single"):
+            kde = norm.logpdf(values, loc=self.mu, scale=scale)
+        else:
+            bw = self.bw
+            if self.local_bandwidth:
+                bw = np.array(
+                    [
+                        self.local_bw_func(x, self.vals, bw, k=self.local_bandwidth_k)
+                        for x in values
+                    ]
+                )[:, None]
+            z = (values[:, None] - self.vals) / bw
+            components = -0.5 * z * z - np.log(bw) - 0.5 * np.log(2 * np.pi)
+            kde = logsumexp(components, b=self.w, axis=1)
+            if self.w is None:
+                kde -= safe_log(len(self.vals))
+        return kde
+
+    def _mix(self, kde):
+        if self.prior_w <= 0 or self.kind.startswith("prior_only"):
+            return kde
+        return np.logaddexp(
+            kde + safe_log(1 - self.prior_w),
+            self.log_prior_model_space(self.param) + safe_log(self.prior_w),
+        )
+
 
 @dataclass
-class FloatModel(BaseParamModel):
+class FloatModel(_NumericModel):
     kind: str
     param: str
     prior_w: float
@@ -53,67 +94,41 @@ class FloatModel(BaseParamModel):
 
     def sample(self) -> Any:
         lo, hi = self.float_bounds(self.param)
-        if self.kind == "prior_only_float":
+        if self.kind == "prior_only_float" or (
+            self.prior_w > 0 and self.rng.random() < self.prior_w
+        ):
             x = self.sample_prior_model_space(self.param)
         else:
-            if self.prior_w > 0 and self.rng.random() < self.prior_w:
-                x = self.sample_prior_model_space(self.param)
-            elif self.kind == "single_float":
+            if self.kind == "single_float":
                 lo, hi = self.float_bounds(self.param)
                 domain = max(1e-6, hi - lo)
                 x = float(self.rng.normal(loc=self.mu, scale=domain * 0.1))
             else:
                 x = self.sample_mixture_1d(self.vals, float(self.bw), self.w)
 
-        if self.warp_lmbda is not None:
-            x = inv_yeojohnson(float(x), self.warp_lmbda)
+            if self.warp_lmbda is not None:
+                x = inv_yeojohnson(float(x), self.warp_lmbda)
 
         x = _reflect_into_bounds(float(x), lo, hi)
         return self.inv_transform(x, self.param)
 
-    def log_pdf(self, x: Any) -> float:
-        val = self.transform(float(x), self.param)
-        log_jac = 0.0
-        if self.warp_lmbda is not None:
-            log_jac = yeojohnson_log_jacobian(val, self.warp_lmbda)
-            val = yeojohnson_forward(val, self.warp_lmbda)
+    def log_pdf_batch(self, values):
+        raw = np.array([self.transform(float(x), self.param) for x in values])
         lo, hi = self.float_bounds(self.param)
-        if val < lo - 1e-6 or val > hi + 1e-6:
-            dist = min(abs(val - lo), abs(val - hi))
-            return -10.0 * dist
-
-        if self.kind == "prior_only_float":
-            log_kde = self.log_prior_model_space(self.param)
-        elif self.kind == "single_float":
-            log_kde = norm.logpdf(val, loc=self.mu, scale=max(1.0, self.min_bandwidth))
+        # Bounds and the uniform prior live in the original model space.
+        if self.warp_lmbda is None:
+            kde = self._density(raw, max(1.0, self.min_bandwidth))
         else:
-            centers = self.vals
-            bw = float(self.bw)
-            if self.local_bandwidth and centers is not None and centers.size > 0:
-                bw = self.local_bw_func(val, centers, bw, k=self.local_bandwidth_k)
-            w = self.w
-            z = (val - centers) / bw
-            log_comp = norm.logpdf(z) - safe_log(bw)
-            if w is None:
-                log_kde = float(logsumexp(log_comp) - safe_log(len(centers)))
-            else:
-                log_kde = float(logsumexp(log_comp, b=w))
-
-        if self.prior_w > 0 and self.kind != "prior_only_float":
-            log_prior = self.log_prior_model_space(self.param)
-            log_kde = float(
-                logsumexp(
-                    [
-                        log_kde + safe_log(1.0 - self.prior_w),
-                        log_prior + safe_log(self.prior_w),
-                    ]
-                )
-            )
-        return float(log_kde + log_jac)
+            warped = yeojohnson_forward(raw, self.warp_lmbda)
+            kde = self._density(
+                warped, max(1.0, self.min_bandwidth)
+            ) + yeojohnson_log_jacobian(raw, self.warp_lmbda)
+        distance = np.maximum(lo - raw, raw - hi)
+        return np.where(distance > 1e-6, -10 * distance, self._mix(kde))
 
 
 @dataclass
-class IntModel(BaseParamModel):
+class IntModel(_NumericModel):
     kind: str
     param: str
     lo: int
@@ -153,39 +168,16 @@ class IntModel(BaseParamModel):
         x = int(round(_reflect_into_bounds(float(x), float(self.lo), float(self.hi))))
         return int(_clamp(x, self.lo, self.hi))
 
-    def log_pdf(self, x: Any) -> float:
+    def log_pdf_batch(self, values):
         if self.kind == "int_discrete":
-            p = float(self.probs.get(int(x), 1e-12))
-            return float(safe_log(p))
-
-        val = float(x)
-        if self.kind == "single_int":
-            domain = max(1.0, float(self.hi - self.lo))
-            log_kde = norm.logpdf(val, loc=self.mu, scale=max(1.0, domain * 0.1))
-        else:
-            centers = self.vals
-            bw = float(self.bw)
-            if self.local_bandwidth and centers is not None and centers.size > 0:
-                bw = self.local_bw_func(val, centers, bw, k=self.local_bandwidth_k)
-            w = self.w
-            z = (val - centers) / bw
-            log_comp = norm.logpdf(z) - safe_log(bw)
-            if w is None:
-                log_kde = float(logsumexp(log_comp) - safe_log(len(centers)))
-            else:
-                log_kde = float(logsumexp(log_comp, b=w))
-
-        if self.prior_w > 0:
-            log_prior = self.log_prior_model_space(self.param)
-            log_kde = float(
-                logsumexp(
-                    [
-                        log_kde + safe_log(1.0 - self.prior_w),
-                        log_prior + safe_log(self.prior_w),
-                    ]
-                )
+            return np.array(
+                [safe_log(float(self.probs.get(int(x), 1e-12))) for x in values]
             )
-        return float(log_kde)
+        return self._mix(
+            self._density(
+                np.asarray(values, dtype=float), max(1.0, (self.hi - self.lo) * 0.1)
+            )
+        )
 
 
 @dataclass

@@ -62,6 +62,11 @@ class LogRatioAcquisition(AcquisitionStrategy):
         bad_models: dict[str, dict[str, Any]],
     ) -> float:
         log_l = self.log_likelihood_fn(config, good_models)
+        log_g = self.log_likelihood_fn(config, bad_models)
+        return self.score_density_ratio(config, log_l - log_g)
+
+    def score_density_ratio(self, config: dict[str, Any], v: float) -> float:
+        """Apply the same constraints and acquisition terms to scalar and batch densities."""
         if self.soft_constraints_enabled:
             penalty = self.soft_constraint_violation_fn(config)
             if penalty > 0:
@@ -71,9 +76,7 @@ class LogRatioAcquisition(AcquisitionStrategy):
                     and self.constraint_violation_penalty is not None
                     else float(self.soft_penalty_weight)
                 )
-                log_l -= weight * float(penalty)
-        log_g = self.log_likelihood_fn(config, bad_models)
-        v = float(log_l - log_g)
+                v -= weight * float(penalty)
 
         obs = self.observations_fn()
 

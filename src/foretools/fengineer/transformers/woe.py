@@ -6,16 +6,13 @@ Value (IV) for feature selection.
 
 from __future__ import annotations
 
-import warnings
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
 from .support import BaseFeatureTransformer, require_fitted
-
-if TYPE_CHECKING:
-    pass
+from .support.binning_strategies import _weight_of_evidence
 
 
 class WeightOfEvidenceTransformer(BaseFeatureTransformer):
@@ -23,7 +20,7 @@ class WeightOfEvidenceTransformer(BaseFeatureTransformer):
     Weight of Evidence encoding for binary classification.
 
     For each category, computes:
-        WoE = ln(P(event|category) / P(non-event|category))
+        WoE = ln(P(category|event) / P(category|non-event))
 
     With Laplace smoothing to handle zero counts.
 
@@ -44,61 +41,30 @@ class WeightOfEvidenceTransformer(BaseFeatureTransformer):
         self.categorical_cols_: list[str] = []
         self.is_fitted = False
 
-    def _is_binary(self, y: pd.Series) -> bool:
-        unique = np.unique(pd.to_numeric(y, errors="coerce").dropna())
-        return len(unique) == 2
-
     def fit(
         self, X: pd.DataFrame, y: pd.Series | None = None
-    ) -> "WeightOfEvidenceTransformer":
+    ) -> WeightOfEvidenceTransformer:
         if y is None:
             raise ValueError("WoE requires a binary target y.")
 
-        y_num = pd.to_numeric(y, errors="coerce")
-        if not self._is_binary(y_num):
+        target = pd.Series(y, index=X.index)
+        valid = target.notna()
+        classes, encoded = np.unique(target[valid], return_inverse=True)
+        if len(classes) != 2:
             raise ValueError("WoE requires a binary target (exactly 2 unique values).")
-
-        cats = self.get_categorical_cols(X)
-        self.categorical_cols_ = cats
-
-        # Global event rate (assume higher value = event)
-        valid = y_num.notna()
-        if valid.sum() < 2:
-            raise ValueError("Not enough valid target values for WoE.")
-
-        y_valid = y_num[valid]
-        event_val = y_valid.max()
-        self.global_event_rate_ = float((y_valid == event_val).mean())
-
-        for col in cats:
-            if col not in X.columns:
-                continue
-            s = pd.Series(X[col]).astype(str).replace("nan", "MISSING")
-            combined = pd.DataFrame({"cat": s, "y": y_num})
-            valid_rows = combined.dropna()
-            if len(valid_rows) < 5:
-                continue
-
-            # Event/non-event counts per category
-            total_events = (valid_rows["y"] == event_val).sum()
-            total_non_events = len(valid_rows) - total_events
-
-            if total_events == 0 or total_non_events == 0:
-                warnings.warn(f"Column {col}: all events or all non-events. Skipping.")
-                continue
-
-            grp = valid_rows.groupby("cat")["y"]
-            counts = grp.agg(["sum", "count"])
-            counts["non_sum"] = counts["count"] - counts["sum"]
-
-            eps = self.smoothing
-            dist_event = (counts["sum"] + eps) / (total_events + 2 * eps)
-            dist_non_event = (counts["non_sum"] + eps) / (total_non_events + 2 * eps)
-
-            woe = np.log(dist_event / dist_non_event)
-
-            self.woe_map_[col] = woe.to_dict()
-            self.iv_[col] = float(((dist_event - dist_non_event) * woe).sum())
+        self.categorical_cols_ = self.get_categorical_cols(X)
+        self.global_event_rate_ = float(encoded.mean())
+        self.woe_map_.clear()
+        self.iv_.clear()
+        for col in self.categorical_cols_:
+            codes, labels = pd.factorize(
+                X.loc[valid, col].astype("string").fillna("MISSING")
+            )
+            values, iv = _weight_of_evidence(
+                codes, encoded, len(labels), self.smoothing
+            )
+            self.woe_map_[col] = dict(zip(labels, values.tolist(), strict=True))
+            self.iv_[col] = iv
 
         self.is_fitted = True
         return self
@@ -106,13 +72,12 @@ class WeightOfEvidenceTransformer(BaseFeatureTransformer):
     @require_fitted
     def transform(self, X: pd.DataFrame, y: pd.Series | None = None) -> pd.DataFrame:
         features = {}
-        prior = np.log(self.global_event_rate_ / (1 - self.global_event_rate_ + 1e-12))
 
         for col in self.categorical_cols_:
             if col not in X.columns or col not in self.woe_map_:
                 continue
-            s = pd.Series(X[col]).astype(str).replace("nan", "MISSING")
-            woe_vals = s.map(self.woe_map_[col]).fillna(prior)
+            s = X[col].astype("string").fillna("MISSING")
+            woe_vals = s.map(self.woe_map_[col]).fillna(0.0)
             features[f"{col}_woe"] = woe_vals.to_numpy()
 
         return pd.DataFrame(features, index=X.index)

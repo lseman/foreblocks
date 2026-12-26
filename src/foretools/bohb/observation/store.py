@@ -2,10 +2,9 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any
 
-
-Observation = tuple[dict[str, Any], float, Optional[float]]
+Observation = tuple[dict[str, Any], float, float | None]
 
 
 @dataclass

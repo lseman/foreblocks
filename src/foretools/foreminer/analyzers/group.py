@@ -15,7 +15,6 @@ from scipy.stats import (
 
 from ..core import AnalysisConfig, AnalysisStrategy
 
-
 # Modern scipy features with fallbacks
 try:
     from scipy.stats import bootstrap
@@ -23,13 +22,6 @@ try:
     HAS_BOOTSTRAP = True
 except ImportError:
     HAS_BOOTSTRAP = False
-
-try:
-    from scipy.stats import permutation_test
-
-    HAS_PERMUTATION_TEST = True
-except ImportError:
-    HAS_PERMUTATION_TEST = False
 
 
 class CategoricalGroupAnalyzer(AnalysisStrategy):
@@ -82,10 +74,7 @@ class CategoricalGroupAnalyzer(AnalysisStrategy):
                 return False
 
             missing_pct = data[col].isnull().sum() / len(data) * 100
-            if missing_pct > 50:
-                return False
-
-            return True
+            return not missing_pct > 50
         except Exception:
             return False
 
@@ -562,17 +551,7 @@ class CategoricalGroupAnalyzer(AnalysisStrategy):
             else:
                 return "large"
 
-        elif effect_type == "cramers_v":
-            if abs_effect < 0.1:
-                return "negligible"
-            elif abs_effect < 0.3:
-                return "small"
-            elif abs_effect < 0.5:
-                return "medium"
-            else:
-                return "large"
-
-        elif effect_type == "rank_biserial":
+        elif effect_type == "cramers_v" or effect_type == "rank_biserial":
             if abs_effect < 0.1:
                 return "negligible"
             elif abs_effect < 0.3:

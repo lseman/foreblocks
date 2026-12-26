@@ -3,8 +3,7 @@ from __future__ import annotations
 import math
 from collections import OrderedDict, defaultdict
 from collections.abc import Callable
-from dataclasses import dataclass, field
-from typing import Any, Tuple
+from typing import Any
 
 import numpy as np
 from scipy.special import logsumexp
@@ -19,10 +18,16 @@ from .batch import (
     ThompsonSamplingSelector,
 )
 from .gamma import GammaStrategy, build_gamma_strategy
-from .surrogates import GPEnsemble, ExpectedImprovement, GPSurrogate, vectorized_ei_score
 from .observation import ObservationStore
 from .param_models import CatModel, FloatModel, IntModel
+from .surrogates import (
+    GPEnsemble,
+    GPSurrogate,
+    vectorized_ei_score,
+)
+from .tpe_config import TPEConf, TPEConfig, TrustRegion, _ParamInfo
 from .utils import (
+    _canonical_config_key,
     _clamp,
     _reflect_into_bounds,
     _robust_scale_1d,
@@ -31,7 +36,6 @@ from .utils import (
     safe_normalize,
     yeojohnson_forward,
 )
-
 
 try:  # optional
     from scipy.stats import qmc
@@ -54,307 +58,6 @@ __all__ = [
     "TPEConf",
     "TPEConfig",
 ]
-
-
-# -----------------------------------------------------------------------------
-# Sampler Options (quick reference)
-# -----------------------------------------------------------------------------
-# Core: gamma (callable or float), gamma_strategy, dual_gamma, gamma_exploit,
-#       gamma_explore, exploit_candidate_frac, n_startup_trials, n_ei_candidates
-# Bandwidth: bandwidth_factor, min_bandwidth, min_bandwidth_factor,
-#            bandwidth_exponent, consider_magic_clip, covariance_shrinkage
-# Priors: prior_weight, prior_mix_weight, consider_prior
-# Categorical: categorical_bw, categorical_kernel, categorical_distance,
-#              categorical_embedding_dim, categorical_embedding_min_obs,
-#              categorical_graphs, categorical_distance_func,
-#              combinatorial_mode, combinatorial_min_obs,
-#              combinatorial_keep_frac, combinatorial_min_keep,
-#              combinatorial_sharpen_max
-# Ints: int_discrete_threshold
-# Budgets: max_budget, split_budget_correction, weight_power, weights_func,
-#          time_weight_decay
-# Joint: joint_conditional, multivariate, group_multivariate
-#        joint_per_component_bandwidth, joint_component_bw_rule,
-#        joint_component_bw_neighbors
-# Constraints: hard_constraints, soft_constraints, soft_penalty_weight,
-#              constraint_max_attempts, ctpe_constraints,
-#              constraint_repair_attempts, constraint_rejection_max,
-#              constraint_violation_penalty, constraint_logging
-# Batch: batch_strategy, penalization_power, acq_cache_size, constant_liar,
-#        liar_strategy, liar_quantile, liar_adaptive, liar_adaptive_threshold,
-#        liar_adaptive_strategy_small
-#        use_qlogei, use_qnei, q_fantasies, q_fantasy_noise, q_fantasy_weight
-# Other: consider_endpoints, seed, verbose, local_bandwidth, local_bandwidth_k,
-#        multi_scale, recent_frac, exploit_frac, explore_frac, copula_joint,
-#        max_bandwidth_factor, kde_cache_size, smooth_startup, use_ei, ei_k,
-#        use_ucb, ucb_kappa, gp_ucb_max_obs, acq_log_space, acq_softplus,
-#        quasi_random_startup,
-#        quasi_random_method, hybrid_local_search, local_search_top_k,
-#        local_search_steps, blocking_unblock_after, blocking_min_obs
-
-
-@dataclass
-class _ParamInfo:
-    name: str
-    typ: str  # 'float' | 'int' | 'choice'
-    rng: Any
-    transform: str | None = None
-    log_range: tuple[float, float] | None = None
-    condition_parent: str | None = None
-    condition_values: set | None = None
-    joint_group: str | None = None
-    embedding: dict[Any, np.ndarray] | None = None
-
-
-@dataclass
-class TrustRegion:
-    """
-    Trust region for TuRBO-style optimization.
-
-    Supports both global (single scalar) and per-parameter trust regions.
-    Per-parameter mode (TuRBO 2.0 style) maintains individual lengths
-    for each continuous parameter, shrinking only the "hard" parameters
-    that are not contributing to improvement.
-    """
-
-    center: np.ndarray
-    lengths: np.ndarray  # Per-parameter lengths (one per continuous param)
-    success_count: int = 0
-    failure_count: int = 0
-    success_tolerance: int = 3
-    failure_tolerance: int = 5
-    min_length: float = 0.01
-    expand_factor: float = 2.0
-    shrink_factor: float = 0.5
-    param_names: list[str] = field(default_factory=list)  # Names of continuous params
-    per_param_shrink: bool = True  # TuRBO 2.0: shrink per-param independently
-
-    @classmethod
-    def create(
-        cls,
-        param_names: list[str],
-        length: float = 1.0,
-        min_length: float = 0.01,
-        per_param_shrink: bool = True,
-    ) -> "TrustRegion":
-        """
-        Create a trust region with per-parameter lengths.
-
-        Args:
-            param_names: Names of the continuous (float/int) params.
-            length: Initial length as fraction of domain.
-            min_length: Minimum length per param.
-            per_param_shrink: If True, use TuRBO 2.0 style per-param shrink.
-                              If False, use global scalar shrink (TuRBO 1.0).
-        """
-        n = len(param_names)
-        lengths = np.full(n, length, dtype=float)
-        return cls(
-            center=np.zeros(n, dtype=float),
-            lengths=lengths,
-            min_length=min_length,
-            param_names=param_names,
-            per_param_shrink=per_param_shrink,
-        )
-
-    @property
-    def effective_length(self) -> float:
-        """Geometric mean of per-parameter lengths (scalar summary)."""
-        if self.per_param_shrink:
-            return float(np.exp(np.mean(np.log(np.maximum(self.lengths, 1e-12)))))
-        return float(self.lengths[0]) if self.lengths.size > 0 else 0.5
-
-    def update(self, improved: bool) -> None:
-        """
-        Update trust region based on whether the new config improved.
-
-        For per-parameter mode, call `update_per_param` instead.
-        """
-        if improved:
-            self.success_count += 1
-            self.failure_count = 0
-            if self.success_count >= self.success_tolerance:
-                self.lengths = np.minimum(self.lengths * self.expand_factor, 1.0)
-                self.success_count = 0
-        else:
-            self.failure_count += 1
-            self.success_count = 0
-            if self.failure_count >= self.failure_tolerance:
-                # Uniform shrink for global mode
-                self.lengths = np.maximum(
-                    self.lengths * self.shrink_factor, self.min_length
-                )
-                self.failure_count = 0
-
-    def update_per_param(
-        self,
-        improved: bool,
-        config: dict[str, Any],
-        param_info_map: dict[str, Any],
-        numeric_bounds_fn: Callable[[str], tuple[float, float]],
-    ) -> None:
-        """
-        TuRBO 2.0 style per-parameter trust region update.
-
-        Args:
-            improved: Whether the new config improved over previous best.
-            config: The new configuration.
-            param_info_map: Dict mapping param name to _ParamInfo.
-            numeric_bounds_fn: Function(param) -> (lo, hi) in model space.
-        """
-        if improved:
-            self.success_count += 1
-            self.failure_count = 0
-            if self.success_count >= self.success_tolerance:
-                self.lengths = np.minimum(self.lengths * self.expand_factor, 1.0)
-                self.success_count = 0
-        else:
-            self.failure_count += 1
-            self.success_count = 0
-            if self.failure_count >= self.failure_tolerance:
-                # Per-parameter shrink: only shrink params where
-                # the candidate was explored but didn't help
-                for i, param in enumerate(self.param_names):
-                    if param not in config:
-                        continue
-
-                    info = param_info_map.get(param)
-                    if info is None:
-                        continue
-
-                    lo, hi = numeric_bounds_fn(param)
-                    span = max(hi - lo, 1e-12)
-                    center_val = float(self.center[i])
-                    config_val = float(config[param])
-
-                    # TuRBO 2.0 logic: shrink params where the candidate
-                    # is farther from center than half the trust region,
-                    # indicating unproductive exploration in that direction
-                    dist_from_center = abs(config_val - center_val)
-                    half_length = 0.5 * float(self.lengths[i]) * span
-
-                    if dist_from_center > 0.5 * half_length:
-                        self.lengths[i] = max(
-                            float(self.lengths[i] * self.shrink_factor), self.min_length
-                        )
-                self.failure_count = 0
-
-
-@dataclass
-class TPEConf:
-    """
-    Single config container for TPE.
-    Use with `TPE.from_config(config_space, conf)`.
-    """
-
-    gamma: dict[str, Any] = field(
-        default_factory=lambda: {
-            "gamma": 0.15,
-            "gamma_strategy": "sqrt",
-            "dual_gamma": False,
-            "gamma_exploit": 0.10,
-            "gamma_explore": 0.30,
-            "exploit_candidate_frac": 0.7,
-        }
-    )
-    bandwidth: dict[str, Any] = field(
-        default_factory=lambda: {
-            "bandwidth_factor": 0.8,
-            "min_bandwidth": 1e-3,
-            "min_bandwidth_factor": 0.05,
-            "bandwidth_exponent": 0.7,
-            "consider_magic_clip": True,
-            "covariance_shrinkage": "none",
-            "max_bandwidth_factor": None,
-            "bandwidth_cv_enabled": False,
-            "bandwidth_cv_min_obs": 15,
-            "bandwidth_cv_n_candidates": 20,
-            "bandwidth_cv_cache_size": 50,
-            "local_bandwidth": False,
-            "local_bandwidth_k": 7,
-        }
-    )
-    prior: dict[str, Any] = field(
-        default_factory=lambda: {
-            "prior_weight": 0.1,
-            "prior_mix_weight": 0.15,
-            "prior_mix_min": 0.01,
-            "prior_mix_decay": 25.0,
-            "consider_prior": True,
-        }
-    )
-    constraints: dict[str, Any] = field(
-        default_factory=lambda: {
-            "hard_constraints": None,
-            "soft_constraints": None,
-            "soft_penalty_weight": 1.0,
-            "constraint_max_attempts": 30,
-            "ctpe_constraints": False,
-            "constraint_repair_attempts": 30,
-            "constraint_rejection_max": 120,
-            "constraint_violation_penalty": None,
-            "constraint_logging": False,
-        }
-    )
-    batch: dict[str, Any] = field(
-        default_factory=lambda: {
-            "batch_strategy": "diversity",
-            "penalization_power": 2.0,
-            "acq_cache_size": 0,
-            "constant_liar": False,
-            "liar_strategy": "mean",
-            "liar_quantile": 0.8,
-            "liar_adaptive": True,
-            "liar_adaptive_threshold": 10,
-            "liar_adaptive_strategy_small": "worst",
-            "use_qlogei": False,
-            "use_qnei": False,
-            "q_fantasies": 16,
-            "q_fantasy_noise": 1e-6,
-            "q_fantasy_weight": 1.0,
-        }
-    )
-    trust_region: dict[str, Any] = field(
-        default_factory=lambda: {
-            "trust_region_enabled": True,
-            "trust_region_init_length": 1.0,
-            "trust_region_min_length": 0.01,
-            "trust_region_success_tolerance": 3,
-            "trust_region_failure_tolerance": 5,
-            "trust_region_expand_factor": 2.0,
-            "trust_region_shrink_factor": 0.5,
-            "trust_region_restart_on_min_length": True,
-            "trust_region_restart_center": "best",
-        }
-    )
-    gp_surrogate: dict[str, Any] = field(
-        default_factory=lambda: {
-            "use_gp": False,
-            "gp_ensemble_size": 3,
-            "gp_subsample_frac": 0.8,
-            "gp_kernel": "rbf",
-            "gp_alpha": 1e-6,
-            "gp_ei_xi": 0.0,
-            "gp_min_observations": 5,
-        }
-    )
-    extra: dict[str, Any] = field(default_factory=dict)
-
-    def to_kwargs(self) -> dict[str, Any]:
-        out: dict[str, Any] = {}
-        out.update(dict(self.gamma))
-        out.update(dict(self.bandwidth))
-        out.update(dict(self.prior))
-        out.update(dict(self.constraints))
-        out.update(dict(self.batch))
-        out.update(dict(self.trust_region))
-        out.update(dict(self.gp_surrogate))
-        out.update(dict(self.extra))
-        return out
-
-
-# Backward compatibility alias
-TPEConfig = TPEConf
 
 
 class TPE:
@@ -582,7 +285,7 @@ class TPE:
         self._bw_cv_cache: dict[str, float] = {}
         self._bw_cv_cache_size = int(opts.get("bandwidth_cv_cache_size", 50))
         self.kde_cache_size = int(kde_cache_size)
-        self._kde_cache: OrderedDict[Tuple[Any, ...], float] = OrderedDict()
+        self._kde_cache: OrderedDict[tuple[Any, ...], float] = OrderedDict()
         self.smooth_startup = bool(smooth_startup)
         self.use_ei = bool(use_ei)
         self.ei_k = int(ei_k)
@@ -654,11 +357,7 @@ class TPE:
         self.verbose = bool(verbose)
         self.acq_cache_size = int(acq_cache_size)
         self._acq_cache: dict[str, float] = {}
-        # Model cache: keys on (n_obs, n_good, n_bad, loss_hash) to avoid
-        # refitting models when observations haven't changed. Critical for
-        # batch selection where the same models would be refit many times.
-        self._model_cache: dict[tuple, dict[str, Any] | None] = {}
-        self._model_cache_size = 8  # Cache last N model fits
+        self._acq_models = None
         self.acquisition_strategy: AcquisitionStrategy = LogRatioAcquisition(
             log_likelihood_fn=self._log_likelihood,
             soft_constraint_violation_fn=self._soft_constraint_violation,
@@ -868,9 +567,9 @@ class TPE:
         """
         Helper to sample a candidate with constraints handling.
         """
-        wrapped_sampler = lambda: self._apply_blocked_params(
-            self._apply_trust_region(sampler())
-        )
+
+        def wrapped_sampler():
+            return self._apply_blocked_params(self._apply_trust_region(sampler()))
 
         if self.ctpe_constraints:
             cand = self._sample_with_constraints_ctpe(wrapped_sampler)
@@ -1011,6 +710,8 @@ class TPE:
     def observe(
         self, config: dict[str, Any], loss: float, budget: float | None = None
     ) -> None:
+        self._acq_cache.clear()
+        self._acq_models = None
         loss_f = float(loss)
         self.observations.append(
             (config, loss_f, None if budget is None else float(budget))
@@ -1051,8 +752,6 @@ class TPE:
             return result
 
         # 2. Fit models
-        losses = np.array([o[1] for o in self.observations])
-        loss_scale = float(np.median(losses)) if losses.size > 0 else 1.0
         self._fit_gp_model()
         if self.trust_region_enabled and self.trust_region is not None:
             if self._best_config is None and self.observations:
@@ -1067,23 +766,8 @@ class TPE:
         # Compute correlations for blocking
         self.blocked_params = self._blocked_params(self.observations)
 
-        sorted_obs = self.observation_store.sort_for_split(
-            self.observations,
-            loss_scale,
-            atpe_filter=self._atpe_filter_observations if self.atpe else None,
-        )
+        sorted_obs, good_obs, bad_obs = self._split_observations(self.observations)
         n_obs = len(sorted_obs)
-
-        # Gamma logic
-        n_good = self._calculate_n_good(n_obs)
-        if self.atpe:
-            # ATPE Dynamic Gamma
-            n_good = self._adaptive_gamma_atpe(n_obs, n_good)
-
-        good_obs, bad_obs = self.observation_store.split_good_bad(sorted_obs, n_good)
-        if self.atpe:
-            bad_obs = self._filter_bad_observations_atpe(list(bad_obs))
-
         # Handle splitting logic (dual gamma vs standard vs multi-scale)
         exploit_good_obs = None
         exploit_bad_obs = None
@@ -1164,15 +848,10 @@ class TPE:
         recent_good_models = None
         recent_bad_models = None
         if self.multi_scale and n_obs >= 2:
-            recent_n = max(2, int(self.recent_frac * n_obs))
-            recent_obs = sorted_obs[-recent_n:]
-            n_recent_good = self._calculate_n_good(len(recent_obs))
-            recent_good_obs = recent_obs[:n_recent_good]
-            recent_bad_obs = recent_obs[n_recent_good:]
-            if self.atpe:
-                recent_bad_obs = self._filter_bad_observations_atpe(
-                    list(recent_bad_obs)
-                )
+            recent_n = max(2, int(self.recent_frac * len(self.observations)))
+            _, recent_good_obs, recent_bad_obs = self._split_observations(
+                self.observations[-recent_n:]
+            )
             w_rg = self._compute_weights(recent_good_obs, budget)
             w_rb = self._compute_weights(recent_bad_obs, budget)
             recent_good_models = self._build_models(
@@ -1238,7 +917,9 @@ class TPE:
                 score_factor = 0.5
             else:
                 # Model sampling
-                sampler = lambda: self._sample_startup_blend(gm, prior_blend)
+                def sampler():
+                    return self._sample_startup_blend(gm, prior_blend)
+
                 models_for_score = (gm, bm)
                 score_factor = 1.0
 
@@ -1335,12 +1016,9 @@ class TPE:
             return result, scores
         return result
 
-    def _split_and_build_models(
-        self,
-        obs: list[tuple[dict[str, Any], float, float | None]],
-    ) -> tuple[dict[str, Any], dict[str, Any]]:
+    def _split_observations(self, obs):
         if not obs:
-            return {}, {}
+            return [], [], []
         losses = np.asarray([o[1] for o in obs], dtype=float)
         loss_scale = float(np.median(losses)) if losses.size > 0 else 1.0
         sorted_obs = self.observation_store.sort_for_split(
@@ -1350,13 +1028,22 @@ class TPE:
         )
         n_obs = len(sorted_obs)
         if n_obs == 0:
-            return {}, {}
+            return [], [], []
         n_good = self._calculate_n_good(n_obs)
         if self.atpe:
             n_good = self._adaptive_gamma_atpe(n_obs, n_good)
         good_obs, bad_obs = self.observation_store.split_good_bad(sorted_obs, n_good)
         if self.atpe:
             bad_obs = self._filter_bad_observations_atpe(list(bad_obs))
+        return sorted_obs, good_obs, bad_obs
+
+    def _split_and_build_models(
+        self,
+        obs: list[tuple[dict[str, Any], float, float | None]],
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        ordered, good_obs, bad_obs = self._split_observations(obs)
+        if not ordered:
+            return {}, {}
         good_models = self._build_models([o[0] for o in good_obs], None, "good")
         bad_models = self._build_models([o[0] for o in bad_obs], None, "bad")
         return good_models, bad_models
@@ -1438,8 +1125,8 @@ class TPE:
             elif p_info.typ == "choice":
                 # ANOVA-ish (more aggressive): between-group variance vs total variance
                 val_groups = defaultdict(list)
-                for v, l in zip(vals, valid_losses):
-                    val_groups[v].append(l)
+                for v, loss in zip(vals, valid_losses):
+                    val_groups[v].append(loss)
 
                 if len(val_groups) < 2:
                     continue
@@ -2103,7 +1790,7 @@ class TPE:
     def _build_ancestral_order(self) -> list[str]:
         params = list(self.param_names)
         graph = {p: [] for p in params}
-        indegree = {p: 0 for p in params}
+        indegree = dict.fromkeys(params, 0)
         for p in params:
             parent = self.param_info[p].condition_parent
             if parent is not None and parent in graph:
@@ -2697,7 +2384,7 @@ class TPE:
 
         if total <= 0:
             uniform = 1.0 / n_cats
-            return {s: uniform for s in support}
+            return dict.fromkeys(support, uniform)
 
         probs = {support[i]: float(density[i] / total) for i in range(n_cats)}
 
@@ -3402,7 +3089,7 @@ class TPE:
                 continue
             maximal.append(s)
 
-        return [sorted(list(s)) for s in maximal]
+        return [sorted(s) for s in maximal]
 
     def _build_multivariate_model(
         self,
@@ -3915,7 +3602,7 @@ class TPE:
 
         # Build graph: group → children groups that depend on it
         graph = defaultdict(list)
-        indegree = {g: 0 for g in group_names}
+        indegree = dict.fromkeys(group_names, 0)
 
         for g, parent_param in dependencies.items():
             if parent_param is None:
@@ -4147,7 +3834,7 @@ class TPE:
                 [self._sample_prior_model_space(p) for p in model["params"]],
                 dtype=float,
             )
-        w = model.get("w", None)
+        w = model.get("w")
         if w is None:
             i = int(self._rng.integers(0, n))
         else:
@@ -4155,7 +3842,7 @@ class TPE:
             w = safe_normalize(w)
             i = int(self._rng.choice(n, p=w))
         mu = centers[i]
-        covs = model.get("covs", None)
+        covs = model.get("covs")
         if covs is not None:
             cov = np.asarray(covs, dtype=float)[i]
         else:
@@ -4194,6 +3881,13 @@ class TPE:
         """
         key = None
         if self.acq_cache_size > 0:
+            if (
+                self._acq_models is None
+                or self._acq_models[0] is not good_models
+                or self._acq_models[1] is not bad_models
+            ):
+                self._acq_cache.clear()
+                self._acq_models = (good_models, bad_models)
             key = _canonical_config_key(config)
             if key in self._acq_cache:
                 return self._acq_cache[key]
@@ -4204,289 +3898,46 @@ class TPE:
             self._acq_cache[key] = score
         return score
 
-    def _acq_ratio_batch(
-        self,
-        configs: list[dict[str, Any]],
-        good_models: dict[str, dict[str, Any]],
-        bad_models: dict[str, dict[str, Any]],
-    ) -> np.ndarray:
-        """
-        Vectorized batch acquisition scoring.
-
-        Evaluates all candidates simultaneously using numpy vectorization
-        for the per-parameter KDE log-pdf computations. This is significantly
-        faster than looping over candidates when scoring many at once.
-
-        For the independent-parameter case (most common), computes:
-            log_scores = sum_p [log_pdf_good_p(x_p) - log_pdf_bad_p(x_p)]
-        as a matrix operation.
-
-        Args:
-            configs: List of candidate configurations.
-            good_models: Good model dict from _build_models.
-            bad_models: Bad model dict from _build_models.
-
-        Returns:
-            Array of acquisition scores (l(x)/g(x) in log space),
-            one per candidate.
-        """
-        n_candidates = len(configs)
-        if n_candidates == 0:
-            return np.array([], dtype=float)
-        if n_candidates == 1:
-            return np.array([self._acq_ratio(configs[0], good_models, bad_models)])
-
-        log_scores = np.zeros(n_candidates, dtype=float)
-
-        # Separate joint and independent parameters
-        joint = good_models.get("__joint__", {})
-        joint_params = set()
-        for group in joint.get("groups", {}).values():
-            joint_params.update(group.get("params", []))
-
-        # Helper: check model kind (works for both dict and dataclass models)
-        def _model_kind(m):
-            if isinstance(m, dict):
-                return m.get("kind", "")
-            return getattr(m, "kind", "")
-
-        def _model_attr(m, attr, default=None):
-            if isinstance(m, dict):
-                return m.get(attr, default)
-            return getattr(m, attr, default)
-
-        def _model_log_pdf(m, val, param=None):
-            if isinstance(m, dict):
-                return m.get("log_pdf_fn", lambda v: 0.0)(val)
-            # Dataclass model: call log_pdf directly
-            return float(m.log_pdf(val))
-
-        def _model_log_prior(m, param):
-            if isinstance(m, dict):
-                return m.get("log_prior_fn", lambda p: 0.0)(param)
-            return float(m.log_prior_model_space(param))
-
-        # Score independent parameters
+    def _independent_log_likelihoods(self, configs, models):
+        """Score only active rows, using the parameter model's own density."""
+        scores = np.zeros(len(configs))
         for param in self.param_names:
-            if param in joint_params:
-                continue
-
-            info = self.param_info.get(param)
-            if not info or param not in good_models or param not in bad_models:
-                continue
-
-            good = good_models[param]
-            bad = bad_models[param]
-            good_kind = _model_kind(good)
-            bad_kind = _model_kind(bad)
-
-            # Prior-only models: use prior log-density
-            if good_kind == "prior_only" and bad_kind == "prior_only":
-                for i, cfg in enumerate(configs):
-                    log_scores[i] += _model_log_prior(good, param) - _model_log_prior(
-                        bad, param
-                    )
-                continue
-
-            if info.typ == "float":
-                try:
-                    # Check if we can vectorize (need KDE-style models with centers)
-                    centers_g = _model_attr(good, "centers")
-                    centers_b = _model_attr(bad, "centers")
-
-                    if centers_g is not None and np.asarray(centers_g).size > 0:
-                        # Vectorized KDE scoring
-                        vals = np.array(
-                            [
-                                self._transform(float(cfg.get(param, 0)), param)
-                                for cfg in configs
-                            ],
-                            dtype=float,
-                        )
-
-                        bw_g = float(_model_attr(good, "bw", 1.0))
-                        bw_b = float(_model_attr(bad, "bw", 1.0))
-                        centers_g = np.asarray(centers_g, dtype=float)
-                        centers_b = np.asarray(centers_b, dtype=float)
-                        w_g = _model_attr(good, "w")
-                        w_b = _model_attr(bad, "w")
-
-                        if centers_g.size > 0:
-                            z_g = (
-                                vals[:, np.newaxis] - centers_g[np.newaxis, :]
-                            ) / max(bw_g, 1e-12)
-                            log_kde_g = norm.logpdf(z_g) - math.log(max(bw_g, 1e-12))
-                            if w_g is not None:
-                                log_kde_g = logsumexp(
-                                    log_kde_g, axis=1, b=np.asarray(w_g, dtype=float)
-                                )
-                            else:
-                                log_kde_g = logsumexp(log_kde_g, axis=1) - math.log(
-                                    centers_g.size
-                                )
-
-                            prior_w_g = float(_model_attr(good, "prior_w", 0.0))
-                            if prior_w_g > 0:
-                                log_prior_g = np.full(
-                                    n_candidates, _model_log_prior(good, param)
-                                )
-                                log_kde_g = logsumexp(
-                                    [
-                                        log_kde_g + math.log(1.0 - prior_w_g),
-                                        log_prior_g + math.log(prior_w_g),
-                                    ]
-                                )
-                            log_scores += log_kde_g
-
-                        if centers_b.size > 0:
-                            z_b = (
-                                vals[:, np.newaxis] - centers_b[np.newaxis, :]
-                            ) / max(bw_b, 1e-12)
-                            log_kde_b = norm.logpdf(z_b) - math.log(max(bw_b, 1e-12))
-                            if w_b is not None:
-                                log_kde_b = logsumexp(
-                                    log_kde_b, axis=1, b=np.asarray(w_b, dtype=float)
-                                )
-                            else:
-                                log_kde_b = logsumexp(log_kde_b, axis=1) - math.log(
-                                    centers_b.size
-                                )
-
-                            prior_w_b = float(_model_attr(bad, "prior_w", 0.0))
-                            if prior_w_b > 0:
-                                log_prior_b = np.full(
-                                    n_candidates, _model_log_prior(bad, param)
-                                )
-                                log_kde_b = logsumexp(
-                                    [
-                                        log_kde_b + math.log(1.0 - prior_w_b),
-                                        log_prior_b + math.log(prior_w_b),
-                                    ]
-                                )
-                            log_scores -= log_kde_b
+            rows = []
+            for i, config in enumerate(configs):
+                if self._is_param_active(config, param):
+                    if param in config:
+                        rows.append(i)
                     else:
-                        # Single-point model (no centers): sequential
-                        for i, cfg in enumerate(configs):
-                            log_scores[i] += _model_log_pdf(
-                                good, float(cfg.get(param, 0)), param
-                            ) - _model_log_pdf(bad, float(cfg.get(param, 0)), param)
-
-                except Exception:
-                    for i, cfg in enumerate(configs):
-                        log_scores[i] += _model_log_pdf(
-                            good, float(cfg.get(param, 0)), param
-                        ) - _model_log_pdf(bad, float(cfg.get(param, 0)), param)
-
-            elif info.typ == "int":
-                centers_g = _model_attr(good, "probs")
-                centers_b = _model_attr(bad, "probs")
-                if centers_g is not None and centers_b is not None:
-                    for i, cfg in enumerate(configs):
-                        val = float(cfg.get(param, 0))
-                        log_scores[i] += _model_log_pdf(
-                            good, val, param
-                        ) - _model_log_pdf(bad, val, param)
-                else:
-                    for i, cfg in enumerate(configs):
-                        val = float(cfg.get(param, 0))
-                        log_scores[i] += _model_log_pdf(
-                            good, val, param
-                        ) - _model_log_pdf(bad, val, param)
-
-            elif info.typ == "choice":
-                for i, cfg in enumerate(configs):
-                    val = cfg.get(param)
-                    log_scores[i] += _model_log_pdf(good, val, param) - _model_log_pdf(
-                        bad, val, param
-                    )
-
-        # Score joint parameters (sequential, can't easily vectorize)
-        for group_name, group in joint.get("groups", {}).items():
-            params = group.get("params", [])
-            if not params:
+                        scores[i] -= 50.0
+            if not rows:
                 continue
-
-            group_good = group.get("values", {})
-            if not group_good:
-                continue
-
-            for i, cfg in enumerate(configs):
-                lp_g = 0.0
-                lp_b = 0.0
-                missing = False
-                vec = []
-                for p in params:
-                    if p not in cfg:
-                        missing = True
-                        break
-                    info_p = self.param_info.get(p)
-                    if info_p and info_p.typ == "float":
-                        vec.append(self._transform(float(cfg[p]), p))
-                    else:
-                        vec.append(float(cfg.get(p, 0)))
-
-                if missing:
-                    log_scores[i] += -50.0
-                    continue
-
-                vec = np.asarray(vec, dtype=float)
-                for model_key, model_data in group_good.items():
-                    if model_data.get("kind") == "prior_only":
-                        continue
-                    model_centers = np.asarray(
-                        model_data.get("centers", []), dtype=float
-                    )
-                    model_cov = np.asarray(
-                        model_data.get("cov", np.eye(len(params))), dtype=float
-                    )
-                    if model_centers.size > 0:
-                        try:
-                            lp_g += float(
-                                multivariate_normal.logpdf(
-                                    vec,
-                                    mean=model_centers,
-                                    cov=model_cov,
-                                    allow_singular=True,
-                                )
-                            )
-                        except Exception:
-                            lp_g += -50.0
-
-                for model_key, model_data in (
-                    bad_joint_groups.get("groups", {})
-                    .get(group_name, {})
-                    .get("values", {})
-                    .items()
-                ):
-                    if model_data.get("kind") == "prior_only":
-                        continue
-                    model_centers = np.asarray(
-                        model_data.get("centers", []), dtype=float
-                    )
-                    model_cov = np.asarray(
-                        model_data.get("cov", np.eye(len(params))), dtype=float
-                    )
-                    if model_centers.size > 0:
-                        try:
-                            lp_b += float(
-                                multivariate_normal.logpdf(
-                                    vec,
-                                    mean=model_centers,
-                                    cov=model_cov,
-                                    allow_singular=True,
-                                )
-                            )
-                        except Exception:
-                            lp_b += -50.0
-
-                log_scores[i] += lp_g - lp_b
-
-        # Convert from log space to linear for acquisition strategy
-        # Handle overflow: exp(>709) = inf; cap log_scores to avoid inf
-        log_scores = np.minimum(log_scores, 700.0)
-        scores = np.exp(log_scores)
-
+            model = models.get(param)
+            if model is None:
+                scores[rows] += self._log_prior_model_space(param)
+            else:
+                scores[rows] += model.log_pdf_batch([configs[i][param] for i in rows])
         return scores
+
+    def _acq_ratio_batch(self, configs, good_models, bad_models) -> np.ndarray:
+        """Vectorize independent KDEs; joint and custom strategies retain their exact scorer."""
+        if (
+            len(configs) < 2
+            or "__joint__" in good_models
+            or "__joint__" in bad_models
+            or type(self.acquisition_strategy) is not LogRatioAcquisition
+        ):
+            return np.array(
+                [self._acq_ratio(c, good_models, bad_models) for c in configs],
+                dtype=float,
+            )
+        ratios = self._independent_log_likelihoods(configs, good_models)
+        ratios -= self._independent_log_likelihoods(configs, bad_models)
+        return np.array(
+            [
+                self.acquisition_strategy.score_density_ratio(c, float(v))
+                for c, v in zip(configs, ratios, strict=True)
+            ]
+        )
 
     def _adaptive_gamma_atpe(self, n_obs: int, current_n_good: int) -> int:
         """

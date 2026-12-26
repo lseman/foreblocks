@@ -5,7 +5,6 @@ import warnings
 
 import numpy as np
 
-
 # Optional torch refinement
 try:
     import torch

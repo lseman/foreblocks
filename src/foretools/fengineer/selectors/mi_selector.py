@@ -6,8 +6,7 @@ threshold, and optionally prunes redundant features via correlation.
 
 from __future__ import annotations
 
-import warnings
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -18,8 +17,6 @@ from foretools.stats.adaptive_mi import AdaptiveMI
 
 from .base import FeatureSelectorABC
 from .redundancy import RedundancyPruner
-
-
 
 
 class MISelector(FeatureSelectorABC):
@@ -87,7 +84,7 @@ class MISelector(FeatureSelectorABC):
     def selection_method(self) -> str:
         return "mi"
 
-    def fit(self, X: pd.DataFrame, y: pd.Series) -> "MISelector":
+    def fit(self, X: pd.DataFrame, y: pd.Series) -> MISelector:
         numerical_cols = X.select_dtypes(include=[np.number]).columns.tolist()
         if not numerical_cols:
             self._selected = []
@@ -184,7 +181,7 @@ class MISelector(FeatureSelectorABC):
 
         names = list(X.columns)
         fold_scores: dict[str, list[float]] = {c: [] for c in names}
-        freq: dict[str, int] = {c: 0 for c in names}
+        freq: dict[str, int] = dict.fromkeys(names, 0)
 
         for tr_idx, _ in splitter.split(X, y):
             Xf = X.iloc[tr_idx]

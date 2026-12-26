@@ -60,6 +60,8 @@ class SparseTSF(Forecast):
 
 
 class _PhaseForecast(nn.Module):
+    requires_cycle_index = True
+
     def __init__(self, config, period):
         super().__init__()
         if period < 1 or config.features != "M":

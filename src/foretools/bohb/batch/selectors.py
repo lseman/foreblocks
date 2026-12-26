@@ -7,7 +7,6 @@ from .greedy_diversity import GreedyDiversitySelector
 from .local_penalization import LocalPenalizationSelector
 from .thompson import ThompsonSamplingSelector
 
-
 __all__ = [
     "BatchSelector",
     "build_batch_selector",

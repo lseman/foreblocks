@@ -4,7 +4,6 @@ from .boundary import BoundaryHandler
 from .fft import TORCH_AVAILABLE, FFTWManager, torch
 from .utils import _energy
 
-
 __all__ = [
     "BoundaryHandler",
     "FFTWManager",

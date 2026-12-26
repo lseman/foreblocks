@@ -13,16 +13,13 @@ from __future__ import annotations
 import functools
 import hashlib
 import logging
-import warnings
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import Any, TypeVar
 
 import numpy as np
 import pandas as pd
 
 from .config import FeatureConfig
-
-
 
 T = TypeVar("T", bound="BaseFeatureTransformer")
 
@@ -74,7 +71,9 @@ class BaseFeatureTransformer(ABC):
     @staticmethod
     def get_categorical_cols(X: pd.DataFrame) -> list[str]:
         """Return column names of object/category dtypes."""
-        return X.select_dtypes(include=["object", "category"]).columns.tolist()
+        return X.select_dtypes(
+            include=["object", "category", "string"]
+        ).columns.tolist()
 
     @staticmethod
     def coerce_numeric(s: pd.Series, dtype: type = np.float64) -> np.ndarray:

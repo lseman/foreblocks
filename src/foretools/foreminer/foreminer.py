@@ -2,12 +2,11 @@
 
 import logging
 import time
-import warnings
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from functools import lru_cache
 from typing import Any
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from statsmodels.tsa.seasonal import STL
@@ -33,11 +32,6 @@ from .core import (
 )
 from .plotting import PlotHelper
 from .report import DatasetReportPrinter
-
-warnings.filterwarnings("ignore", category=RuntimeWarning)
-warnings.filterwarnings("ignore", category=FutureWarning)
-warnings.filterwarnings("ignore", category=UserWarning)
-
 
 # ============================================================================
 # MAIN ANALYZER CLASS
@@ -73,9 +67,10 @@ class DatasetAnalyzer:
         self._strategies: dict[str, AnalysisStrategy] = {}
         self._results_cache: dict[str, Any] = {}
 
+        self._setup_time_index()
         self._numeric_cols = self.df.select_dtypes(include=[np.number]).columns.tolist()
         self._categorical_cols = self.df.select_dtypes(
-            include=["object", "category"]
+            include=["object", "category", "string"]
         ).columns.tolist()
 
         self._register_default_strategies()
@@ -83,8 +78,6 @@ class DatasetAnalyzer:
         self._setup()
 
     def _setup(self):
-        PlotHelper.setup_style(self.config)
-        self._setup_time_index()
         if self.verbose:
             self.logger.info(
                 f"🔍 Initialized analyzer with {self.df.shape[0]:,} rows × {self.df.shape[1]} columns"
@@ -96,7 +89,7 @@ class DatasetAnalyzer:
 
     def _setup_time_index(self):
         if self.time_col and self.time_col in self.df.columns:
-            self.df.set_index(self.time_col, inplace=True)
+            self.df = self.df.set_index(self.time_col)
             self.df.index = pd.to_datetime(self.df.index, errors="coerce")
             if self.df.index.hasnans:
                 self._log(
@@ -117,8 +110,6 @@ class DatasetAnalyzer:
             GraphAnalyzer(),
         ]
         if self.time_col:
-            from .analyzers.timeseries import TimeSeriesAnalyzer
-
             strategies.append(TimeSeriesAnalyzer())
 
         for strategy in strategies:
@@ -149,7 +140,7 @@ class DatasetAnalyzer:
     def _resolve_analysis_types(self, analysis_types: list[str] | None) -> list[str]:
         requested = analysis_types or list(self._strategies.keys())
         resolved = []
-        for analysis_type in requested:
+        for analysis_type in dict.fromkeys(requested):
             if analysis_type not in self._strategies:
                 self._log(f"Skipping unknown analysis type: {analysis_type}")
                 continue
@@ -182,6 +173,8 @@ class DatasetAnalyzer:
         self, name: str, key: str | None = None, default: Any = None
     ) -> Any:
         if name not in self._results_cache:
+            if name not in self._strategies:
+                return default
             try:
                 self._results_cache[name] = self._strategies[name].analyze(
                     self.df, self.config
@@ -195,7 +188,6 @@ class DatasetAnalyzer:
             return result.get(key, default)
         return default
 
-    @lru_cache(maxsize=32)
     def _get_clean_numeric_data(self) -> pd.DataFrame:
         return self.df[self._numeric_cols].dropna()
 
@@ -246,8 +238,10 @@ class DatasetAnalyzer:
         )
         return results
 
+    @plt.rc_context()
     def plot(self, analysis_types: list[str] | None = None):
         """Generate plots for analysis results."""
+        PlotHelper.setup_style(self.config)
         analysis_types = analysis_types or list(self._results_cache.keys())
         for analysis_type in analysis_types:
             if analysis_type in self._results_cache:
@@ -265,12 +259,15 @@ class DatasetAnalyzer:
         self.plot(analysis_types)
         return results
 
+    def print_insights(self, thresholds=None):
+        """Render the report using cached analysis results."""
+        DatasetReportPrinter(self).print_insights(thresholds)
+
     def analyze_everything(self, plot: bool = False):
         """Run the complete comprehensive analysis workflow."""
         self._log("🚀 Starting comprehensive dataset analysis...")
         results = self.analyze()
-        if hasattr(self, "print_insights"):
-            self.print_insights()
+        self.print_insights()
         if plot:
             self.plot()
             if "correlations" in results and OPTIONAL_IMPORTS["networkx"]:
@@ -308,30 +305,27 @@ class DatasetAnalyzer:
     def plot_autocorrelations(self, column: str, lags: int = 40):
         """Enhanced ACF and PACF plots."""
         series = self._get_numeric_series(column, min_length=10)
-        if len(series) < lags + 10:
-            lags = max(10, len(series) // 3)
-        acf_vals = acf(series, nlags=lags, fft=True)
-        pacf_vals = pacf(series, nlags=lags, method="ols")
-        n = len(series)
-        ci = 1.96 / np.sqrt(n)
-        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15, 5))
-        x = range(len(acf_vals))
-        ax1.stem(x, acf_vals, basefmt=" ")
-        ax1.axhline(y=0, color="black", linestyle="-", alpha=0.3)
-        ax1.axhline(y=ci, color="red", linestyle="--", alpha=0.5)
-        ax1.axhline(y=-ci, color="red", linestyle="--", alpha=0.5)
-        ax1.fill_between(x, -ci, ci, alpha=0.2, color="red")
-        ax1.set_title(f"Autocorrelation Function - {column}")
-        ax1.set_xlabel("Lags")
-        ax1.set_ylabel("ACF")
-        ax2.stem(x, pacf_vals, basefmt=" ")
-        ax2.axhline(y=0, color="black", linestyle="-", alpha=0.3)
-        ax2.axhline(y=ci, color="red", linestyle="--", alpha=0.5)
-        ax2.axhline(y=-ci, color="red", linestyle="--", alpha=0.5)
-        ax2.fill_between(x, -ci, ci, alpha=0.2, color="red")
-        ax2.set_title(f"Partial Autocorrelation Function - {column}")
-        ax2.set_xlabel("Lags")
-        ax2.set_ylabel("PACF")
+        if lags < 1:
+            raise ValueError("lags must be positive")
+        lags = min(lags, (len(series) - 1) // 2)
+        ci = 1.96 / np.sqrt(len(series))
+        x = np.arange(lags + 1)
+        _, axes = plt.subplots(1, 2, figsize=(15, 5))
+        for ax, values, label, title in (
+            (axes[0], acf(series, nlags=lags, fft=True), "ACF", "Autocorrelation"),
+            (
+                axes[1],
+                pacf(series, nlags=lags, method="ols"),
+                "PACF",
+                "Partial Autocorrelation",
+            ),
+        ):
+            ax.stem(x, values, basefmt=" ")
+            ax.axhline(0, color="black", alpha=0.3)
+            for limit in (-ci, ci):
+                ax.axhline(limit, color="red", linestyle="--", alpha=0.5)
+            ax.fill_between(x, -ci, ci, alpha=0.2, color="red")
+            ax.set(title=f"{title} Function - {column}", xlabel="Lags", ylabel=label)
         plt.tight_layout()
         plt.show()
 
@@ -355,7 +349,8 @@ class DatasetAnalyzer:
             self._log("SHAP not available.")
             return {}
 
-        X = X or self._get_clean_numeric_data()
+        if X is None:
+            X = self._get_clean_numeric_data()
         if X.empty:
             self._log("No data available for SHAP explanation.")
             return {}
@@ -370,7 +365,8 @@ class DatasetAnalyzer:
                     min(100, len(X)), random_state=self.config.random_state
                 )
                 explainer = shap.KernelExplainer(f, background)
-                shap_values = explainer.shap_values(X.sample(min(500, len(X))))
+                X = X.sample(min(500, len(X)), random_state=self.config.random_state)
+                shap_values = explainer.shap_values(X)
         except Exception as e:
             self._log(f"SHAP explanation failed: {e}")
             return {}

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import math
-from typing import Union
 
 import numpy as np
 import pandas as pd
@@ -15,7 +14,6 @@ from scipy.stats import norm
 from sklearn.neighbors import NearestNeighbors
 from sklearn.utils import check_random_state
 
-
 try:
     # Often fastest for 2D Chebyshev queries
     from scipy.spatial import cKDTree as _KDTree
@@ -25,7 +23,7 @@ except Exception:
     _HAVE_CKDTREE = False
 
 
-ArrayLike = Union[np.ndarray, pd.Series]
+ArrayLike = np.ndarray | pd.Series
 
 
 class InfoNCECritic(nn.Module):

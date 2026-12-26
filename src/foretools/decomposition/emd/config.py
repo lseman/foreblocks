@@ -127,6 +127,7 @@ class VMDOptions:
     u, uh, omega = core.decompose(signal, alpha=2000, K=3, options=opts)
     ```
     """
+
     # ── Convergence ─────────────────────────────────────────────────────
     tol: float = 1e-6
     omega_tol: float = 1e-8

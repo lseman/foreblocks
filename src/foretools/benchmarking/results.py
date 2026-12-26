@@ -54,7 +54,9 @@ def latex_table_original(metrics_original):
     return "\n".join(lines)
 
 
-def denormalize_prediction(params, ds, y_pred_norm, *, normalize, detrend, date_index, freq):
+def denormalize_prediction(
+    params, ds, y_pred_norm, *, normalize, detrend, date_index, freq
+):
     val = float(y_pred_norm)
 
     # de-normalize
@@ -64,9 +66,7 @@ def denormalize_prediction(params, ds, y_pred_norm, *, normalize, detrend, date_
     # add back trend evaluated at absolute time index
     if detrend and params["trend"] is not None:
         # absolute index for this timestamp
-        t_idx = int(
-            (ds - date_index[0]) / pd.tseries.frequencies.to_offset(freq)
-        )
+        t_idx = int((ds - date_index[0]) / pd.tseries.frequencies.to_offset(freq))
         slope, intercept = params["trend"]
         trend = slope * t_idx + intercept
         val = val + trend

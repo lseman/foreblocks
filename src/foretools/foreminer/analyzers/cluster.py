@@ -53,6 +53,7 @@ class ClusterAnalyzer(AnalysisStrategy):
         info = {"original_shape": data.shape}
 
         # Remove constant columns
+        n_features = numeric.shape[1]
         numeric, keep_cols = drop_constant_numeric(numeric)
         if not keep_cols:
             raise ValueError("All numeric columns are constant")
@@ -164,7 +165,7 @@ class ClusterAnalyzer(AnalysisStrategy):
             confidence = "high" if diff <= 1 else "medium" if diff <= 2 else "low"
 
         elif len(methods) == 1:
-            optimal_k = list(methods.values())[0]
+            optimal_k = next(iter(methods.values()))
             confidence = "medium"
         else:
             # Fallback: use simple heuristic
@@ -218,7 +219,7 @@ class ClusterAnalyzer(AnalysisStrategy):
                     if bic < best_bic:
                         best_bic = bic
                         best_k = k
-            except:
+            except Exception:
                 continue
 
         return best_k
@@ -473,7 +474,9 @@ class ClusterAnalyzer(AnalysisStrategy):
                 "noise_ratio": n_noise / len(labels),
                 "eps": eps,
                 "min_samples": min_samples,
-                "cluster_sizes": dict(Counter([l for l in labels if l != -1])),
+                "cluster_sizes": dict(
+                    Counter(label for label in labels if label != -1)
+                ),
                 "method_type": "density_based",
             }
 
@@ -516,7 +519,9 @@ class ClusterAnalyzer(AnalysisStrategy):
                     "noise_points": n_noise,
                     "noise_ratio": n_noise / len(labels),
                     "min_cluster_size": min_cluster_size,
-                    "cluster_sizes": dict(Counter([l for l in labels if l != -1])),
+                    "cluster_sizes": dict(
+                        Counter(label for label in labels if label != -1)
+                    ),
                     "method_type": "hierarchical_density",
                 }
 
@@ -700,7 +705,7 @@ class ClusterAnalyzer(AnalysisStrategy):
                 try:
                     ari = adjusted_rand_score(consensus_labels, labels)
                     consensus_scores.append(ari)
-                except:
+                except Exception:
                     continue
 
             mean_consensus = np.mean(consensus_scores) if consensus_scores else 0
@@ -746,7 +751,7 @@ class ClusterAnalyzer(AnalysisStrategy):
             try:
                 aligned_labels = self._align_labels_hungarian(labels, reference_labels)
                 aligned_results[method] = aligned_labels
-            except:
+            except Exception:
                 continue
 
         if len(aligned_results) < 2:
@@ -1157,7 +1162,7 @@ class ClusterAnalyzer(AnalysisStrategy):
 
         except Exception as e:
             return {
-                "error": f"Modern clustering analysis failed: {str(e)}",
+                "error": f"Modern clustering analysis failed: {e!s}",
                 "fallback_available": False,
                 "recommendations": [
                     "Verify data quality and format",

@@ -272,7 +272,7 @@ class AdvancedRFECV(BaseEstimator, TransformerMixin, FeatureSelectorABC):
                 cv_scores.append(np.mean(fold_scores))
             else:
                 # Use single estimator
-                estimator = list(estimators.values())[0]
+                estimator = next(iter(estimators.values()))
                 est_clone = clone(estimator)
                 X_train_subset = X_train[:, feature_mask]
                 X_val_subset = X_val[:, feature_mask]
@@ -294,7 +294,7 @@ class AdvancedRFECV(BaseEstimator, TransformerMixin, FeatureSelectorABC):
 
     def fit(
         self, X: pd.DataFrame | np.ndarray, y: pd.Series | np.ndarray
-    ) -> "AdvancedRFECV":
+    ) -> AdvancedRFECV:
         """
         Fit RFECV with advanced features.
 
@@ -346,8 +346,11 @@ class AdvancedRFECV(BaseEstimator, TransformerMixin, FeatureSelectorABC):
             logger.info(
                 "Starting Advanced RFECV... Task=%s Features=%d Samples=%d "
                 "Estimators=%s CV=%d",
-                self._task_type, X_array.shape[1], X_array.shape[0],
-                list(estimators.keys()), self.config.cv,
+                self._task_type,
+                X_array.shape[1],
+                X_array.shape[0],
+                list(estimators.keys()),
+                self.config.cv,
             )
 
         # Initialize tracking
@@ -391,7 +394,9 @@ class AdvancedRFECV(BaseEstimator, TransformerMixin, FeatureSelectorABC):
                 if self.config.verbose > 0:
                     logger.info(
                         "Iteration %d: %d -> %d features (fast mode)",
-                        iteration + 1, current_n_features, np.sum(feature_mask),
+                        iteration + 1,
+                        current_n_features,
+                        np.sum(feature_mask),
                     )
 
                 iteration += 1
@@ -400,7 +405,8 @@ class AdvancedRFECV(BaseEstimator, TransformerMixin, FeatureSelectorABC):
             if self.config.verbose > 0:
                 logger.info(
                     "Iteration %d: Evaluating %d features...",
-                    iteration + 1, current_n_features,
+                    iteration + 1,
+                    current_n_features,
                 )
 
             # Perform stability selection or regular CV
@@ -456,7 +462,8 @@ class AdvancedRFECV(BaseEstimator, TransformerMixin, FeatureSelectorABC):
                 if self.config.verbose > 0:
                     logger.info(
                         "New best score: %.4f with %d features",
-                        best_score, best_n_features,
+                        best_score,
+                        best_n_features,
                     )
             else:
                 patience_counter += 1
@@ -464,7 +471,8 @@ class AdvancedRFECV(BaseEstimator, TransformerMixin, FeatureSelectorABC):
                 if self.config.verbose > 0:
                     logger.info(
                         "No improvement (%d/%d)",
-                        patience_counter, self.config.patience,
+                        patience_counter,
+                        self.config.patience,
                     )
 
             # Early stopping
@@ -518,9 +526,11 @@ class AdvancedRFECV(BaseEstimator, TransformerMixin, FeatureSelectorABC):
         # Fit best estimator
         if self.config.use_ensemble:
             # Use the first estimator as the best estimator
-            self._best_estimator = clone(list(estimators.values())[0])
+            self._best_estimator = clone(next(iter(estimators.values())))
         else:
-            self._best_estimator = clone(self.estimator or list(estimators.values())[0])
+            self._best_estimator = clone(
+                self.estimator or next(iter(estimators.values()))
+            )
 
         X_final = X_array[:, self.support_]
         self._best_estimator.fit(X_final, y_array)
@@ -530,7 +540,9 @@ class AdvancedRFECV(BaseEstimator, TransformerMixin, FeatureSelectorABC):
         if self.config.verbose > 0:
             logger.info(
                 "RFECV completed! Best score: %.4f, Selected: %d/%d",
-                best_score, self.n_features_, n_features,
+                best_score,
+                self.n_features_,
+                n_features,
             )
             if self._feature_names:
                 selected_names = np.array(self._feature_names)[self.support_].tolist()

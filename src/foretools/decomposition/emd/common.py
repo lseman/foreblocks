@@ -64,7 +64,9 @@ def _reconstruct_error(original: np.ndarray, modes: list[np.ndarray]) -> float:
     """
     x = np.asarray(original, dtype=np.float64)
     total_E = float(np.sum(x**2)) + 1e-12
-    recon = np.sum(np.stack([np.asarray(m, dtype=np.float64) for m in modes], axis=0), axis=0)
+    recon = np.sum(
+        np.stack([np.asarray(m, dtype=np.float64) for m in modes], axis=0), axis=0
+    )
     return float(np.sum((x - recon) ** 2) / total_E)
 
 
@@ -134,10 +136,7 @@ def _is_imf(
     # Check envelope symmetry (rough): mean of the signal should be near zero
     mean_abs = np.mean(np.abs(x - np.mean(x)))
     std_x = float(np.std(x)) + 1e-12
-    if mean_abs / std_x > symmetry_threshold:
-        return False
-
-    return True
+    return not mean_abs / std_x > symmetry_threshold
 
 
 def _validate_signal(
@@ -175,7 +174,10 @@ def _validate_signal(
         )
     if require_finite and not np.all(np.isfinite(x)):
         bad = np.where(~np.isfinite(x))[0]
-        raise ValueError(f"Non-finite values at indices {bad[:10].tolist()}" + ("..." if len(bad) > 10 else ""))
+        raise ValueError(
+            f"Non-finite values at indices {bad[:10].tolist()}"
+            + ("..." if len(bad) > 10 else "")
+        )
     return x
 
 

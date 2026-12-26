@@ -1,11 +1,10 @@
 import warnings
 from collections.abc import Iterable
-from typing import Union
+from typing import ClassVar
 
 import numpy as np
 
-
-ArrayLike = Union[np.ndarray, Iterable[float]]
+ArrayLike = np.ndarray | Iterable[float]
 
 
 # -----------------------------
@@ -209,7 +208,7 @@ class PointMeasures(FitnessFunc):
 class BayesianBlocks:
     """Encapsulated Bayesian Blocks API."""
 
-    FITNESS = {
+    FITNESS: ClassVar = {
         "events": Events,
         "regular_events": RegularEvents,
         "measures": PointMeasures,

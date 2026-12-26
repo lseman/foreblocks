@@ -87,16 +87,15 @@ from __future__ import annotations
 __version__ = "0.1.0"
 
 # Core framework classes
-from .model import AutoDATimeseries, AutoDATrainer
+# Feature extraction
+from .features import FEATURE_DIM, extract_features
 
 # Augmentation layers
 from .layers import AugmentationLayer, StackedAugmentationLayers
 
 # Loss function
 from .losses import CompositeLoss
-
-# Feature extraction
-from .features import FEATURE_DIM, extract_features
+from .model import AutoDATimeseries, AutoDATrainer
 
 # Transformation functions and registry
 from .transformations import (

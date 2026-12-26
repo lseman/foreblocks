@@ -64,8 +64,12 @@ Conditional parameters take a third, options element:
 
 ```python
 config_space = {
-    "opt":      ("choice", ["sgd", "adam"]),
-    "momentum": ("float", (0.0, 0.99), {"condition": {"parent": "opt", "values": ["sgd"]}}),
+    "opt": ("choice", ["sgd", "adam"]),
+    "momentum": (
+        "float",
+        (0.0, 0.99),
+        {"condition": {"parent": "opt", "values": ["sgd"]}},
+    ),
 }
 ```
 
@@ -88,15 +92,17 @@ from foretools.bohb.trial import Trial, TrialPruned
 from foretools.bohb import BOHB
 
 config_space = {
-    "lr":         ("float",  (1e-5, 1e-1, "log")),
+    "lr": ("float", (1e-5, 1e-1, "log")),
     "batch_size": ("choice", [16, 32, 64, 128]),
-    "dropout":    ("float",  (0.0, 0.5)),
-    "hidden":     ("int",    (16, 256)),
+    "dropout": ("float", (0.0, 0.5)),
+    "hidden": ("int", (16, 256)),
 }
+
 
 def objective(config, budget):
     # `budget` is the resource (epochs, samples, ...) granted to this trial.
     return train_and_score(config, epochs=int(budget))
+
 
 bohb = BOHB(
     config_space=config_space,
@@ -136,11 +142,12 @@ Both forms are supported and auto-detected:
 ```python
 from foretools.bohb.trial import TrialPruned
 
+
 def objective(config, budget, trial):
     model = build(config)
     for epoch in range(int(budget)):
         loss = train_one_epoch(model)
-        trial.report(epoch, loss)   # may raise TrialPruned
+        trial.report(epoch, loss)  # may raise TrialPruned
     return final_validation_loss(model)
 ```
 
@@ -212,9 +219,9 @@ These apply to `sampler="legacy"` only. Use `TPEConf.batch` to configure the bat
 from foretools.bohb.tpe import TPEConf
 
 conf = TPEConf()
-conf.batch['batch_strategy'] = 'ts'  # Thompson sampling
-conf.batch['constant_liar'] = True
-conf.batch['liar_strategy'] = 'gp'   # GP-conditional liar
+conf.batch["batch_strategy"] = "ts"  # Thompson sampling
+conf.batch["constant_liar"] = True
+conf.batch["liar_strategy"] = "gp"  # GP-conditional liar
 ```
 
 Available strategies:
@@ -241,7 +248,7 @@ BOHB can automatically detect when optimization has converged and stop early:
 bohb = BOHB(
     config_space=config_space,
     evaluate_fn=objective,
-    n_iterations=20,              # Planned max
+    n_iterations=20,  # Planned max
     max_no_improvement_rounds=5,  # Stop after 5 rounds without improvement
     verbose=True,
 )
@@ -262,8 +269,8 @@ conv = bohb.check_convergence()  # Dict with 'converged', 'reason', 'details'
 ## Results and plotting
 
 ```python
-history     = bohb.get_optimization_history()  # list[dict]
-top_configs = bohb.get_top_configs(5)          # [(config, loss), ...]
+history = bohb.get_optimization_history()  # list[dict]
+top_configs = bohb.get_top_configs(5)  # [(config, loss), ...]
 
 plotter = OptimizationPlotter.from_bohb(bohb)
 plotter.plot_optimization_history()

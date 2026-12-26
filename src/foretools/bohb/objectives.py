@@ -7,7 +7,6 @@ import numpy as np
 
 from .utils import safe_log
 
-
 try:
     import torch
     import torch.nn as nn

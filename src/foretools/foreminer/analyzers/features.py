@@ -645,12 +645,12 @@ class FeatureEngineeringAnalyzer(AnalysisStrategy):
                 mi_vals = mutual_info_regression(X, y, random_state=rs)
                 mi_map = {c: float(max(v, 0.0)) for c, v in zip(X.columns, mi_vals)}
             except Exception:
-                mi_map = {c: 0.0 for c in X.columns}
+                mi_map = dict.fromkeys(X.columns, 0.0)
         else:
-            mi_map = {c: 0.0 for c in X.columns}
+            mi_map = dict.fromkeys(X.columns, 0.0)
 
         # -------------------- Linear (Ridge) signal --------------------
-        lin_map = {c: 0.0 for c in X.columns}
+        lin_map = dict.fromkeys(X.columns, 0.0)
         if y_present:
             try:
                 ridge = RidgeCV(alphas=(1e-3, 1e-2, 1e-1, 1, 10))
@@ -662,7 +662,7 @@ class FeatureEngineeringAnalyzer(AnalysisStrategy):
 
         # -------------------- HSIC-to-target (NEW) --------------------
         # robust against huge n: optional subsample
-        hsic_map = {c: 0.0 for c in X.columns}
+        hsic_map = dict.fromkeys(X.columns, 0.0)
         if y_present:
             hsic_sample_n = getattr(cfg, "rank_hsic_sample_size", 8000)
             hsic_estimator = getattr(
@@ -1138,7 +1138,7 @@ class FeatureEngineeringAnalyzer(AnalysisStrategy):
             selected = [e for e, _ in expr_scores[:max_pairs]]
         else:
             # fallback: keep top by pair score if no target
-            selected = [e for e in expr_list][:max_pairs]
+            selected = list(expr_list)[:max_pairs]
 
         final_expressions = selected[:max_pairs]
 
@@ -1331,32 +1331,36 @@ class FeatureEngineeringAnalyzer(AnalysisStrategy):
                 if y_kind == "regression":
                     # CV Target encoders good; CatBoost handles high-cardinality well
                     if bucket in {"low", "medium"}:
-                        enc = ["TargetEncoder (KFold CV, smoothing)"] + enc
+                        enc = ["TargetEncoder (KFold CV, smoothing)", *enc]
                     elif bucket in {"high", "extreme"}:
                         enc = [
                             "CatBoostEncoder (KFold CV, ordered)",
                             "TargetEncoder (KFold CV, smoothing)",
-                        ] + enc
+                            *enc,
+                        ]
                 elif y_kind == "binary":
                     # WOE is principled for binary classification
                     if nunique <= 50:
                         enc = [
                             "WOEEncoder (KFold CV, regularized)",
                             "TargetEncoder (KFold CV, smoothing)",
-                        ] + enc
+                            *enc,
+                        ]
                     else:
                         enc = [
                             "CatBoostEncoder (KFold CV, ordered)",
                             "TargetEncoder (KFold CV, smoothing)",
-                        ] + enc
+                            *enc,
+                        ]
                 else:  # multiclass
                     if bucket in {"low", "medium"}:
                         enc = [
                             "TargetEncoder (KFold CV, per-class)",
                             "OneHot(drop_first=False)",
-                        ] + enc
+                            *enc,
+                        ]
                     else:
-                        enc = ["CatBoostEncoder (KFold CV, ordered)"] + enc
+                        enc = ["CatBoostEncoder (KFold CV, ordered)", *enc]
 
             # Rare category handling for higher cardinalities
             if nunique > 20 and "RareCategoryEncoder(threshold≈1%)" not in enc:

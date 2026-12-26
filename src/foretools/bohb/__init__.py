@@ -3,9 +3,8 @@ from .hyperband import HyperbandScheduler
 from .mftpe import MultiFidelityTPE
 from .objectives import realistic_nn_objective, torch_mlp_objective
 from .pruning import PruningConfig
+from .surrogates import ExpectedImprovement, GPEnsemble, GPSurrogate
 from .tpe import TPEConf, TPEConfig
-from .surrogates import GPSurrogate, GPEnsemble, ExpectedImprovement
-
 
 __all__ = [
     "BOHB",

@@ -14,7 +14,6 @@ from .numerics import (
     yeojohnson_log_jacobian,
 )
 
-
 __all__ = [
     "_canonical_config_key",
     "_clamp",

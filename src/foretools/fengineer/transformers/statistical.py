@@ -9,8 +9,12 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .support import BaseFeatureTransformer, require_fitted
-from .support import safe_row_kurtosis, safe_row_skew
+from .support import (
+    BaseFeatureTransformer,
+    require_fitted,
+    safe_row_kurtosis,
+    safe_row_skew,
+)
 
 
 class StatisticalTransformer(BaseFeatureTransformer):
@@ -53,7 +57,7 @@ class StatisticalTransformer(BaseFeatureTransformer):
 
     def fit(
         self, X: pd.DataFrame, y: pd.Series | None = None
-    ) -> "StatisticalTransformer":
+    ) -> StatisticalTransformer:
         self.numerical_cols_ = self.get_numerical_cols(X)
         self.is_fitted = True
         return self

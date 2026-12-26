@@ -8,7 +8,6 @@ from .greedy_diversity import GreedyDiversitySelector
 from .local_penalization import LocalPenalizationSelector
 from .thompson import ThompsonSamplingSelector
 
-
 try:  # optional
     from .qnei import qNoisyEISelector
 except Exception:
@@ -63,17 +62,14 @@ def build_batch_selector(
     if key not in _REGISTRY:
         available = ", ".join(sorted(_REGISTRY.keys()))
         raise ValueError(
-            f"Unknown batch strategy: '{strategy}'. "
-            f"Available: {available}"
+            f"Unknown batch strategy: '{strategy}'. Available: {available}"
         )
 
     cls, needs_distance = _REGISTRY[key]
 
     # Build distance_fn if required but not provided
     if needs_distance and distance_fn is None:
-        raise ValueError(
-            f"distance_fn is required for '{strategy}' batch strategy"
-        )
+        raise ValueError(f"distance_fn is required for '{strategy}' batch strategy")
 
     if key in {"ts", "thompson"}:
         return ThompsonSamplingSelector(

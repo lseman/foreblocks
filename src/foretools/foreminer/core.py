@@ -1,48 +1,29 @@
 """Core types, utilities, and optional imports for foreminer."""
 
 import traceback
-import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import wraps
+from importlib.util import find_spec
 from typing import Any
 
-import networkx as nx
-import numpy as np
 import pandas as pd
-from scipy.stats import kurtosis, skew
 
-# ── Warnings ──────────────────────────────────────────────────────────────
-
-warnings.filterwarnings("ignore", category=RuntimeWarning)
-warnings.filterwarnings("ignore", category=FutureWarning)
-warnings.filterwarnings("ignore", category=UserWarning)
-
-
-# ── Optional imports ──────────────────────────────────────────────────────
-
-
-def _import_available(import_stmt: str) -> bool:
-    try:
-        exec(import_stmt, globals())
-        return True
-    except ImportError:
-        return False
-
-
-OPTIONAL_IMPORTS: dict[str, bool] = {}
-for lib_name, import_stmt in [
-    ("phik", "import phik"),
-    ("networkx", "import networkx as nx"),
-    ("umap", "from umap import UMAP"),
-    ("hdbscan", "from hdbscan import HDBSCAN"),
-    ("hierarchy", "from scipy.cluster.hierarchy import dendrogram, linkage, fcluster"),
-    ("shap", "import shap"),
-    ("missingno", "import missingno as msno"),
-    ("mice", "from statsmodels.imputation.mice import MICEData"),
-]:
-    OPTIONAL_IMPORTS[lib_name] = _import_available(import_stmt)
+# Probe optional packages without importing expensive backends or changing global state.
+OPTIONAL_IMPORTS = {
+    name: find_spec(package) is not None
+    for name, package in {
+        "phik": "phik",
+        "networkx": "networkx",
+        "umap": "umap",
+        "hdbscan": "hdbscan",
+        "hierarchy": "scipy",
+        "shap": "shap",
+        "missingno": "missingno",
+        "mice": "statsmodels",
+    }.items()
+}
 
 
 # ── Decorators ────────────────────────────────────────────────────────────
@@ -129,37 +110,33 @@ def quality_band(value: float) -> str:
     return (
         "excellent"
         if value > 95
-        else "good" if value > 85 else "fair" if value > 70 else "poor"
+        else "good"
+        if value > 85
+        else "fair"
+        if value > 70
+        else "poor"
     )
 
 
 # ── KMedoids backend detection ───────────────────────────────────────────
 
 
-def _detect_kmedoids_backend() -> tuple[bool, str | None]:
-    candidates = [
-        ("sklearn_extra", "from sklearn_extra.cluster import KMedoids"),
-        ("pyclustering", "from pyclustering.cluster.kmedoids import kmedoids"),
-        ("kmedoids", "import kmedoids"),
-    ]
-    for source, stmt in candidates:
-        if _import_available(stmt):
-            return True, source
-    return False, None
-
-
-# ── Optional dependency flags ────────────────────────────────────────────
-
-HAS_PYOD = _import_available("import pyod")
-HAS_HDBSCAN = _import_available("import hdbscan")
-HAS_KMEDOIDS, KMEDOIDS_SOURCE = _detect_kmedoids_backend()
-HAS_PYCLUSTERING = _import_available(
-    "from pyclustering.cluster.dbscan import dbscan\nfrom pyclustering.cluster.kmeans import kmeans"
+KMEDOIDS_SOURCE = next(
+    (
+        name
+        for name in ("sklearn_extra", "pyclustering", "kmedoids")
+        if find_spec(name) is not None
+    ),
+    None,
 )
-HAS_UMAP = _import_available("import umap")
-HAS_OPENTSNE = _import_available("import openTSNE")
-HAS_TRIMAP = _import_available("import trimap")
-HAS_MULTICORE_TSNE = _import_available("from MulticoreTSNE import MulticoreTSNE")
+HAS_KMEDOIDS = KMEDOIDS_SOURCE is not None
+HAS_PYOD = find_spec("pyod") is not None
+HAS_HDBSCAN = OPTIONAL_IMPORTS["hdbscan"]
+HAS_PYCLUSTERING = find_spec("pyclustering") is not None
+HAS_UMAP = OPTIONAL_IMPORTS["umap"]
+HAS_OPENTSNE = find_spec("openTSNE") is not None
+HAS_TRIMAP = find_spec("trimap") is not None
+HAS_MULTICORE_TSNE = find_spec("MulticoreTSNE") is not None
 
 
 def print_available_libraries():

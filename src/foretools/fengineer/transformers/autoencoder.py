@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import logging
 from typing import Any
 
@@ -11,7 +12,7 @@ import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader, TensorDataset
 
-from .support import BaseFeatureTransformer, AutoencoderConfig
+from .support import AutoencoderConfig, BaseFeatureTransformer
 
 
 # ---------------------------------------------------------------------------
@@ -37,7 +38,7 @@ class _AEBlock(nn.Module):
             layers.append(nn.Dropout(dropout))
         self.block = nn.Sequential(*layers)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:  # noqa: D102
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.block(x)
 
 
@@ -76,23 +77,23 @@ class _AutoEncoder(nn.Module):
         if encoder_arch[-1] != latent_dim:
             raise ValueError("encoder_arch[-1] must equal latent_dim")
 
-        enc_dims = [input_dim] + encoder_arch
+        enc_dims = [input_dim, *encoder_arch]
         enc_blocks = []
-        for i_dim, o_dim in zip(enc_dims[:-1], enc_dims[1:]):
+        for i_dim, o_dim in itertools.pairwise(enc_dims):
             enc_blocks.append(
                 _AEBlock(i_dim, o_dim, activation, dropout, use_bn and o_dim > 1)
             )
         self.encoder = nn.Sequential(*enc_blocks)
 
-        dec_dims = [latent_dim] + decoder_arch + [input_dim]
+        dec_dims = [latent_dim, *decoder_arch, input_dim]
         dec_blocks = []
-        for i_dim, o_dim in zip(dec_dims[:-1], dec_dims[1:]):
+        for i_dim, o_dim in itertools.pairwise(dec_dims):
             # Last block: no BN (output layer)
             use_bn_block = use_bn and (o_dim != input_dim)
             dec_blocks.append(_AEBlock(i_dim, o_dim, activation, dropout, use_bn_block))
         self.decoder = nn.Sequential(*dec_blocks)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:  # noqa: D102
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.decoder(self.encoder(x))
 
 
@@ -122,7 +123,7 @@ class AutoencoderTransformer(BaseFeatureTransformer):
 
     def fit(
         self, X: pd.DataFrame, y: pd.Series | None = None
-    ) -> "AutoencoderTransformer":
+    ) -> AutoencoderTransformer:
         if not getattr(self.ae_config, "enabled", False):
             self.is_fitted = True
             return self
@@ -135,7 +136,7 @@ class AutoencoderTransformer(BaseFeatureTransformer):
 
         if len(num_cols) > self.ae_config.max_features:
             var_s = X[num_cols].var()
-            _nl = getattr(var_s, "nlargest")  # type: ignore[union-attr]
+            _nl = var_s.nlargest  # type: ignore[union-attr]
             if _nl is not None:
                 num_cols = _nl(self.ae_config.max_features).index.tolist()
             else:
@@ -207,7 +208,7 @@ class AutoencoderTransformer(BaseFeatureTransformer):
         # Adjust encoder_arch to end with actual latent_dim
         encoder_arch = list(cfg.encoder_arch)
         if encoder_arch and encoder_arch[-1] != latent_dim:
-            encoder_arch = encoder_arch[:-1] + [latent_dim]
+            encoder_arch = [*encoder_arch[:-1], latent_dim]
 
         n = len(X)
         n_val = max(10, n // 10)

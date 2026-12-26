@@ -9,7 +9,6 @@ from .thompson import (
     ThompsonSamplingSelector,
 )
 
-
 try:
     from .qnei import qNoisyEISelector
 except Exception:

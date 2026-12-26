@@ -11,7 +11,6 @@ from ...stats.distance_correlation import DistanceCorrelation
 from ...stats.hsic import HSIC
 from ..core import AnalysisConfig, AnalysisStrategy
 
-
 # Optional deps
 try:
     HAS_PHIK = True
@@ -226,6 +225,8 @@ class CorrelationAnalyzer(AnalysisStrategy):
 
     def _phik_correlation(self, df: pd.DataFrame) -> pd.DataFrame:
         try:
+            import phik  # noqa: F401  Register the pandas extension.
+
             df_s = self._smart_subsample(
                 df, target_size=min(self.large_sample_size, 2000)
             )
@@ -338,7 +339,7 @@ class CorrelationAnalyzer(AnalysisStrategy):
             results["_metadata"] = {
                 "n_features": n_features,
                 "n_samples": n_samples,
-                "methods_computed": [k for k in results.keys() if k != "_metadata"],
+                "methods_computed": [k for k in results if k != "_metadata"],
                 "performance_tier": (
                     "fast"
                     if n_samples < self.fast_threshold

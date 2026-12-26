@@ -52,7 +52,10 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor
+from sklearn.ensemble import (
+    HistGradientBoostingClassifier,
+    HistGradientBoostingRegressor,
+)
 from sklearn.inspection import permutation_importance
 from sklearn.model_selection import KFold, StratifiedKFold, train_test_split
 from sklearn.tree import DecisionTreeRegressor
@@ -131,7 +134,9 @@ class BoostedFeatureGenerator(BaseFeatureTransformer):
         self.confirm = bool(opt("confirm", True))
         self.confirm_pool = int(opt("confirm_pool", 3 * self.max_features))
         self.n_shadows = int(opt("n_shadows", 30))
-        self.random_state = int(opt("random_state", getattr(config, "random_state", 42)))
+        self.random_state = int(
+            opt("random_state", getattr(config, "random_state", 42))
+        )
 
         self.recipes_: list[tuple[str, str, str, str | None]] = []
         self.feature_names_: list[str] = []
@@ -176,7 +181,9 @@ class BoostedFeatureGenerator(BaseFeatureTransformer):
             return float(-np.mean(Y * np.log(p) + (1 - Y) * np.log(1 - p)))
         return float(-np.mean(np.sum(Y * np.log(p), axis=1)))
 
-    def _grad_hess(self, margin: np.ndarray, Y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    def _grad_hess(
+        self, margin: np.ndarray, Y: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
         if self.task_ == "regression":
             return margin - Y, np.ones_like(margin)
         p = self._probs(margin)
@@ -211,7 +218,9 @@ class BoostedFeatureGenerator(BaseFeatureTransformer):
             return KFold(n_splits, shuffle=True, random_state=self.random_state)
         return StratifiedKFold(n_splits, shuffle=True, random_state=self.random_state)
 
-    def _oof_margin(self, B: np.ndarray, y_lab: np.ndarray, Y: np.ndarray) -> np.ndarray:
+    def _oof_margin(
+        self, B: np.ndarray, y_lab: np.ndarray, Y: np.ndarray
+    ) -> np.ndarray:
         """Cross-fitted base-model margins, so residuals are honest on every row."""
         margin = np.empty((len(B), Y.shape[1]), dtype=float)
         try:
@@ -236,7 +245,9 @@ class BoostedFeatureGenerator(BaseFeatureTransformer):
             )
             model = self._make_base_model().fit(B_tr, y_tr)
             scoring = (
-                "neg_mean_squared_error" if self.task_ == "regression" else "neg_log_loss"
+                "neg_mean_squared_error"
+                if self.task_ == "regression"
+                else "neg_log_loss"
             )
             imp = permutation_importance(
                 model,
@@ -265,8 +276,7 @@ class BoostedFeatureGenerator(BaseFeatureTransformer):
             self.group_tables_[key] = vals.groupby(keys).agg(aggs)
             if "rank" in self.group_aggs:
                 self.group_sorted_[key] = {
-                    k: np.sort(v.dropna().to_numpy())
-                    for k, v in vals.groupby(keys)
+                    k: np.sort(v.dropna().to_numpy()) for k, v in vals.groupby(keys)
                 }
         return self.group_tables_[key]
 
@@ -441,7 +451,7 @@ class BoostedFeatureGenerator(BaseFeatureTransformer):
         schedule = [len(tr_all)]
         while schedule[0] // 2 >= self.halving_min_rows:
             schedule.insert(0, schedule[0] // 2)
-        schedule = schedule[-max(1, self.max_halving_rounds):]
+        schedule = schedule[-max(1, self.max_halving_rounds) :]
         keep_min = max(1, self.confirm_pool)
         ratio = len(va_all) / max(1, len(tr_all))
 
@@ -559,9 +569,7 @@ class BoostedFeatureGenerator(BaseFeatureTransformer):
                     continue
                 nums.append(c)
                 nu = v.nunique()
-                if nu <= self.max_group_cardinality and np.allclose(
-                    v.dropna() % 1, 0
-                ):
+                if nu <= self.max_group_cardinality and np.allclose(v.dropna() % 1, 0):
                     keys.append(c)
             elif (
                 isinstance(s.dtype, pd.CategoricalDtype)
@@ -573,7 +581,9 @@ class BoostedFeatureGenerator(BaseFeatureTransformer):
                     keys.append(c)
         return nums, keys
 
-    def _base_matrix(self, X: pd.DataFrame, nums: list[str], keys: list[str]) -> tuple[np.ndarray, list[str]]:
+    def _base_matrix(
+        self, X: pd.DataFrame, nums: list[str], keys: list[str]
+    ) -> tuple[np.ndarray, list[str]]:
         cols, mats = [], []
         for c in nums:
             cols.append(c)
@@ -597,7 +607,9 @@ class BoostedFeatureGenerator(BaseFeatureTransformer):
         except ValueError:
             return train_test_split(idx, test_size=frac, random_state=self.random_state)
 
-    def fit(self, X: pd.DataFrame, y: pd.Series | None = None) -> "BoostedFeatureGenerator":
+    def fit(
+        self, X: pd.DataFrame, y: pd.Series | None = None
+    ) -> BoostedFeatureGenerator:
         self.recipes_, self.feature_names_ = [], []
         self.feature_gains_, self.conditional_gains_ = {}, {}
         self.group_tables_, self.group_sorted_, self.freq_tables_ = {}, {}, {}
@@ -661,10 +673,16 @@ class BoostedFeatureGenerator(BaseFeatureTransformer):
             for r in self.recipes_
             if r[0] in {"comb", "freq"}
         }
-        self.group_tables_ = {k: v for k, v in self.group_tables_.items() if k in need_groups}
+        self.group_tables_ = {
+            k: v for k, v in self.group_tables_.items() if k in need_groups
+        }
         need_rank = {(r[3], r[2]) for r in self.recipes_ if r[:2] == ("grp", "rank")}
-        self.group_sorted_ = {k: v for k, v in self.group_sorted_.items() if k in need_rank}
-        self.freq_tables_ = {k: v for k, v in self.freq_tables_.items() if k in need_freq}
+        self.group_sorted_ = {
+            k: v for k, v in self.group_sorted_.items() if k in need_rank
+        }
+        self.freq_tables_ = {
+            k: v for k, v in self.freq_tables_.items() if k in need_freq
+        }
         del self._margin, self._Y
         return self
 

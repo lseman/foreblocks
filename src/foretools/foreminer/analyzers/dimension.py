@@ -20,7 +20,6 @@ from sklearn.utils.extmath import randomized_svd
 # Shared analyzer protocol + optional backend availability flags
 from ..core import HAS_OPENTSNE, HAS_UMAP, AnalysisConfig, AnalysisStrategy
 
-
 # --------------------------- Small utilities ---------------------------
 
 

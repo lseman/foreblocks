@@ -118,7 +118,10 @@ foretools/
 │   └── ts_gen.py                 # TimeSeriesGenerator
 │
 ├── benchmarking/                 # Benchmarking frameworks
-│   └── benchmark.py
+│   ├── benchmark.py              # NeuralForecast cross-validation
+│   ├── comparison.py             # Statistical comparisons
+│   ├── results.py                # Summaries and inverse transforms
+│   └── rolling.py                # Batched PyTorch backtests
 │
 ├── __init__.py                   # Package initialization (lazy public exports)
 └── README.md                     # This file

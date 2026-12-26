@@ -3,9 +3,6 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
-
-logger = logging.getLogger(__name__)
 
 import numpy as np
 import pandas as pd
@@ -14,6 +11,8 @@ from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 
 from .base import FeatureSelectorABC
+
+logger = logging.getLogger(__name__)
 
 
 class BorutaSelector(BaseEstimator, TransformerMixin, FeatureSelectorABC):
@@ -69,7 +68,7 @@ class BorutaSelector(BaseEstimator, TransformerMixin, FeatureSelectorABC):
         self.p_values_: np.ndarray | None = None
         self.importance_history_: list[np.ndarray] = []
 
-    def fit(self, X: pd.DataFrame, y: pd.Series) -> "BorutaSelector":
+    def fit(self, X: pd.DataFrame, y: pd.Series) -> BorutaSelector:
         feature_names: list[str] = X.columns.tolist()
         n_feat = X.shape[1]
         n_features = n_feat
@@ -109,7 +108,7 @@ class BorutaSelector(BaseEstimator, TransformerMixin, FeatureSelectorABC):
         rng = np.random.RandomState(self.random_state)
 
         # Initialize states
-        status: dict[str, str] = {f: "Tentative" for f in feature_names}
+        status: dict[str, str] = dict.fromkeys(feature_names, "Tentative")
         hit_counts = np.zeros(n_feat, dtype=float)
         self.hit_counts_ = hit_counts.copy()
         self.importance_history_ = []
@@ -124,7 +123,9 @@ class BorutaSelector(BaseEstimator, TransformerMixin, FeatureSelectorABC):
                 if self.verbose:
                     logger.info(
                         "Boruta converged at iteration %d: %d accepted, %d rejected",
-                        iteration + 1, n_accepted, n_rejected,
+                        iteration + 1,
+                        n_accepted,
+                        n_rejected,
                     )
                 break
 
@@ -180,7 +181,10 @@ class BorutaSelector(BaseEstimator, TransformerMixin, FeatureSelectorABC):
                     if self.verbose:
                         logger.info(
                             "Iter %d: %s ACCEPTED (k=%d, p=%.4f)",
-                            iteration + 1, feat_name, k, p_value,
+                            iteration + 1,
+                            feat_name,
+                            k,
+                            p_value,
                         )
 
             # Reject features with zero hits after enough iterations
@@ -199,15 +203,20 @@ class BorutaSelector(BaseEstimator, TransformerMixin, FeatureSelectorABC):
                         if self.verbose:
                             logger.info(
                                 "Iter %d: %s REJECTED (k=0 after %d iters)",
-                                iteration + 1, feat_name, n_trials,
+                                iteration + 1,
+                                feat_name,
+                                n_trials,
                             )
 
             # Report
             if self.verbose:
                 logger.info(
                     "Iter %d/%d: %d accepted, %d rejected, %d tentative",
-                    iteration + 1, self.max_iter,
-                    n_accepted, n_rejected, n_tentative,
+                    iteration + 1,
+                    self.max_iter,
+                    n_accepted,
+                    n_rejected,
+                    n_tentative,
                 )
 
         # Set final results

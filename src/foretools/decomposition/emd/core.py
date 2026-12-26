@@ -29,7 +29,6 @@ from scipy.signal import find_peaks, hilbert, spectrogram, welch
 from scipy.sparse import bmat, csc_matrix, diags, eye
 from scipy.sparse.linalg import factorized, spsolve
 
-
 try:
     from ..config import VMDOptions, VMDParameters
 except Exception:
@@ -692,14 +691,22 @@ class VMDCore:
             # An option fills a default-valued keyword; an explicit non-default
             # keyword remains authoritative, as documented by this API.
             def option_value(name: str, current: Any, default: Any) -> Any:
-                return getattr(options, name, current) if current == default else current
+                return (
+                    getattr(options, name, current) if current == default else current
+                )
 
-            boundary_method = option_value("boundary_method", boundary_method, "reflect")
-            use_soft_junction = option_value("use_soft_junction", use_soft_junction, False)
+            boundary_method = option_value(
+                "boundary_method", boundary_method, "reflect"
+            )
+            use_soft_junction = option_value(
+                "use_soft_junction", use_soft_junction, False
+            )
             window_alpha = option_value("window_alpha", window_alpha, None)
             fft_backend = option_value("fft_backend", fft_backend, "fftw")
             fft_device = option_value("fft_device", fft_device, "auto")
-            enforce_uncorrelated = option_value("enforce_uncorrelated", enforce_uncorrelated, False)
+            enforce_uncorrelated = option_value(
+                "enforce_uncorrelated", enforce_uncorrelated, False
+            )
             corr_rho = option_value("corr_rho", corr_rho, 0.1)
             corr_update_every = option_value("corr_update_every", corr_update_every, 20)
             corr_ema = option_value("corr_ema", corr_ema, 0.9)
@@ -707,7 +714,9 @@ class VMDCore:
             use_anderson = option_value("use_anderson", use_anderson, False)
             anderson_m = option_value("anderson_m", anderson_m, 5)
             anderson_beta = option_value("anderson_beta", anderson_beta, 1.0)
-            gram_schmidt_every = option_value("gram_schmidt_every", gram_schmidt_every, 0)
+            gram_schmidt_every = option_value(
+                "gram_schmidt_every", gram_schmidt_every, 0
+            )
             omega_tol = option_value("omega_tol", omega_tol, 1e-8)
             omega_momentum = option_value("omega_momentum", omega_momentum, 0.0)
             omega_shrinkage = option_value("omega_shrinkage", omega_shrinkage, 0.0)
@@ -715,7 +724,7 @@ class VMDCore:
             tau = option_value("tau", tau, 0.0)
             tol = option_value("tol", tol, 1e-6)
             max_iter = option_value("max_iter", max_iter, 300)
-            if getattr(options, 'if_tracking', False):
+            if getattr(options, "if_tracking", False):
                 # VNCMD params are handled by decompose_vncmd; skip here.
                 pass
 
@@ -798,9 +807,7 @@ class VMDCore:
         C_ema = None
         over_relax = float(np.clip(float(admm_over_relax), 0.0, 2.0))
         mixer = (
-            AndersonMixer(m=anderson_m, beta=anderson_beta)
-            if use_anderson
-            else None
+            AndersonMixer(m=anderson_m, beta=anderson_beta) if use_anderson else None
         )
 
         # ── Main iteration ──────────────────────────────────────────────────
@@ -1689,7 +1696,9 @@ class VMDCore:
         lam = np.zeros((C, T), dtype=np.complex128)
         u_hat_prev = np.zeros((C, T, K), dtype=np.complex128)
         over_relax = float(np.clip(float(admm_over_relax), 0.0, 2.0))
-        mixer = AndersonMixer(m=anderson_m, beta=anderson_beta) if use_anderson else None
+        mixer = (
+            AndersonMixer(m=anderson_m, beta=anderson_beta) if use_anderson else None
+        )
         if enforce_uncorrelated:
             warnings.warn(
                 "MVMD enforce_uncorrelated uses per-channel frequency-domain "

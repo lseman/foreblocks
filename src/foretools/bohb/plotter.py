@@ -7,7 +7,6 @@ from typing import Any
 
 import numpy as np
 
-
 try:
     import matplotlib.pyplot as plt
 except Exception:  # pragma: no cover - optional dependency
@@ -212,7 +211,7 @@ class OptimizationPlotter:
             return []
 
         results: list[tuple[str, float]] = []
-        for param in self.config_space.keys():
+        for param in self.config_space:
             xs, ys = self._param_series(param)
             if not xs:
                 continue
@@ -312,7 +311,7 @@ class OptimizationPlotter:
                     hi = lo + 1.0
                 scalers.append((lo, hi, typ, {}))
             else:
-                cats = sorted({v for v in vals})
+                cats = sorted(set(vals))
                 idx_map = {c: j for j, c in enumerate(cats)}
                 scalers.append((0.0, max(1, len(cats) - 1), "choice", idx_map))
 

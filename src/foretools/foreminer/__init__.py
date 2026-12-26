@@ -1,8 +1,8 @@
 """ForeMiner — comprehensive dataset analysis."""
 
-from .core import AnalysisConfig, AnalysisStrategy, AnalysisHooks
-from .plotting import PlotHelper
+from .core import AnalysisConfig, AnalysisHooks, AnalysisStrategy
 from .foreminer import DatasetAnalyzer
+from .plotting import PlotHelper
 from .report import DatasetReportPrinter
 
 __all__ = [

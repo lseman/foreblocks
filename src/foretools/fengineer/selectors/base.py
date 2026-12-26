@@ -3,11 +3,8 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING
 
 import pandas as pd
-
-
 
 
 class FeatureSelectorABC(ABC):
@@ -26,7 +23,7 @@ class FeatureSelectorABC(ABC):
         ...
 
     @abstractmethod
-    def fit(self, X: pd.DataFrame, y: pd.Series) -> "FeatureSelectorABC":
+    def fit(self, X: pd.DataFrame, y: pd.Series) -> FeatureSelectorABC:
         """Fit the selector and determine feature importance."""
         ...
 

@@ -446,7 +446,7 @@ class InteractionTransformer(BaseFeatureTransformer):
             )
         else:
             scores = [self._score(arr, y_arr) for arr in arrays]
-        return {n: s for n, s in zip(names, scores)}
+        return dict(zip(names, scores))
 
     def _select_topk(
         self, feats: dict[str, np.ndarray], y_arr: np.ndarray | None, k: int
@@ -514,7 +514,7 @@ class InteractionTransformer(BaseFeatureTransformer):
             )
 
         names = list(feats.keys())
-        freq = {n: 0 for n in names}
+        freq = dict.fromkeys(names, 0)
         fold_scores: dict[str, list[float]] = {n: [] for n in names}
         per_fold_topk = int(max(1, getattr(self.config, "min_selected_per_fold", 20)))
 

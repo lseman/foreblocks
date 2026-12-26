@@ -10,6 +10,31 @@ editLink: true
 
 Use `foreblocks` when you are building and training forecasting models. Use `foretools` when you need support utilities around that workflow: synthetic data, black-box search, exploratory diagnostics, decomposition, or feature engineering.
 
+## Evaluate forecasts
+
+Use `backtest` to score fitted PyTorch models at multiple forecast origins. Each row reports MSE and MAE across the horizon and channels for one model and origin.
+
+```python
+import torch
+from foreblocks.models.baselines import SeasonalNaive
+from foretools import backtest
+
+series = torch.arange(240, dtype=torch.float32).reshape(-1, 1)
+scores = backtest(
+    {"daily": SeasonalNaive(24, period=24)},
+    series,
+    start=168,
+    lookback=96,
+    horizon=24,
+    stride=24,
+)
+print(scores.groupby("model")[["mse", "mae"]].mean())
+```
+
+Fit models and preprocessing on the prefix before `start`. The evaluator uses observed history at each origin and leaves weights fixed. When slicing a series, pass the absolute position of its first sample as `offset` so periodic models keep the right phase.
+
+For NeuralForecast cross-validation, import `NPTimeseriesNFBenchmark` from `foretools.benchmarking`. This replaces the removed `foreblocks.evaluation.benchmark` module. Only the NeuralForecast workflow needs the `neuralforecast` package.
+
 ## Best-documented tools
 
 | Tool | When to use it | Docs |

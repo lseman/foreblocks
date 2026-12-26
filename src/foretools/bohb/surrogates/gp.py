@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 from typing import Any
 
 import numpy as np
@@ -11,7 +10,6 @@ from sklearn.gaussian_process import GaussianProcessRegressor
 from sklearn.gaussian_process.kernels import RBF, ConstantKernel, WhiteKernel
 
 from .base import Surrogate
-from ..utils import safe_log
 
 
 class GPSurrogate(Surrogate):
@@ -56,9 +54,7 @@ class GPSurrogate(Surrogate):
                 noise_level=self.alpha
             )
         else:
-            kernel = RBF(length_scale=1.0) + WhiteKernel(
-                noise_level=self.alpha
-            )
+            kernel = RBF(length_scale=1.0) + WhiteKernel(noise_level=self.alpha)
 
         self.model = GaussianProcessRegressor(
             kernel=kernel,
@@ -72,7 +68,9 @@ class GPSurrogate(Surrogate):
         self.y_train = y_normalized
         self._is_fitted = True
 
-    def predict(self, X: np.ndarray, return_std: bool = True) -> tuple[np.ndarray, np.ndarray] | np.ndarray:
+    def predict(
+        self, X: np.ndarray, return_std: bool = True
+    ) -> tuple[np.ndarray, np.ndarray] | np.ndarray:
         """Predict mean and optionally std at test points."""
         if not self._is_fitted or self.model is None:
             n = len(X)

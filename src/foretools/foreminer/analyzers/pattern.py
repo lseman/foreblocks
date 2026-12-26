@@ -476,13 +476,13 @@ class PatternDetector(AnalysisStrategy):
                 a = np.polyfit(x, y, 1)
                 yp = np.polyval(a, x)
                 forms["linear"] = 1 - np.var(y - yp) / (np.var(y) + 1e-12)
-            except:
+            except Exception:
                 forms["linear"] = 0.0
             try:
                 a = np.polyfit(x, y, 2)
                 yp = np.polyval(a, x)
                 forms["quadratic"] = 1 - np.var(y - yp) / (np.var(y) + 1e-12)
-            except:
+            except Exception:
                 forms["quadratic"] = 0.0
             try:
 
@@ -492,7 +492,7 @@ class PatternDetector(AnalysisStrategy):
                 p, _ = curve_fit(logistic, x, y, maxfev=2000)
                 yp = logistic(x, *p)
                 forms["logistic"] = 1 - np.var(y - yp) / (np.var(y) + 1e-12)
-            except:
+            except Exception:
                 forms["logistic"] = 0.0
             xm = np.median(x)
             x1 = (x <= xm).astype(float)
@@ -502,7 +502,7 @@ class PatternDetector(AnalysisStrategy):
                 lr = LinearRegression().fit(Z, y)
                 yp = lr.predict(Z)
                 forms["hinge"] = 1 - np.var(y - yp) / (np.var(y) + 1e-12)
-            except:
+            except Exception:
                 forms["hinge"] = 0.0
             best = max(forms, key=forms.get)
             return {"best_form": best, "r2": float(forms[best]), "all_forms": forms}

@@ -5,6 +5,20 @@ from .base import (
     cached_fit,
     require_fitted,
 )
+from .binning_strategies import (
+    _clean_edges,
+    _digitize_edges,
+    _enforce_min_support_edges,
+    _finite,
+    doane_edges,
+    fd_edges,
+    kmeans_edges,
+    mdlp_edges,
+    quantile_transformer,
+    shimazaki_edges,
+    uniform_transformer,
+    woe_edges_and_map,
+)
 from .config import (
     AutoencoderConfig,
     BinningConfig,
@@ -20,24 +34,10 @@ from .config import (
     SelectorConfig,
 )
 from .stats_safe import (
-    safe_skew,
     safe_kurtosis,
-    safe_row_skew,
     safe_row_kurtosis,
-)
-from .binning_strategies import (
-    fd_edges,
-    doane_edges,
-    shimazaki_edges,
-    kmeans_edges,
-    quantile_transformer,
-    uniform_transformer,
-    mdlp_edges,
-    woe_edges_and_map,
-    _finite,
-    _clean_edges,
-    _digitize_edges,
-    _enforce_min_support_edges,
+    safe_row_skew,
+    safe_skew,
 )
 
 __all__ = [

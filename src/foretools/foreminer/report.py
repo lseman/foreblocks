@@ -1,8 +1,11 @@
+from collections import Counter
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from .core import (
+    quality_band,
     report_metric,
     report_pct,
     report_recommendation,
@@ -61,7 +64,9 @@ class DatasetReportPrinter:
             else (
                 "good"
                 if miss_pct < missing_thresholds[1]
-                else "fair" if miss_pct < missing_thresholds[2] else "poor"
+                else "fair"
+                if miss_pct < missing_thresholds[2]
+                else "poor"
             )
         )
         report_metric("Missing Values", f"{miss_pct:.2f}%", status=miss_status)
@@ -280,14 +285,6 @@ class DatasetReportPrinter:
             "sil_excellent": 0.7,
         }
 
-        section = report_section
-        metric = report_metric
-        rec = report_recommendation
-        pct = report_pct
-        safe_get = self.safe_get
-
-        # Tunable thresholds in one place
-
         self.print_executive_summary(TH)
         self.warmup_core_analyses()
         self.print_distribution_analysis(TH)
@@ -371,16 +368,15 @@ class DatasetReportPrinter:
                         "fields": [("r2_score", "R²", 3)],
                         "extras": lambda r: [
                             f"Complexity: {r.get('complexity', 'moderate')}",
-                            (f"Alternatives: {
-                                    ', '.join(
-                                        [
-                                            f'{k}({v:.2f})'
-                                            for k, v in r.get('all_forms', {}).items()
-                                            if k != r['functional_form']
-                                            and v > r['r2_score'] - 0.1
-                                        ][:2]
-                                    )
-                                }"),
+                            "Alternatives: "
+                            + ", ".join(
+                                [
+                                    f"{key}({score:.2f})"
+                                    for key, score in r.get("all_forms", {}).items()
+                                    if key != r["functional_form"]
+                                    and score > r["r2_score"] - 0.1
+                                ][:2]
+                            ),
                         ],
                         "rec": "Use detected functional forms for feature engineering or model selection",
                     },
@@ -637,7 +633,9 @@ class DatasetReportPrinter:
                     desc = (
                         "Highly skewed"
                         if skew > 3
-                        else "Moderately skewed" if skew > 1.5 else "Low skewness"
+                        else "Moderately skewed"
+                        if skew > 1.5
+                        else "Low skewness"
                     )
                     metric("Data Skewness", f"{skew:.2f} ({desc})", status=status)
 
@@ -655,7 +653,9 @@ class DatasetReportPrinter:
                         else (
                             "fair"
                             if pct_val > 5
-                            else "good" if pct_val > 1 else "excellent"
+                            else "good"
+                            if pct_val > 1
+                            else "excellent"
                         )
                     )
                     metric(
@@ -670,7 +670,9 @@ class DatasetReportPrinter:
                         st = (
                             "excellent"
                             if sep > 1.0
-                            else "good" if sep > 0.5 else "fair"
+                            else "good"
+                            if sep > 0.5
+                            else "fair"
                         )
                         metric("Separation Quality", f"{sep:.3f}", status=st, indent=1)
                     if "isolation_score" in ev:
@@ -758,7 +760,9 @@ class DatasetReportPrinter:
                         st = (
                             "excellent"
                             if balance > 0.7
-                            else "good" if balance > 0.5 else "fair"
+                            else "good"
+                            if balance > 0.5
+                            else "fair"
                         )
                         metric("Balance Ratio", f"{balance:.2f}", status=st, indent=1)
                     else:
@@ -776,7 +780,9 @@ class DatasetReportPrinter:
                             st = (
                                 "excellent"
                                 if sil > TH["sil_excellent"]
-                                else "good" if sil > TH["sil_good"] else "fair"
+                                else "good"
+                                if sil > TH["sil_good"]
+                                else "fair"
                             )
                             metric(
                                 "Silhouette Score", f"{sil:.3f}", status=st, indent=1
@@ -898,7 +904,7 @@ class DatasetReportPrinter:
                 lag_rows = []
                 # Ensure we cover features that have either lag_suggestions or seasonality info
                 candidate_feats = set(lag_sugg.keys()) | {
-                    k.replace("_seasonality", "") for k in seas.keys()
+                    k.replace("_seasonality", "") for k in seas
                 }
                 for f in sorted(candidate_feats):
                     ls = lag_sugg.get(f, {}) or {}
@@ -1194,7 +1200,11 @@ class DatasetReportPrinter:
                     st = (
                         "poor"
                         if r > 0.5
-                        else "fair" if r > 0.2 else "good" if r > 0.05 else "excellent"
+                        else "fair"
+                        if r > 0.2
+                        else "good"
+                        if r > 0.05
+                        else "excellent"
                     )
                     metric(col, f"{r:.1%}", status=st)
                 if hi:
@@ -1249,7 +1259,7 @@ class DatasetReportPrinter:
             n_samples = int(chars.get("n_samples", 0) or 0)
             n_features = int(chars.get("n_features", 0) or 0)
             cond = chars.get("condition_number", np.nan)
-            erank = chars.get("effective_rank", None)
+            erank = chars.get("effective_rank")
 
             print("Analysis Overview:")
             metric("Embedding Methods", n_methods)
@@ -1308,8 +1318,8 @@ class DatasetReportPrinter:
             # ---------- Per-Method Details ----------
             # Show concise, method-aware details (variance explained for PCA/SVD, params for nonlinear)
             section("Per-Method Details", 3)
-            shown = 0
-            for name, res in embeddings.items():
+
+            for shown, (name, res) in enumerate(embeddings.items(), 1):
                 info_bits = []
                 mtype = res.get("method_type", "linear")
                 n_components = res.get("n_components", None)
@@ -1339,7 +1349,7 @@ class DatasetReportPrinter:
                     info_bits.append(f"stab={m['embedding_stability']:.3f}")
 
                 metric(name, " | ".join(info_bits) if info_bits else "—", indent=1)
-                shown += 1
+
                 if shown >= 10:  # avoid long spam
                     remaining = len(embeddings) - shown
                     if remaining > 0:
@@ -1513,7 +1523,9 @@ class DatasetReportPrinter:
                         status = (
                             "excellent"
                             if significant and p_value < 0.01
-                            else "good" if significant else "fair"
+                            else "good"
+                            if significant
+                            else "fair"
                         )
                         metric("Best Test", method_name, status=status, indent=1)
                         metric("P-value", f"{p_value:.6f}", status=status, indent=2)
@@ -1572,7 +1584,9 @@ class DatasetReportPrinter:
                         status = (
                             "excellent"
                             if significant and p_value < 0.01
-                            else "good" if significant else "fair"
+                            else "good"
+                            if significant
+                            else "fair"
                         )
                         metric(
                             "Chi-square p-value",
@@ -1666,7 +1680,9 @@ class DatasetReportPrinter:
                 norm_status = (
                     "excellent"
                     if norm_pct > 80
-                    else "good" if norm_pct > 60 else "warning"
+                    else "good"
+                    if norm_pct > 60
+                    else "warning"
                 )
                 metric(
                     "Variables with Normal Distributions",
@@ -1683,7 +1699,9 @@ class DatasetReportPrinter:
                 var_status = (
                     "excellent"
                     if var_pct > 80
-                    else "good" if var_pct > 60 else "warning"
+                    else "good"
+                    if var_pct > 60
+                    else "warning"
                 )
                 metric(
                     "Variables with Equal Variances",
@@ -1802,7 +1820,9 @@ class DatasetReportPrinter:
                 success_status = (
                     "excellent"
                     if success_rate == 100
-                    else "good" if success_rate >= 80 else "warning"
+                    else "good"
+                    if success_rate >= 80
+                    else "warning"
                 )
                 metric(
                     "Graph Construction Success",
@@ -1832,7 +1852,9 @@ class DatasetReportPrinter:
                     density_status = (
                         "excellent"
                         if 0.1 <= best_density <= 0.7
-                        else "good" if best_density > 0 else "warning"
+                        else "good"
+                        if best_density > 0
+                        else "warning"
                     )
                     metric(
                         "Network Density",
@@ -1852,7 +1874,9 @@ class DatasetReportPrinter:
                     clustering_status = (
                         "excellent"
                         if best_clustering > 0.5
-                        else "good" if best_clustering > 0.3 else "fair"
+                        else "good"
+                        if best_clustering > 0.3
+                        else "fair"
                     )
                     metric(
                         "Clustering Coefficient",
@@ -1948,7 +1972,7 @@ class DatasetReportPrinter:
                 communities = community_results[best_graph]
                 successful_methods = [
                     method
-                    for method in communities.keys()
+                    for method in communities
                     if "error" not in communities[method]
                 ]
 
@@ -1979,7 +2003,9 @@ class DatasetReportPrinter:
                         modularity_status = (
                             "excellent"
                             if best_modularity > 0.5
-                            else "good" if best_modularity > 0.3 else "fair"
+                            else "good"
+                            if best_modularity > 0.3
+                            else "fair"
                         )
                         metric(
                             "Modularity Score",
@@ -2063,9 +2089,7 @@ class DatasetReportPrinter:
 
                 embeddings = embedding_results[best_graph]
                 successful_embeddings = [
-                    method
-                    for method in embeddings.keys()
-                    if "error" not in embeddings[method]
+                    method for method in embeddings if "error" not in embeddings[method]
                 ]
 
                 if successful_embeddings:
@@ -2199,12 +2223,18 @@ class DatasetReportPrinter:
             pass
         # ----------------------- Data quality assessment -----------------------
         section("COMPREHENSIVE DATA QUALITY ASSESSMENT", 1)
-        completeness = (1 - self.df.isna().sum().sum() / (self.df.size or 1)) * 100
-        uniqueness = (len(self.df.drop_duplicates()) / (len(self.df) or 1)) * 100
+        completeness = (
+            1 - self.analyzer.df.isna().sum().sum() / (self.analyzer.df.size or 1)
+        ) * 100
+        uniqueness = (
+            len(self.analyzer.df.drop_duplicates()) / (len(self.analyzer.df) or 1)
+        ) * 100
         consistency = 80.0
         ds = safe_get("distributions", "summary", pd.DataFrame())
         if not ds.empty:
-            gaussian_pct = (ds.get("is_gaussian", False).sum() / len(ds)) * 100
+            gaussian_pct = (
+                ds.get("is_gaussian", pd.Series(dtype=bool)).sum() / len(ds)
+            ) * 100
             consistency = min(100, 60 + gaussian_pct * 0.4)
         validity = 95.0
         out_sum = safe_get("outliers", "summary", {})
@@ -2219,14 +2249,14 @@ class DatasetReportPrinter:
         metric("Consistency", f"{consistency:.1f}%", status=band(consistency))
         metric("Validity", f"{validity:.1f}%", status=band(validity))
 
-        if self._categorical_cols:
+        if self.analyzer._categorical_cols:
             section("Categorical Feature Health", 3)
             issues = []
-            n = len(self.df)
-            for col in self._categorical_cols[:8]:
-                u = self.df[col].nunique()
+            n = len(self.analyzer.df)
+            for col in self.analyzer._categorical_cols[:8]:
+                u = self.analyzer.df[col].nunique()
                 up = (u / (n or 1)) * 100
-                nullp = self.df[col].isna().mean() * 100
+                nullp = self.analyzer.df[col].isna().mean() * 100
                 if up > 95:
                     st, desc = "warning", "Very high cardinality"
                     issues.append(f"{col}: {desc}")
@@ -2341,15 +2371,15 @@ class DatasetReportPrinter:
             "missingness": "Missingness Analysis",
             "dimensionality": "Dimensionality Reduction",
         }
-        completed = [v for k, v in mapping.items() if k in self._results_cache]
+        completed = [v for k, v in mapping.items() if k in self.analyzer._results_cache]
         print(f"✅ Completed Analyses: {len(completed)}")
         for name in completed:
             print(f"   • {name}")
         print(
-            f"\n📊 Dataset Shape: {self.df.shape[0]:,} rows × {self.df.shape[1]} columns"
+            f"\n📊 Dataset Shape: {self.analyzer.df.shape[0]:,} rows × {self.analyzer.df.shape[1]} columns"
         )
         print(
-            f"💾 Memory Usage: {self.df.memory_usage(deep=True).sum() / (1024**2):.2f} MB"
+            f"💾 Memory Usage: {self.analyzer.df.memory_usage(deep=True).sum() / (1024**2):.2f} MB"
         )
         print(f"🎯 Overall Quality: {overall:.1f}% ({label.split(' - ')[0]})")
 

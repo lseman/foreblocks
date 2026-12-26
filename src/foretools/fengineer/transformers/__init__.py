@@ -45,23 +45,6 @@ Usage
 >>> cfg = FeatureConfig()
 """
 
-from .support import (
-    BaseFeatureTransformer,
-    cached_fit,
-    require_fitted,
-    AutoencoderConfig,
-    BinningConfig,
-    BoostedConfig,
-    CategoricalConfig,
-    ClusteringConfig,
-    DateTimeConfig,
-    FeatureConfig,
-    FourierConfig,
-    InteractionConfig,
-    MathConfig,
-    RFFConfig,
-    SelectorConfig,
-)
 from .autoencoder import AutoencoderTransformer
 from .binning import BinningTransformer
 from .boosted import BoostedFeatureGenerator
@@ -75,6 +58,23 @@ from .mdlp import MDLPTransformer
 from .polynomial import PolynomialTransformer
 from .rff import RandomFourierFeaturesTransformer
 from .statistical import StatisticalTransformer
+from .support import (
+    AutoencoderConfig,
+    BaseFeatureTransformer,
+    BinningConfig,
+    BoostedConfig,
+    CategoricalConfig,
+    ClusteringConfig,
+    DateTimeConfig,
+    FeatureConfig,
+    FourierConfig,
+    InteractionConfig,
+    MathConfig,
+    RFFConfig,
+    SelectorConfig,
+    cached_fit,
+    require_fitted,
+)
 from .woe import WeightOfEvidenceTransformer
 
 __all__ = [

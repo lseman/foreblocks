@@ -40,9 +40,8 @@ class CategoricalTransformer(BaseFeatureTransformer):
         self,
         config,
         strategies: tuple[str, ...] = ("auto",),
-        rare_threshold: None | (
-            float
-        ) = None,  # fraction (0..1); falls back to config.rare_threshold
+        rare_threshold: float
+        | None = None,  # fraction (0..1); falls back to config.rare_threshold
         min_count: int = 1,  # absolute count for rare categories
         top_k: int | None = None,  # keep top_k most frequent; others -> OTHER
         hashing_dim: int = 64,
@@ -357,7 +356,7 @@ class CategoricalTransformer(BaseFeatureTransformer):
                 )
 
             elif strategy in self._TARGET_STRATEGIES and y is not None:
-                y_full = pd.Series(y).reindex(X.index)
+                y_full = pd.Series(y, index=X.index)
                 classes = self._multiclass_labels(y_full)
                 targets = self._target_matrix(y_full, classes)
 
@@ -373,9 +372,7 @@ class CategoricalTransformer(BaseFeatureTransformer):
                 # Full-data statistics define the inference-time encoding.
                 priors, enc_maps = {}, {}
                 for t_suffix, t_col in zip(target_suffixes, targets.columns):
-                    prior, enc_map = self._fit_encoding(
-                        s, targets[t_col], strategy
-                    )
+                    prior, enc_map = self._fit_encoding(s, targets[t_col], strategy)
                     priors[t_suffix] = prior
                     enc_maps[t_suffix] = enc_map
 
@@ -384,9 +381,7 @@ class CategoricalTransformer(BaseFeatureTransformer):
                     target_suffixes=target_suffixes,
                     priors=priors,
                     enc_maps=enc_maps,
-                    feature_names=[
-                        f"{col}_{feat_suffix}{t}" for t in target_suffixes
-                    ],
+                    feature_names=[f"{col}_{feat_suffix}{t}" for t in target_suffixes],
                 )
                 info["is_classification_target"] = self._is_classification_target(
                     pd.Series(y)
@@ -517,9 +512,10 @@ class CategoricalTransformer(BaseFeatureTransformer):
         if y is None:
             return pd.DataFrame(
                 {
-                    name: s.map(info["enc_maps"][t]).astype(float).fillna(
-                        info["priors"][t]
-                    ).to_numpy()
+                    name: s.map(info["enc_maps"][t])
+                    .astype(float)
+                    .fillna(info["priors"][t])
+                    .to_numpy()
                     for name, t in zip(names, suffixes)
                 },
                 index=index,

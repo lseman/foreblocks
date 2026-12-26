@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import warnings
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
@@ -68,7 +68,7 @@ class FourierTransformer(BaseFeatureTransformer):
         ranking.sort(key=lambda item: (item[0], item[1]), reverse=True)
         return [col for _, _, col in ranking[: max(1, min(max_cols, len(ranking)))]]
 
-    def fit(self, X: pd.DataFrame, y: pd.Series | None = None) -> "FourierTransformer":
+    def fit(self, X: pd.DataFrame, y: pd.Series | None = None) -> FourierTransformer:
         self.numerical_cols_ = self._select_source_columns(X)
         self.fourier_configs_: dict[str, dict] = {}
 

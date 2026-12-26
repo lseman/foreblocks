@@ -14,11 +14,14 @@ import pandas as pd
 
 from .support import (
     BaseFeatureTransformer,
-    require_fitted,
+    _digitize_edges,
+    _enforce_min_support_edges,
     doane_edges,
     fd_edges,
     kmeans_edges,
+    mdlp_edges,
     quantile_transformer,
+    require_fitted,
     shimazaki_edges,
     uniform_transformer,
     woe_edges_and_map,
@@ -105,14 +108,10 @@ class BinningTransformer(BaseFeatureTransformer):
 
         skew = float(safe_skew(x_f, bias=False)) if x_f.size >= 8 else 0.0
 
-        if (
-            self.auto_supervised
-            and y_col is not None
-            and np.isfinite(y_col).sum() >= 50
-        ):
+        if self.auto_supervised and y_col is not None and pd.notna(y_col).sum() >= 50:
             y_s = pd.Series(y_col)
             if self._is_classification_target(y_s):
-                if getattr(self.config, "use_woe", False) and len(y_s.unique()) == 2:
+                if getattr(self.config, "use_woe", False) and y_s.nunique() == 2:
                     out.append("woe")
                 else:
                     out.append("mdlp")
@@ -162,12 +161,12 @@ class BinningTransformer(BaseFeatureTransformer):
 
         if strategy == "fd":
             edges = fd_edges(col_values, self.max_bins)
-            edges = self._enforce_support(col_values, edges, min_count)
+            edges = _enforce_min_support_edges(col_values, edges, min_count)
             return {"edges": edges, "n_bins": len(edges) - 1}
 
         if strategy == "doane":
             edges = doane_edges(col_values, self.max_bins)
-            edges = self._enforce_support(col_values, edges, min_count)
+            edges = _enforce_min_support_edges(col_values, edges, min_count)
             return {"edges": edges, "n_bins": len(edges) - 1}
 
         if strategy == "shimazaki":
@@ -177,13 +176,13 @@ class BinningTransformer(BaseFeatureTransformer):
                 kmin=self.shimazaki_k_range[0],
                 kmax=self.shimazaki_k_range[1],
             )
-            edges = self._enforce_support(col_values, edges, min_count)
+            edges = _enforce_min_support_edges(col_values, edges, min_count)
             return {"edges": edges, "n_bins": len(edges) - 1}
 
         if strategy == "kmeans":
             k = int(np.clip(n_bins, 2, dynamic_max_bins))
             edges = kmeans_edges(col_values, k, self.random_state)
-            edges = self._enforce_support(col_values, edges, min_count)
+            edges = _enforce_min_support_edges(col_values, edges, min_count)
             return {"edges": edges, "n_bins": len(edges) - 1}
 
         if strategy == "mdlp":
@@ -195,27 +194,19 @@ class BinningTransformer(BaseFeatureTransformer):
         warnings.warn(f"Unknown binning strategy: {strategy}. Skipping.")
         return None
 
-    @staticmethod
-    def _enforce_support(
-        x: np.ndarray, edges: np.ndarray, min_count: int
-    ) -> np.ndarray:
-        """Merge weak bins until support constraints are met."""
-        from .support import _enforce_min_support_edges
-
-        return _enforce_min_support_edges(x, edges, min_count)
-
-    # ── fit/transform ──────────────────────────────────────────────────
-
-    def fit(self, X: pd.DataFrame, y: pd.Series | None = None) -> "BinningTransformer":
+    def fit(self, X: pd.DataFrame, y: pd.Series | None = None) -> BinningTransformer:
         if not getattr(self.config, "create_binning", True):
             self.is_fitted = True
             return self
 
         self.numerical_cols_ = X.select_dtypes(include=[np.number]).columns.tolist()
         self.fill_values_.clear()
+        self.binning_transformers_.clear()
+        target = pd.Series(y, index=X.index) if y is not None else None
 
         for col in self.numerical_cols_:
-            data = X[[col]].dropna()
+            valid = np.isfinite(X[col])
+            data = X.loc[valid, [col]]
             if data.empty:
                 continue
 
@@ -242,11 +233,7 @@ class BinningTransformer(BaseFeatureTransformer):
                 pd.to_numeric(X[col], errors="coerce").median()
             )
 
-            y_col = None
-            if y is not None:
-                y_col = pd.to_numeric(
-                    pd.Series(y).reindex(data.index), errors="coerce"
-                ).values
+            y_col = target[valid].to_numpy() if target is not None else None
 
             col_strategies = self._resolve_strategies_for_col(col_values, y_col)
 
@@ -256,11 +243,9 @@ class BinningTransformer(BaseFeatureTransformer):
                     if strategy == "mdlp":
                         if y is None:
                             continue
-                        y_arr = pd.Series(y).reindex(data.index).values
-                        from .support import mdlp_edges
 
-                        edges = mdlp_edges(col_values, y_arr, max_bins=dynamic_max_bins)
-                        edges = self._enforce_support(col_values, edges, min_count)
+                        edges = mdlp_edges(col_values, y_col, max_bins=dynamic_max_bins)
+                        edges = _enforce_min_support_edges(col_values, edges, min_count)
                         self.binning_transformers_[col][strategy] = {
                             "edges": edges,
                             "n_bins": len(edges) - 1,
@@ -270,13 +255,14 @@ class BinningTransformer(BaseFeatureTransformer):
                     if strategy == "woe":
                         if y is None:
                             continue
-                        y_arr = pd.Series(y).reindex(data.index).values
-                        if len(np.unique(y_arr)) != 2:
+                        if pd.Series(y_col).nunique() != 2:
                             continue
                         edges, woe_map, iv = woe_edges_and_map(
-                            col_values, y_arr, max_bins=dynamic_max_bins
+                            col_values,
+                            y_col,
+                            max_bins=dynamic_max_bins,
+                            min_count=min_count,
                         )
-                        edges = self._enforce_support(col_values, edges, min_count)
                         self.binning_transformers_[col][strategy] = {
                             "edges": edges,
                             "woe_map": woe_map,
@@ -317,8 +303,7 @@ class BinningTransformer(BaseFeatureTransformer):
                 try:
                     if "edges" in info:
                         edges = info["edges"]
-                        binned = np.digitize(col_data.values, edges) - 1
-                        binned = np.clip(binned, 0, len(edges) - 2)
+                        binned = _digitize_edges(col_data.to_numpy(), edges)
                         if "woe_map" in info:
                             binned = pd.Series(binned).map(info["woe_map"]).values
                     else:

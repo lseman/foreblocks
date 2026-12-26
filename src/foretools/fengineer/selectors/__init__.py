@@ -21,8 +21,8 @@ from .feature_selector import (
 )
 from .mi_selector import MISelector
 from .mrmr_selector import MRMRSelector
-from .rfecv import AdvancedRFECV, RFECVConfig
 from .redundancy import RedundancyPruner
+from .rfecv import AdvancedRFECV, RFECVConfig
 
 __all__ = [
     "FeatureSelector",

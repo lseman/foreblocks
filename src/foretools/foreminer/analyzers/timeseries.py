@@ -9,7 +9,6 @@ from scipy.stats import linregress
 from ..core import AnalysisConfig, AnalysisStrategy
 from .analyzer_utils import build_series_map, get_numeric_columns, safe_call
 
-
 # Optional dependencies
 try:
     import ruptures as rpt
@@ -1120,7 +1119,7 @@ class TimeSeriesAnalyzer(AnalysisStrategy):
             try:
                 slopes = np.polyfit(np.arange(len(v))[-20:], v[-20:], 1)[0]
                 trends[col] = np.sign(slopes)
-            except:
+            except Exception:
                 continue
 
         # 2. Sequential Similarity (Phase Alignment)

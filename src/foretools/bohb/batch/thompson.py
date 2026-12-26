@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-import math
 from collections.abc import Callable
 from typing import Any
 
 import numpy as np
 
 from .base import BatchSelector
-
 
 Observation = tuple[dict[str, Any], float, float | None]
 
@@ -34,7 +32,8 @@ class ThompsonSamplingSelector(BatchSelector):
 
     def __init__(
         self,
-        uncertainty_fn: Callable[[dict[str, Any], list[Observation]], float] | None = None,
+        uncertainty_fn: Callable[[dict[str, Any], list[Observation]], float]
+        | None = None,
         alpha: float = 1.0,
         n_samples: int = 10,
     ):
@@ -76,7 +75,9 @@ class ThompsonSamplingSelector(BatchSelector):
             return list(range(n_candidates))
 
         # Compute uncertainties
-        uncertainties = self._compute_uncertainties(candidates, np.asarray(scores, dtype=float))
+        uncertainties = self._compute_uncertainties(
+            candidates, np.asarray(scores, dtype=float)
+        )
 
         # Thompson sampling: sample from posterior for each candidate
         # and select the one with the highest sampled value
@@ -159,7 +160,9 @@ class DistanceBasedUncertainty:
         self.scale = float(scale)
         self.smoothing = float(smoothing)
 
-    def __call__(self, config: dict[str, Any], observations: list[Observation]) -> float:
+    def __call__(
+        self, config: dict[str, Any], observations: list[Observation]
+    ) -> float:
         """
         Compute uncertainty for a config given observations.
 
@@ -214,7 +217,9 @@ class GPUCBBasedUncertainty:
         self.noise_level = float(noise_level)
         self.length_scale = length_scale
 
-    def __call__(self, config: dict[str, Any], observations: list[Observation]) -> float:
+    def __call__(
+        self, config: dict[str, Any], observations: list[Observation]
+    ) -> float:
         """
         Compute GP-based uncertainty. Returns predictive std dev.
         Falls back to distance-based if sklearn unavailable.
@@ -226,8 +231,7 @@ class GPUCBBasedUncertainty:
             # Fallback to distance-based
             if self.distance_fn and observations:
                 dists = [
-                    self.distance_fn(config, obs_cfg)
-                    for obs_cfg, _, _ in observations
+                    self.distance_fn(config, obs_cfg) for obs_cfg, _, _ in observations
                 ]
                 return float(max(dists)) + self.noise_level
             return self.noise_level
@@ -292,4 +296,10 @@ class GPUCBBasedUncertainty:
         """Build feature vector from a single config."""
         # Simplified: return a single feature based on distance to origin
         # In production, this would use actual parameter values
-        return np.array([sum(config.values()) if all(isinstance(v, (int, float)) for v in config.values()) else 0.0])
+        return np.array(
+            [
+                sum(config.values())
+                if all(isinstance(v, (int, float)) for v in config.values())
+                else 0.0
+            ]
+        )

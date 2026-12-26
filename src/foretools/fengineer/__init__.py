@@ -52,20 +52,19 @@ from __future__ import annotations
 # Main pipeline
 from .fengineer import FeatureEngineer
 
-# Configuration
-from .transformers.support.config import (
-    AutoencoderConfig,
-    BinningConfig,
-    BoostedConfig,
-    CategoricalConfig,
-    ClusteringConfig,
-    DateTimeConfig,
-    FeatureConfig,
-    FourierConfig,
-    InteractionConfig,
-    MathConfig,
-    RFFConfig,
-    SelectorConfig,
+# Filters
+from .filters.correlation import CorrelationFilter
+
+# Feature selection
+from .selectors import (
+    AdvancedRFECV,
+    BorutaSelector,
+    FeatureSelector,
+    MISelector,
+    MRMRSelector,
+    PipelineSelector,
+    RedundancyPruner,
+    RFECVConfig,
 )
 
 # Transformers (selected key ones for the public API)
@@ -86,20 +85,21 @@ from .transformers import (
     WeightOfEvidenceTransformer,
 )
 
-# Feature selection
-from .selectors import (
-    AdvancedRFECV,
-    BorutaSelector,
-    FeatureSelector,
-    MISelector,
-    MRMRSelector,
-    PipelineSelector,
-    RedundancyPruner,
-    RFECVConfig,
+# Configuration
+from .transformers.support.config import (
+    AutoencoderConfig,
+    BinningConfig,
+    BoostedConfig,
+    CategoricalConfig,
+    ClusteringConfig,
+    DateTimeConfig,
+    FeatureConfig,
+    FourierConfig,
+    InteractionConfig,
+    MathConfig,
+    RFFConfig,
+    SelectorConfig,
 )
-
-# Filters
-from .filters.correlation import CorrelationFilter
 
 __all__ = [
     # Configuration

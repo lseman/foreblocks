@@ -127,9 +127,9 @@ class ModeProcessor:
             w_ent = 0.1
             w_orth = 0.2
         else:
-            w_res  = float(weights.get("residual", 0.5))
+            w_res = float(weights.get("residual", 0.5))
             w_olap = float(weights.get("overlap", 0.2))
-            w_ent  = float(weights.get("entropy", 0.1))
+            w_ent = float(weights.get("entropy", 0.1))
             w_orth = float(weights.get("orthogonality", 0.2))
 
         x = np.asarray(signal, dtype=np.float64)
@@ -180,8 +180,6 @@ class ModeProcessor:
         device: str = "auto",
     ) -> float:
         x = np.asarray(mode, dtype=np.float64)
-        spec = np.abs(
-            ModeProcessor._rfft(x, backend=backend, device=device)
-        ) + 1e-12
+        spec = np.abs(ModeProcessor._rfft(x, backend=backend, device=device)) + 1e-12
         p = spec / (np.sum(spec) + 1e-12)
         return float(-np.sum(p * np.log(p + 1e-12)))

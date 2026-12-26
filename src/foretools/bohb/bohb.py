@@ -206,9 +206,9 @@ class BOHB:
         # Count consecutive rounds where no improvement occurred
         rounds_without_improvement = 0
         running_best = float("inf")
-        for l in reversed(losses):
-            if l < running_best:
-                running_best = l
+        for loss in reversed(losses):
+            if loss < running_best:
+                running_best = loss
                 rounds_without_improvement = 0  # Reset at improvement
             else:
                 rounds_without_improvement += 1
@@ -626,9 +626,7 @@ class BOHB:
             return True
         if any(p.kind == inspect.Parameter.VAR_POSITIONAL for p in params):
             return True
-        required = [
-            p for p in params if p.kind in positional and p.default is p.empty
-        ]
+        required = [p for p in params if p.kind in positional and p.default is p.empty]
         return len(required) >= 3
 
     def _update_best(self, config: dict[str, Any], loss: float) -> None:
@@ -886,7 +884,7 @@ class BOHB:
             return 0.0
 
         budgets = np.array([b for b, _ in obs], dtype=float)
-        losses = np.array([l for _, l in obs], dtype=float)
+        losses = np.array([loss for _, loss in obs], dtype=float)
 
         # Filter to positive, finite values
         valid = (

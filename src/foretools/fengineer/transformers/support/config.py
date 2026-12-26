@@ -51,7 +51,9 @@ class CategoricalConfig:
     use_james_stein: bool = False
     n_splits: int = 5
     target_min_samples: int = 100
-    smoothing_prior: float | str = 10.0  # m-estimate weight, or "auto" (empirical Bayes)
+    smoothing_prior: float | str = (
+        10.0  # m-estimate weight, or "auto" (empirical Bayes)
+    )
     use_stratified_kfold: bool = True
     target_noise_std: float = 0.0
     fold_strategy: str = "auto"  # "auto" | "kfold" | "group" | "time"
@@ -169,7 +171,14 @@ class BoostedConfig:
     max_group_cardinality: int = 1000
     binary_ops: tuple[str, ...] = ("add", "sub", "mul", "div")
     group_aggs: tuple[str, ...] = (
-        "mean", "std", "min", "max", "median", "dev", "ratio", "rank",
+        "mean",
+        "std",
+        "min",
+        "max",
+        "median",
+        "dev",
+        "ratio",
+        "rank",
     )
     include_freq: bool = True
     include_combine: bool = True
@@ -822,7 +831,11 @@ class FeatureConfig(_FeatureConfigCompatMixin):
         for key in kwargs:
             for prefix, group in prefixes.items():
                 if key.startswith(prefix):
-                    attr = key[len(prefix):] if prefix not in {"mrmr_", "rfecv_", "mi_"} else key
+                    attr = (
+                        key[len(prefix) :]
+                        if prefix not in {"mrmr_", "rfecv_", "mi_"}
+                        else key
+                    )
                     compat_routing.setdefault(key, (group, attr))
                     break
 

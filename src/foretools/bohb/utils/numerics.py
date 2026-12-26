@@ -30,7 +30,8 @@ def make_positive_definite(cov: np.ndarray, min_eig: float = 1e-8) -> np.ndarray
     if cov.ndim != 2 or cov.shape[0] != cov.shape[1]:
         return cov
     try:
-        eigs = np.linalg.eigvals(cov)
+        cov = (cov + cov.T) * 0.5
+        eigs = np.linalg.eigvalsh(cov)
         minv = float(np.min(eigs))
     except Exception:
         return cov

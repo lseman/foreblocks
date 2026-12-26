@@ -6,12 +6,11 @@ import matplotlib.pyplot as plt
 import networkx as nx
 import numpy as np
 import pandas as pd
-import seaborn as sns
 from scipy.stats import kurtosis, skew
 from sklearn.decomposition import PCA
 from sklearn.preprocessing import StandardScaler
 
-from .core import AnalysisConfig, OPTIONAL_IMPORTS, requires_library
+from .core import OPTIONAL_IMPORTS, AnalysisConfig, requires_library
 
 
 class PlotHelper:
@@ -28,6 +27,8 @@ class PlotHelper:
         """Plot enhanced distribution analysis results."""
         if "summary" not in data:
             return
+        import seaborn as sns
+
         summary_df = data["summary"]
         if summary_df.empty:
             return
@@ -71,6 +72,8 @@ class PlotHelper:
         """Plot comprehensive correlation matrices."""
         if not data:
             return
+        import seaborn as sns
+
         n_methods = len(data)
         fig, axes = plt.subplots(1, n_methods, figsize=(6 * n_methods, 5))
         axes = np.atleast_1d(axes)
@@ -320,7 +323,7 @@ class PlotHelper:
             return
         method = "pearson"
         if method not in data:
-            method = list(data.keys())[0]
+            method = next(iter(data.keys()))
         corr_matrix = data[method]
         threshold = config.correlation_threshold
 

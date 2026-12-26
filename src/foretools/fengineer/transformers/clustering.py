@@ -52,9 +52,7 @@ class ClusteringTransformer(BaseFeatureTransformer):
         self.cluster_features_: list[str] = []
         self.fill_values_ = pd.Series(dtype="float64")
 
-    def fit(
-        self, X: pd.DataFrame, y: pd.Series | None = None
-    ) -> "ClusteringTransformer":
+    def fit(self, X: pd.DataFrame, y: pd.Series | None = None) -> ClusteringTransformer:
         if not getattr(self.config, "create_clustering", False):
             self.is_fitted = True
             return self

@@ -3,8 +3,6 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from scipy import stats
-
 from sklearn.preprocessing import PowerTransformer
 
 from .support import BaseFeatureTransformer, safe_kurtosis, safe_skew

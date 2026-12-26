@@ -612,7 +612,7 @@ def permutation(x: torch.Tensor, intensity: torch.Tensor) -> torch.Tensor:
             continue
         cut_points = torch.rand(n_segments - 1, device=x.device).sort().values
         cut_points = (cut_points * (L - 1)).long().unique()
-        splits = [0] + cut_points.tolist() + [L]
+        splits = [0, *cut_points.tolist(), L]
         segments = [x[b, splits[i] : splits[i + 1], :] for i in range(len(splits) - 1)]
         perm = torch.randperm(len(segments), device=x.device)
         out[b] = torch.cat([segments[i] for i in perm], dim=0)
@@ -631,7 +631,7 @@ def permutation(x: torch.Tensor, intensity: torch.Tensor) -> torch.Tensor:
             continue
         cut_points = torch.rand(n_segments - 1, device=x.device).sort().values
         cut_points = (cut_points * (L - 1)).long().unique()
-        splits = [0] + cut_points.tolist() + [L]
+        splits = [0, *cut_points.tolist(), L]
         segments = [x[b, splits[i] : splits[i + 1], :] for i in range(len(splits) - 1)]
         perm = torch.randperm(len(segments), device=x.device)
         out[b] = torch.cat([segments[i] for i in perm], dim=0)

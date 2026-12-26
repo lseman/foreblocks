@@ -24,6 +24,7 @@ from foreblocks.models.baselines import (
     SegRNN,
     TSMixer,
 )
+from foretools.benchmarking import predict_window
 
 WINDOW = 96
 TRAIN_END = 12 * 30 * 24
@@ -61,12 +62,6 @@ def windows(path, horizon=WINDOW):
         split(scaled[:TRAIN_END]),
         split(scaled[TEST_START - WINDOW : TEST_END]),
     )
-
-
-def predict_window(model, x, origin):
-    if isinstance(model, (baselines.CycleNet, baselines.GTR, baselines.TQNet)):
-        return model(x, origin)
-    return model(x)
 
 
 @torch.no_grad()

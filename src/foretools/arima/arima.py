@@ -25,10 +25,9 @@ from __future__ import annotations
 import concurrent.futures
 import os
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, ClassVar
 
 import numpy as np
-
 
 try:
     from scipy.fft import next_fast_len  # PERF: optimal FFT padding
@@ -1051,7 +1050,7 @@ class SarimaxScratch:
     >>> forecast = model.forecast(y_data, steps=5)
     """
 
-    _SS_TEMPLATE_CACHE: dict[tuple[int, int], dict[str, Any]] = {}
+    _SS_TEMPLATE_CACHE: ClassVar[dict[tuple[int, int], dict[str, Any]]] = {}
 
     def __init__(self, spec: SarimaxSpec) -> None:
         """Initialize a SARIMAX model with the given specification.

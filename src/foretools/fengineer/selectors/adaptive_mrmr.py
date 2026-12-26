@@ -165,7 +165,7 @@ class AdaptiveMRMR:
 
         names = list(X.columns)
         fold_scores: dict[str, list[float]] = {name: [] for name in names}
-        positive_freq: dict[str, int] = {name: 0 for name in names}
+        positive_freq: dict[str, int] = dict.fromkeys(names, 0)
 
         for train_idx, _ in split_iter:
             X_fold = X.iloc[train_idx]

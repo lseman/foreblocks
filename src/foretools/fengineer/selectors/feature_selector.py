@@ -17,6 +17,7 @@ import pandas as pd
 
 from foretools.stats.adaptive_mi import AdaptiveMI
 
+from ..transformers.support.stats_safe import clean_target, is_classification_target
 from .adaptive_mrmr import AdaptiveMRMR
 from .base import FeatureSelectorABC
 from .boruta import BorutaSelector
@@ -24,7 +25,6 @@ from .mi_selector import MISelector
 from .mrmr_selector import MRMRSelector
 from .redundancy import RedundancyPruner
 from .rfecv import AdvancedRFECV, RFECVConfig
-from ..transformers.support.stats_safe import clean_target, is_classification_target
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Pipeline orchestrator (replaces the old monolithic FeatureSelector)
@@ -56,6 +56,7 @@ class PipelineSelector(FeatureSelectorABC):
     def selection_method(self) -> str:
         """Return the active selection method name."""
         return self.selection_method_
+
     mi_scores_: pd.Series | None
     mrmr_scores_: pd.Series | None
     rfecv_selector_: AdvancedRFECV | None
@@ -140,7 +141,7 @@ class PipelineSelector(FeatureSelectorABC):
 
     # ── fit / transform ─────────────────────────────────────────────────
 
-    def fit(self, X: pd.DataFrame, y: pd.Series) -> "PipelineSelector":
+    def fit(self, X: pd.DataFrame, y: pd.Series) -> PipelineSelector:
         """Fit the pipeline, trying selectors in priority order."""
         n_features = X.shape[1]
         method = self._resolve_method(n_features)
@@ -257,7 +258,7 @@ class PipelineSelector(FeatureSelectorABC):
         )
 
     def _make_rfecv_selector(self) -> AdvancedRFECV:
-        cfg = RFECVConfig(**{k: v for k, v in self._rfecv_params.items()})
+        cfg = RFECVConfig(**dict(self._rfecv_params.items()))
         return AdvancedRFECV(config=cfg)
 
     # ── try blocks ──────────────────────────────────────────────────────
