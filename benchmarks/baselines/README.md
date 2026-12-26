@@ -1,5 +1,6 @@
 # Forecasting baseline audit
 
+See the [Time-Series-Library comparison](tslib.md) for matched-weight checks, upstream runs and differences between architectures.
 Foreblocks covers linear decomposition (DLinear), residual MLPs (N-BEATS,
 N-HiTS), patch and variable attention (PatchTST, iTransformer), multiscale
 mixing (TimeMixer), periodic modeling (TimesNet), and exogenous forecasting

@@ -23,6 +23,8 @@ import torch.nn.functional as F
 
 from foreblocks.nn.normalization import create_norm_layer
 
+from ._window import restore_channels, standardize
+
 
 # =========================================================
 # 1) Series decomposition (MA-based trend + seasonal)
@@ -361,6 +363,7 @@ class TimeMixer(nn.Module):
         use_seasonal: bool = True,
         use_trend: bool = True,
         quantiles: tuple[float, ...] | None = None,
+        instance_norm_time: bool = False,
     ):
         super().__init__()
         self.pred_len = pred_len
@@ -370,6 +373,11 @@ class TimeMixer(nn.Module):
         self.use_seasonal = use_seasonal
         self.use_trend = use_trend
         self.quantiles = quantiles
+        if instance_norm_time and in_channels != out_channels:
+            raise ValueError(
+                "instance_norm_time requires matching input and output channels"
+            )
+        self.instance_norm_time = instance_norm_time
 
         d_out = out_channels if quantiles is None else out_channels * len(quantiles)
 
@@ -457,6 +465,8 @@ class TimeMixer(nn.Module):
             raise ValueError(
                 f"Expected x [B, L, C_in={self.in_channels}], got {tuple(x.shape)}"
             )
+        if self.instance_norm_time:
+            x, mean, scale = standardize(x)
         B, L_in, Cin = x.shape
 
         z = self.enc_in(x)  # [B, L_in, D]
@@ -475,7 +485,8 @@ class TimeMixer(nn.Module):
             trend_parts.append(trend if self.use_trend else torch.zeros_like(trend))
 
         mixed_scales = self.pdm(seasonal_parts, trend_parts)
-        return self.fmm(mixed_scales, self.pred_len)
+        y = self.fmm(mixed_scales, self.pred_len)
+        return restore_channels(y, mean, scale) if self.instance_norm_time else y
 
     def split_quantiles(self, y: torch.Tensor) -> dict[float, torch.Tensor]:
         if self.quantiles is None:

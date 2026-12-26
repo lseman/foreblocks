@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import random
 from pathlib import Path
 from time import perf_counter
 
@@ -19,6 +20,7 @@ from foreblocks.models.baselines import (
     NHiTS,
     PatchTST,
     SeasonalNaive,
+    SegRNN,
     TiDE,
     TimeMixer,
     TimeXer,
@@ -93,7 +95,23 @@ def main():
     )
     parser.add_argument("--steps", type=int, default=300)
     parser.add_argument("--seeds", type=int, default=3)
+    parser.add_argument(
+        "--tslib",
+        nargs="+",
+        help="Run only these upstream model names from a trusted Time-Series-Library on PYTHONPATH",
+    )
+    parser.add_argument(
+        "--audit",
+        action="store_true",
+        help="Compare normalized variants and SegRNN with the extended runs",
+    )
     args = parser.parse_args()
+    if args.audit and args.tslib:
+        parser.error("Run --audit separately from --tslib")
+    if args.audit:
+        args.extended = True
+    if args.tslib:
+        args.extended = True
     if min(args.steps, args.seeds) < 1:
         parser.error("steps and seeds must be positive")
     horizon = args.horizon
@@ -147,6 +165,25 @@ def main():
         )
         for cls in (TSMixer, TiDE, SOFTS, ModernTCN):
             models[cls.__name__] = lambda cls=cls: cls(WINDOW, horizon, 7)
+    if args.audit:
+        models = {
+            "TimeMixerNorm": lambda: TimeMixer(
+                pred_len=horizon,
+                in_channels=7,
+                out_channels=7,
+                d_model=32,
+                instance_norm_time=True,
+            ),
+            "TimeXerNorm": lambda: TimeXer(**attention, instance_norm_time=True),
+            "SegRNN": lambda: SegRNN(WINDOW, horizon, 7, hidden=32, dropout=0.0),
+        }
+    if args.tslib:
+        from tslib import Reference
+
+        models = {
+            f"THUML-{name}": lambda name=name: Reference(name, horizon)
+            for name in args.tslib
+        }
     metadata = "dataset,horizon,steps,seconds," if args.extended else ""
     print(metadata + "model,seed,mse,mae", flush=True)
 
@@ -167,6 +204,8 @@ def main():
     for name, factory in models.items():
         for seed in range(args.seeds):
             start = perf_counter()
+            random.seed(seed)
+            np.random.seed(seed)
             torch.manual_seed(seed)
             batches = torch.randint(
                 len(x), (args.steps, 32), generator=torch.Generator().manual_seed(seed)

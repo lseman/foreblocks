@@ -25,6 +25,8 @@ import torch.nn.functional as F
 
 from foreblocks.nn.normalization import create_norm_layer
 
+from ._window import restore_channels, standardize
+
 
 def _num_patches(length: int, patch_len: int, stride: int) -> int:
     if length <= patch_len:
@@ -123,6 +125,7 @@ class TimeXer(nn.Module):
         eps: float = 1e-5,
         max_patches: int = 1024,
         quantiles: tuple[float, ...] | None = None,
+        instance_norm_time: bool = False,
     ):
         super().__init__()
         if patch_len <= 0 or stride <= 0:
@@ -138,6 +141,11 @@ class TimeXer(nn.Module):
         self.stride = int(stride)
         self.d_model = int(d_model)
         self.quantiles = quantiles
+        if instance_norm_time and in_channels != out_channels:
+            raise ValueError(
+                "instance_norm_time requires matching input and output channels"
+            )
+        self.instance_norm_time = instance_norm_time
 
         d_out = (
             self.out_channels
@@ -240,6 +248,8 @@ class TimeXer(nn.Module):
         if exog is not None and x_exog is not None:
             raise ValueError("Pass only one of exog or x_exog")
 
+        if self.instance_norm_time:
+            x, mean, scale = standardize(x)
         exog_tokens = self._embed_exogenous(exog if exog is not None else x_exog)
         tokens, n_patches = self._embed_endogenous(x)
         for block in self.blocks:
@@ -252,7 +262,8 @@ class TimeXer(nn.Module):
         )
         pooled = patches.mean(dim=2) + globals_
         per_var = self.horizon_proj(pooled).transpose(1, 2)
-        return self.channel_mixer(per_var)
+        y = self.channel_mixer(per_var)
+        return restore_channels(y, mean, scale) if self.instance_norm_time else y
 
     def split_quantiles(self, y: torch.Tensor) -> dict[float, torch.Tensor]:
         if self.quantiles is None:

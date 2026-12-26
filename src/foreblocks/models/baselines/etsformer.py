@@ -1,6 +1,6 @@
 """ETSformer-style time series forecasting head.
 
-Combines exponential smoothing-based decomposition with a transformer encoder to
+Combines moving-average decomposition with a transformer encoder to
 model seasonal and trend components separately. Decomposes input into trend and
 seasonal parts, encodes seasonal via transformer, then projects both to forecast.
 
@@ -8,7 +8,7 @@ Based on: Woo et al., "ETSformer: Exponential Smoothing Transformers for Time-se
 Paper: https://arxiv.org/abs/2202.01381
 
 Core API:
-- ETSformer: exponential smoothing transformer with seasonal-trend decomposition
+- ETSformer: transformer variant with seasonal-trend decomposition
 
 """
 

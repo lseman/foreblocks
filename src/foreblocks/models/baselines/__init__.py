@@ -8,10 +8,10 @@ and non-stationary transformer variants. See benchmarks/baselines/ for
 the evaluated configurations and their limitations.
 
 Core API:
-- TSMixer, TiDE, SOFTS, ModernTCN: fixed-window multivariate forecasts
+- SegRNN, TSMixer, TiDE, SOFTS, ModernTCN: fixed-window multivariate forecasts
 - SeasonalNaive, ETS: seasonal persistence and simple exponential smoothing
 - DLinear: linear baseline with trend-seasonal decomposition
-- Informer: ProbSparse transformer for long sequences
+- Informer: encoder-only forecasting variant with pooled outputs
 - PatchTST: patch-based transformer (ICLR 2023)
 - Autoformer: auto-correlation based transformer
 - NBEATS, NBEATSx, NBEATSInterpretable: decomposition-based forecasters
@@ -46,12 +46,14 @@ from foreblocks.models.baselines.timesnet import TimesNet
 from foreblocks.models.baselines.timexer import TimeXer
 
 from .moderntcn import ModernTCN
+from .segrnn import SegRNN
 from .softs import SOFTS
 from .statistical import ETS, SeasonalNaive
 from .tide import TiDE
 from .tsmixer import TSMixer
 
 __all__ = [
+    "SegRNN",
     "SeasonalNaive",
     "ETS",
     "SOFTS",

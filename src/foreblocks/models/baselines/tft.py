@@ -1,6 +1,6 @@
 """Temporal Fusion Transformer components.
 
-Full TFT implementation with variable selection networks, Gated Residual Networks
+TFT variant with variable selection networks, Gated Residual Networks
 for static enrichment, and a transformer encoder-decoder backbone. Supports
 observed covariates, known past/future covariates, static features, and
 quantile forecasting with time encoding.
@@ -28,6 +28,16 @@ from foreblocks.nn.transformer.encoder import TransformerEncoder
 # ---------------------------
 # Core TFT building blocks
 # ---------------------------
+
+
+def _stack_variables(groups: list[torch.Tensor], width: int) -> torch.Tensor:
+    """Pad feature vectors to the shared width used by the variable selectors."""
+    if any(group.size(-1) > width for group in groups):
+        raise ValueError("Variable feature width exceeds the configured width")
+    return torch.cat(
+        [nn.functional.pad(group, (0, width - group.size(-1))) for group in groups],
+        dim=2,
+    )
 
 
 class GLU(nn.Module):
@@ -103,7 +113,7 @@ class VariableSelectionNetwork(nn.Module):
             d_hidden=d_hidden,
             d_out=num_vars,
             dropout=dropout,
-            norm=custom_norm,
+            custom_norm=custom_norm,
             eps=eps,
         )
 
@@ -113,13 +123,14 @@ class VariableSelectionNetwork(nn.Module):
             d_hidden=d_hidden,
             d_out=d_model,
             dropout=dropout,
-            norm=custom_norm,
+            custom_norm=custom_norm,
             eps=eps,
         )
 
     def forward(self, x_vars: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         B, T, V, Dv = x_vars.shape
-        assert self.num_vars == V
+        if self.num_vars != V:
+            raise ValueError(f"{self.name} expected {self.num_vars} variables, got {V}")
 
         # Encode per variable to d_model
         encs = []
@@ -214,7 +225,7 @@ class TemporalFusionTransformer(nn.Module):
             d_model=d_model,
             d_hidden=dim_ff,
             dropout=dropout,
-            norm=custom_norm,
+            custom_norm=custom_norm,
             eps=layer_norm_eps,
             name="VSN_Enc",
         )
@@ -227,7 +238,7 @@ class TemporalFusionTransformer(nn.Module):
             d_model=d_model,
             d_hidden=dim_ff,
             dropout=dropout,
-            norm=custom_norm,
+            custom_norm=custom_norm,
             eps=layer_norm_eps,
             name="VSN_Dec",
         )
@@ -241,7 +252,7 @@ class TemporalFusionTransformer(nn.Module):
                 d_hidden=dim_ff,
                 d_out=d_model,
                 dropout=dropout,
-                norm=custom_norm,
+                custom_norm=custom_norm,
                 eps=layer_norm_eps,
             )
         else:
@@ -309,7 +320,7 @@ class TemporalFusionTransformer(nn.Module):
             d_hidden=dim_ff,
             d_out=d_model,
             dropout=dropout,
-            norm=custom_norm,
+            custom_norm=custom_norm,
             eps=layer_norm_eps,
             d_context=d_model,  # static enrichment context
         )
@@ -318,7 +329,7 @@ class TemporalFusionTransformer(nn.Module):
             d_hidden=dim_ff,
             d_out=d_model,
             dropout=dropout,
-            norm=custom_norm,
+            custom_norm=custom_norm,
             eps=layer_norm_eps,
             d_context=d_model,
         )
@@ -332,7 +343,6 @@ class TemporalFusionTransformer(nn.Module):
         self, x_hist_vars: dict[str, torch.Tensor]
     ) -> tuple[torch.Tensor, torch.Tensor]:
         x_target = x_hist_vars["target"]  # [B, L_in, 1]
-        B, Lin, _ = x_target.shape
 
         xs = []
         # target as one "variable" of (D=1)
@@ -343,7 +353,9 @@ class TemporalFusionTransformer(nn.Module):
         if "known" in x_hist_vars and x_hist_vars["known"] is not None:
             xs.append(x_hist_vars["known"])  # [B, L_in, V_known_in, D_k]
 
-        X = torch.cat(xs, dim=2)  # [B, L_in, V_enc, D_enc]
+        X = _stack_variables(
+            xs, self.vsn_enc.var_encoders[0].in_features
+        )  # [B, L_in, V_enc, D_enc]
         z_enc, w_enc = self.vsn_enc(X)  # [B, L_in, d_model], [B, L_in, V_enc]
         return z_enc, w_enc
 
@@ -353,7 +365,9 @@ class TemporalFusionTransformer(nn.Module):
         xs = [prev_target.unsqueeze(2)]  # [B, L_out, 1, 1]
         if "known" in x_fut_vars and x_fut_vars["known"] is not None:
             xs.append(x_fut_vars["known"])  # [B, L_out, V_known_out, D_k]
-        X = torch.cat(xs, dim=2)  # [B, L_out, V_dec, D_dec]
+        X = _stack_variables(
+            xs, self.vsn_dec.var_encoders[0].in_features
+        )  # [B, L_out, V_dec, D_dec]
         z_dec, w_dec = self.vsn_dec(X)  # [B, L_out, d_model], [B, L_out, V_dec]
         return z_dec, w_dec
 
@@ -389,17 +403,22 @@ class TemporalFusionTransformer(nn.Module):
             )  # GRN(x || c)
 
         # 3) Encode with custom TransformerEncoder (pos/time enc handled internally)
-        mem = self.encoder(z_enc, time_features=time_hist)  # [B, L_in, d_model]
+        mem = self.encoder(z_enc, time_features=time_hist).last_hidden_state
 
         # 4) Prepare decoder inputs
         B = z_enc.size(0)
         Lout = self.pred_len
+        # Decoder step t may only observe targets strictly before t.
+        history = x_hist_vars["target"][:, -1:]
         if teacher_forcing_target is not None:
-            # Use provided teacher forcing targets -> shift right (prepend last history value)
-            prev_tgt = teacher_forcing_target.clone()  # [B, L_out, 1]
+            if teacher_forcing_target.shape != (B, Lout, 1):
+                raise ValueError(
+                    f"Expected teacher_forcing_target shape {(B, Lout, 1)}"
+                )
+            previous = teacher_forcing_target[:, :-1]
         else:
-            # Zero previous targets at inference start (simple choice)
-            prev_tgt = z_enc.new_zeros(B, Lout, 1)
+            previous = history.new_zeros(B, Lout - 1, 1)
+        prev_tgt = torch.cat((history, previous), dim=1)
 
         z_dec_in, w_dec = self._build_decoder_input(
             x_fut_vars, prev_tgt
@@ -414,7 +433,7 @@ class TemporalFusionTransformer(nn.Module):
             z_dec_in,
             mem,
             time_features=time_fut,
-        )  # [B, L_out, d_model]
+        ).last_hidden_state
 
         # 6) Project to outputs
         y = self.head(dec)  # [B, L_out, C_out] or [B, L_out, C_out*Q]

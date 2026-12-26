@@ -30,12 +30,16 @@ class DLinear(LazyModuleMixin, nn.Module):
         use_decomposition: bool = True,
         ma_kernel: int = 25,
         bias: bool = True,
+        padding_mode: str = "reflect",
     ):
         super().__init__()
         self.pred_len = pred_len
         self.individual = individual
         self.use_decomposition = use_decomposition
         self.ma_kernel = max(int(ma_kernel), 1)
+        if padding_mode not in ("reflect", "replicate"):
+            raise ValueError("padding_mode must be reflect or replicate")
+        self.padding_mode = padding_mode
         self.bias_flag = bias
 
         self.channel_mixer = None
@@ -58,10 +62,17 @@ class DLinear(LazyModuleMixin, nn.Module):
         if x.dim() != 3:
             raise ValueError(f"Expected [B,L,C], got {tuple(x.shape)}")
         _, length, channels = x.shape
-        output_shape = (channels, self.pred_len) if self.individual else (self.pred_len,)
-        for weight, bias in ((self.W_season, self.b_season), (self.W_trend, self.b_trend)):
+        output_shape = (
+            (channels, self.pred_len) if self.individual else (self.pred_len,)
+        )
+        for weight, bias in (
+            (self.W_season, self.b_season),
+            (self.W_trend, self.b_trend),
+        ):
             if is_lazy(weight):
-                weight.materialize((*output_shape, length), device=x.device, dtype=x.dtype)
+                weight.materialize(
+                    (*output_shape, length), device=x.device, dtype=x.dtype
+                )
                 nn.init.xavier_uniform_(weight)
             if is_lazy(bias):
                 bias.materialize(output_shape, device=x.device, dtype=x.dtype)
@@ -86,7 +97,7 @@ class DLinear(LazyModuleMixin, nn.Module):
             raise ValueError(f"Expected [B,L,C], got {tuple(x.shape)}")
 
         if self.use_decomposition:
-            trend = self._moving_average(x, self.ma_kernel)
+            trend = self._moving_average(x, self.ma_kernel, self.padding_mode)
             seasonal = x - trend
             y = self._proj(
                 seasonal, self.W_season, self.b_season, self.individual
