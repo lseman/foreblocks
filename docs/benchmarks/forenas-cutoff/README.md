@@ -78,10 +78,10 @@ excluded and rerun.
 ## Reproduce
 
 ```sh
-PYTHON=.venv/bin/python bash scripts/run_forenas_cutoff.sh /path/to/ETTh1.csv etth1 2.5 /tmp/cutoff-etth1
-PYTHON=.venv/bin/python bash scripts/run_forenas_cutoff.sh /path/to/electricity.zip electricity 3 /tmp/cutoff-electricity
-.venv/bin/python scripts/summarize_forenas_ablation.py --cutoff /tmp/cutoff-etth1
-.venv/bin/python scripts/summarize_forenas_ablation.py --cutoff /tmp/cutoff-electricity
+PYTHON=.venv/bin/python bash benchmarks/forenas/run_forenas_cutoff.sh /path/to/ETTh1.csv etth1 2.5 /tmp/cutoff-etth1
+PYTHON=.venv/bin/python bash benchmarks/forenas/run_forenas_cutoff.sh /path/to/electricity.zip electricity 3 /tmp/cutoff-electricity
+.venv/bin/python benchmarks/forenas/summarize_forenas_ablation.py --cutoff /tmp/cutoff-etth1
+.venv/bin/python benchmarks/forenas/summarize_forenas_ablation.py --cutoff /tmp/cutoff-electricity
 ```
 
 [Dataset inputs and rolling-origin preprocessing](../forenas-ablation/README.md)

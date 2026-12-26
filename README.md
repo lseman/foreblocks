@@ -274,7 +274,7 @@ See [Public API](docs/reference/public-api.md) for the full resolution table.
 | `foreblocks/processing` | `TimeSeriesHandler`, imputation, filtering, outlier handling |
 | `foreblocks/nn/transformer` | Transformer stack, attention variants (including MoBA), MoE, fused norms, embeddings |
 | `foreblocks/nn/attention` | Attention stack: KV-cache management, backend dispatch, variant implementations (dense, sparse, local-window, MoBA) |
-| `foreblocks/nn/sequence/mamba` | Mamba / Mamba-2 style SSM blocks for forecasting |
+| `foreblocks/nn/sequence/mamba` | Mamba2 and Mamba3 state-space blocks for forecasting |
 | `foreblocks/nn/sequence/raven` | Raven-inspired recurrent sequence blocks |
 | `foreblocks/nn` | Composable primitives: attention, transformer, blocks, heads, MoE, routing (GateSkip/MoD), normalization, embeddings, graph |
 | `foreblocks/ops`, `foreblocks/kernels` | Triton/CUDA kernels and tensor-op dispatch — the compute layer everything above calls into |
@@ -284,11 +284,27 @@ See [Public API](docs/reference/public-api.md) for the full resolution table.
 | `foretools` | synthetic time series, BOHB search, feature engineering, decomposition |
 | `projects/` | standalone sub-projects not part of the `foreblocks` distribution (`tree/`, `scheduling/`) |
 | `apps/` | frontends: `webui/` (Studio node editor), `mltracker-dashboard/` |
-| `examples/` | runnable demos and notebooks |
+| [examples/](examples/) | Demos and notebooks grouped by data, forecasting, graph models and search |
+| [tests/](tests/) | Library tests grouped by package and experiment tests under `tests/experiments/` |
+| [benchmarks/](benchmarks/) | Performance and correctness harnesses for attention, Mamba, DARTS and ForeNAS |
+| [experiments/reviewer/](experiments/reviewer/) | Research protocols, evaluation and paper assets |
+| [scripts/](scripts/) | Studio build, version updates and DARTS debugging |
 | `site/landing/` | hand-authored source for the published site root |
 | `docs/` | Markdown source for the documentation site |
 
-See [Repository Map](docs/reference/repository-map.md) for the full subpackage-level breakdown.
+See the [repository map](docs/reference/repository-map.md) for package boundaries and the [docstring guide](docs/contributing/docstring-style.md) for naming and documentation conventions.
+
+### Working on neural modules
+
+The test tree follows the library. For example, changes under `src/foreblocks/nn/transformer/` have tests under `tests/foreblocks/nn/transformer/`. Run these commands from the checkout root with the development dependencies installed.
+
+```bash
+python -m pytest -q tests/foreblocks/nn/transformer
+python -m pytest -q tests/foreblocks/nn/attention
+python -m pytest -q tests/foreblocks/nn/sequence
+```
+
+For CUDA performance measurements, run `PYTHONPATH=src python benchmarks/mamba/benchmark_bidirectional.py`.
 
 ## Documentation map
 
@@ -321,14 +337,14 @@ Companion tooling:
 
 Examples and notebooks:
 
-- `examples/seq2seq.ipynb` — seq2seq training workflow
-- `examples/ts_handler_autoprocessing_demo.ipynb` — raw-series preprocessing with `TimeSeriesHandler`
-- `examples/darts_multifidelity_example.ipynb` — DARTS multi-fidelity search
-- `examples/graph_forecasting_model_trainer_synthetic.ipynb` — graph forecasting on synthetic data
-- `examples/mixture_of_experts_full_teaching_notebook.ipynb` — MoE routing walkthrough
-- `examples/transformer_tuner_synthetic.ipynb` — transformer hyperparameter tuning
-- `examples/foretools_tsaug_example.py` — adaptive data augmentation
-- `examples/adaptive_mrmr_demo.py` — MRMR feature selection
+- `examples/forecasting/seq2seq.ipynb` — seq2seq training workflow
+- `examples/data/ts_handler_autoprocessing_demo.ipynb` — raw-series preprocessing with `TimeSeriesHandler`
+- `examples/search/darts_multifidelity_example.ipynb` — DARTS multi-fidelity search
+- `examples/graph/graph_forecasting_model_trainer_synthetic.ipynb` — graph forecasting on synthetic data
+- `examples/forecasting/mixture_of_experts_full_teaching_notebook.ipynb` — MoE routing walkthrough
+- `examples/search/transformer_tuner_synthetic.ipynb` — transformer hyperparameter tuning
+- `examples/data/foretools_tsaug_example.py` — adaptive data augmentation
+- `examples/data/adaptive_mrmr_demo.py` — MRMR feature selection
 
 Documentation navigation and HTML generation live in [`.github/scripts/compile_docs.py`](.github/scripts/compile_docs.py).
 

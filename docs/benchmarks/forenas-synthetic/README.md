@@ -87,7 +87,7 @@ for method in forenas previous random dense_darts; do
     if [ "$method" = previous ]; then
         module_src="$baseline/src"
     fi
-    PYTHONPATH="$module_src" python scripts/benchmark_forenas.py \
+    PYTHONPATH="$module_src" python benchmarks/forenas/benchmark_forenas.py \
         --method "$method" --output "/tmp/forenas-${method}.json"
 done
 ```

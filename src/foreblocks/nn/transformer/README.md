@@ -87,9 +87,12 @@ control over decoder inputs, call `decoder(prefix, encoder(history).last_hidden_
 ```text
 transformer/
 ├── __init__.py                  # Lazy public exports
-├── config.py                    # Public settings, normalization and serialization
-├── validation.py                # Block, mixer, role and execution compatibility
-├── attention_config.py          # Flat settings to grouped AttentionConfig
+├── config/
+│   ├── __init__.py              # Public settings, normalization and serialization
+│   ├── validation.py            # Block, mixer, role and execution compatibility
+│   └── attention.py             # Flat settings to grouped AttentionConfig
+├── validation.py                # Compatibility exports for config.validation
+├── attention_config.py          # Compatibility exports for config.attention
 ├── blocks.py                    # Declarative encoder and decoder blocks
 ├── component_registry.py        # Serialization and construction of block components
 ├── sequence_mixers.py           # Encoder sequence mixer registration and adapters

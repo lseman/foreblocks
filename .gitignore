@@ -27,7 +27,6 @@ typings/
 # Jupyter notebooks
 .ipynb_checkpoints/
 *.ipynb
-!examples/bayesian_blocks_validation.ipynb
 
 # Data and model outputs
 *.csv
@@ -91,7 +90,7 @@ CLAUDE.md
 .mcp.json
 AGENTS.md
 
-!examples/*.ipynb
+!examples/**/*.ipynb
 estudo_rebeca/
 
 ariadne.db
@@ -101,7 +100,6 @@ apps/webui/nodeDefinitions_debug.json
 
 *.svg
 *.tex
-# scripts/  # update_web_version.py needed by CI
 papers_md/
 darts_figures/
 cubinho/
