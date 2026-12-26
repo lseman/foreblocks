@@ -43,6 +43,8 @@ class SequenceMixerAdapter(nn.Module):
     Arbitrary pairwise masks and incremental state are deliberately unsupported.
     """
 
+    _batch_directions = False
+
     def __init__(self, mixer: nn.Module, *, bidirectional: bool = True):
         super().__init__()
         self.mixer = mixer
@@ -59,9 +61,24 @@ class SequenceMixerAdapter(nn.Module):
     def _mix(self, x: torch.Tensor) -> torch.Tensor:
         if x.shape[1] == 0:
             return x
-        forward = self._scan(x)
         if not self.bidirectional:
-            return forward
+            return self._scan(x)
+        # Amortize CUDA launches for small independent Mamba scans. Bound
+        # the doubled workspace using padded length and projected width.
+        if (
+            self._batch_directions
+            and x.is_cuda
+            and not self.training
+            and not torch.is_grad_enabled()
+        ):
+            chunk = self.mixer.chunk_size or x.size(1)
+            padded = ((x.size(1) + chunk - 1) // chunk) * chunk
+            width = self.mixer.d_inner + 2 * self.mixer.num_heads * self.mixer.d_state
+            if x.size(0) * padded * width <= 3 * 1024**2:
+                paired = torch.cat((x, x.flip(1)), dim=0)
+                forward, reverse = self._scan(paired).chunk(2, dim=0)
+                return (forward + reverse.flip(1)) * 0.5
+        forward = self._scan(x)
         backward = self._scan(x.flip(1).contiguous()).flip(1)
         return (forward + backward) * 0.5
 
@@ -161,7 +178,9 @@ def build_sequence_mixer(name: str, config: TransformerConfig) -> SequenceMixerA
     mixer = SEQUENCE_MIXERS[name](config, **options)
     if not isinstance(mixer, nn.Module):
         raise TypeError("sequence mixer factory must return an nn.Module")
-    return SequenceMixerAdapter(mixer, bidirectional=bidirectional)
+    adapter = SequenceMixerAdapter(mixer, bidirectional=bidirectional)
+    adapter._batch_directions = name in {"mamba2", "mamba3"}
+    return adapter
 
 
 __all__ = ["SEQUENCE_MIXERS", "SequenceMixerAdapter", "register_sequence_mixer"]
