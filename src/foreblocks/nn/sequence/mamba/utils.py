@@ -51,3 +51,28 @@ def conv_step(
     if bias is not None:
         u = u + bias
     return u, full[:, :, 1:]
+
+
+def resolve_heads(
+    d_inner: int, num_heads: int | None, head_dim: int, n_groups: int
+) -> tuple[int, int]:
+    """Explicit head counts take precedence over the default head width."""
+    if d_inner <= 0:
+        raise ValueError("d_inner must be positive")
+    if num_heads is None:
+        if head_dim <= 0 or d_inner % head_dim:
+            raise ValueError("d_inner must be divisible by a positive head_dim")
+        num_heads = d_inner // head_dim
+    elif num_heads <= 0 or d_inner % num_heads:
+        raise ValueError("d_inner must be divisible by a positive num_heads")
+    if n_groups <= 0 or num_heads % n_groups:
+        raise ValueError("num_heads must be divisible by a positive n_groups")
+    return num_heads, d_inner // num_heads
+
+
+def expand_groups(
+    flat: torch.Tensor, n_groups: int, d_state: int, num_heads: int
+) -> torch.Tensor:
+    """Expand B or C to [..., heads, state] for a token or a sequence."""
+    grouped = flat.unflatten(-1, (n_groups, d_state))
+    return grouped.repeat_interleave(num_heads // n_groups, dim=-2)

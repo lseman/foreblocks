@@ -19,14 +19,14 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from foreblocks.nn.sequence.mamba.conv import CausalDepthwiseConv1d
+from foreblocks.nn.sequence.mamba.norms import RMSNormWeightOnly
+from foreblocks.nn.sequence.mamba.utils import conv_step, expand_groups, resolve_heads
 from foreblocks.ops.mamba import (
     chunked_ssd_forward,
     dt_prep,
     fused_out,
 )
-from foreblocks.nn.sequence.mamba.conv import CausalDepthwiseConv1d
-from foreblocks.nn.sequence.mamba.norms import RMSNormWeightOnly
-from foreblocks.nn.sequence.mamba.utils import conv_step, fused_out_2d
 
 
 class Mamba2Block(nn.Module):
@@ -57,20 +57,13 @@ class Mamba2Block(nn.Module):
     ):
         super().__init__()
         self.d_model = d_model
-        self.d_inner = d_inner or 2 * d_model  # expand=2, same as fla
+        self.d_inner = 2 * d_model if d_inner is None else d_inner  # expand=2, same as fla
         self.d_state = d_state
         self.d_conv = d_conv
         self.n_groups = n_groups
-        if num_heads is not None:
-            if self.d_inner % num_heads != 0:
-                raise ValueError("d_inner must be divisible by num_heads")
-            self.num_heads = num_heads
-            self.head_dim = self.d_inner // num_heads
-        else:
-            if self.d_inner % head_dim != 0:
-                raise ValueError("d_inner must be divisible by head_dim")
-            self.head_dim = head_dim
-            self.num_heads = self.d_inner // head_dim
+        self.num_heads, self.head_dim = resolve_heads(
+            self.d_inner, num_heads, head_dim, n_groups
+        )
         self.chunk_size = chunk_size
         self.dt_min = dt_min
         self.dt_max = dt_max
@@ -81,9 +74,6 @@ class Mamba2Block(nn.Module):
         self.A_init_range = A_init_range
         self.norm_eps = norm_eps
         self.use_triton_ssd = use_triton_ssd
-
-        if self.num_heads % n_groups != 0:
-            raise ValueError("num_heads must be divisible by n_groups")
 
         # ── in projection ────────────────────────────────────────────
         # Output layout: [z, u/B/C, dt]
@@ -153,11 +143,6 @@ class Mamba2Block(nn.Module):
     ) -> torch.Tensor:
         x_normed = self.pre_norm(x)
         p = self.in_proj(x_normed)
-        residual_inner = (
-            self.residual_proj(x_normed) if self.residual_proj is not None else x_normed
-        )
-
-        # ── Standard path ──────────────────────────────────────────
         z, conv_input, dt_raw = torch.split(
             p, [self.d_inner, self.conv_dim, self.num_heads], dim=-1
         )
@@ -191,7 +176,9 @@ class Mamba2Block(nn.Module):
             use_triton=self.use_triton_ssd,
         ).reshape(u.shape[0], u.shape[1], self.d_inner)
 
-        # ── norm + gate + out (RMSNormGated: rms_norm(y, group)*silu(z)) ─
+        return self._project_output(y, z)
+
+    def _project_output(self, y: torch.Tensor, z: torch.Tensor) -> torch.Tensor:
         group_size = self.d_inner // self.n_groups if self.n_groups > 1 else None
         y = fused_out(y, z, self.norm.weight, eps=self.norm_eps, group_size=group_size)
         return self.out_proj(y)
@@ -204,25 +191,13 @@ class Mamba2Block(nn.Module):
         ng = self.n_groups
 
         u, Bflat, Cflat = torch.split(conv_out, [D, ng * N, ng * N], dim=-1)
-        if conv_out.ndim == 3:
-            B, T, _ = conv_out.shape
-            Braw = Bflat.reshape(B, T, ng, N).repeat_interleave(
-                self.num_heads // ng, dim=2
-            )
-            Craw = Cflat.reshape(B, T, ng, N).repeat_interleave(
-                self.num_heads // ng, dim=2
-            )
-        elif conv_out.ndim == 2:
-            B = conv_out.shape[0]
-            Braw = Bflat.reshape(B, ng, N).repeat_interleave(
-                self.num_heads // ng, dim=1
-            )
-            Craw = Cflat.reshape(B, ng, N).repeat_interleave(
-                self.num_heads // ng, dim=1
-            )
-        else:
+        if conv_out.ndim not in (2, 3):
             raise ValueError("conv output must have shape [B, D] or [B, T, D]")
-        return u, Braw, Craw
+        return (
+            u,
+            expand_groups(Bflat, ng, N, self.num_heads),
+            expand_groups(Cflat, ng, N, self.num_heads),
+        )
 
     @staticmethod
     def _apply_attention_mask(
@@ -257,6 +232,11 @@ class Mamba2Block(nn.Module):
         }
 
     def step(self, x: torch.Tensor, state: dict) -> torch.Tensor:
+        """Decode one token per batch item and return [B, d_model]."""
+        if x.ndim == 3 and x.size(1) == 1:
+            x = x[:, 0]
+        if x.ndim != 2:
+            raise ValueError("step expects [B, D] or [B, 1, D]")
         B = x.shape[0]
         x_normed = self.pre_norm(x)
         p = self.in_proj(x_normed)
@@ -266,7 +246,7 @@ class Mamba2Block(nn.Module):
 
         weight = self.conv.conv.weight.view(self.conv_dim, self.d_conv)
         conv_out, state["conv"] = conv_step(
-            conv_input.squeeze(1), state["conv"], weight, self.conv.conv.bias
+            conv_input, state["conv"], weight, self.conv.conv.bias
         )
         # SiLU activation on conv output — matches official Mamba2
         conv_out = F.silu(conv_out)
@@ -278,16 +258,14 @@ class Mamba2Block(nn.Module):
         h = state["ssm"].to(dtype=torch.float32)
         u_heads = u.reshape(B, self.num_heads, self.head_dim)
         abar = torch.exp(
-            dt.squeeze(1).unsqueeze(-1).unsqueeze(-1)
+            dt.unsqueeze(-1).unsqueeze(-1)
             * A.unsqueeze(0).unsqueeze(-1).unsqueeze(-1)
         )
-        h = abar * h + dt.squeeze(1).unsqueeze(-1).unsqueeze(-1) * Bpar.unsqueeze(
+        h = abar * h + dt.unsqueeze(-1).unsqueeze(-1) * Bpar.unsqueeze(
             -2
         ) * u_heads.unsqueeze(-1)
         y = (Cpar.unsqueeze(-2) * h).sum(dim=-1) + self.Dskip * u_heads
         y = y.reshape(B, self.d_inner)
         state["ssm"] = h.detach()
 
-        # fused_out_2d is 2D version (B, D) — no group support needed for step
-        y_normed = fused_out_2d(y, z.squeeze(1), self.norm.weight, eps=self.norm_eps)
-        return self.out_proj(y_normed)
+        return self._project_output(y.unsqueeze(1), z.unsqueeze(1)).squeeze(1)
