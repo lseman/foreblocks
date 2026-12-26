@@ -245,3 +245,9 @@ def test_stacks_expose_the_sequence_module_sizes(constructor):
     assert (model.input_size, model.output_size, model.d_model) == (3, 5, 12)
     with pytest.raises(AttributeError):
         model.d_model = 16
+
+
+@pytest.mark.parametrize("kv_heads", [0, 3, 5])
+def test_invalid_kv_groups_fail_during_configuration(kv_heads):
+    with pytest.raises(ValueError, match="n_kv_heads"):
+        small_config(n_heads=4, n_kv_heads=kv_heads)

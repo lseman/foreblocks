@@ -20,7 +20,7 @@ from foreblocks.nn.attention.cache.kv import (
 )
 from foreblocks.nn.attention.cache.runtime import _AttentionCache
 from foreblocks.nn.attention.cache.selection import AttentionCacheSelector
-from foreblocks.nn.attention.config import AttentionConfig
+from foreblocks.nn.attention.config import AttentionConfig, resolve_kv_heads
 from foreblocks.nn.attention.construction import PROJECTED_VARIANTS, initialize_modules
 from foreblocks.nn.attention.execution.backends import (
     ATTENTION_BACKENDS,
@@ -122,12 +122,9 @@ class MultiAttention(
     def _configure_kv(self, config: AttentionConfig) -> None:
         shape, cache = config.shape, config.cache
         # GQA/MQA
-        self.n_kv_heads = (
-            shape.n_heads if shape.n_kv_heads is None else shape.n_kv_heads
+        self.n_kv_heads, self.n_rep = resolve_kv_heads(
+            shape.n_heads, shape.n_kv_heads
         )
-        if self.n_kv_heads <= 0 or shape.n_heads % self.n_kv_heads:
-            raise ValueError("n_kv_heads must be positive and divide n_heads")
-        self.n_rep = shape.n_heads // self.n_kv_heads
         self.kv_dim = self.n_kv_heads * self.head_dim
         self.use_mla = bool(cache.use_mla)
         default_latent = max(32, self.kv_dim // 4)
