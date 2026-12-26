@@ -334,9 +334,10 @@ def test_bfloat16_default_usage_momentum_still_updates(make_moe):
 
 
 def test_bfloat16_router_bias_changes_selection_at_large_logits(make_moe):
-    model = make_moe(top_k=1, router_expert_bias_init=1.0,
-                     router_bias_update_rate=0.001).bfloat16()
-    model.expert_usage.copy_(torch.tensor([0., 0.2, 0.4, 0.4]))
+    model = make_moe(
+        top_k=1, router_expert_bias_init=1.0, router_bias_update_rate=0.001
+    ).bfloat16()
+    model.expert_usage.copy_(torch.tensor([0.0, 0.2, 0.4, 0.4]))
     model._maybe_update_router_bias()
     bias = model._get_router_expert_bias()
     assert bias.dtype == torch.float32
@@ -346,8 +347,9 @@ def test_bfloat16_router_bias_changes_selection_at_large_logits(make_moe):
     model.eval()
     with torch.no_grad():
         model.router.router.weight.fill_(8)
-        _, _, state = model(torch.ones(1, 1, 8, dtype=torch.bfloat16),
-                            return_router_state=True)
+        _, _, state = model(
+            torch.ones(1, 1, 8, dtype=torch.bfloat16), return_router_state=True
+        )
     assert (state.logits == 64).all()
     assert bias[state.indices.item()] == bias.max()
     assert state.weights.item() == 0.25
@@ -491,3 +493,30 @@ def test_mtp_rejects_swapped_batch_and_time(make_moe):
     model = make_moe(mtp_num_heads=2, mtp_loss_weight=0.5)
     with pytest.raises(ValueError, match="batch and length"):
         model(torch.randn(2, 3, 8), mtp_targets=torch.randn(3, 2, 2, 8))
+
+
+@pytest.mark.parametrize(
+    "kind,count,expected",
+    [("hash_topk", 4, 1), ("multi_hash_topk", 1, 2), ("multi_hash_topk", 4, 4)],
+)
+def test_router_hash_counts(make_moe, kind, count, expected):
+    assert (
+        make_moe(router_type=kind, router_hash_num_hashes=count).router.num_hashes
+        == expected
+    )
+
+
+@pytest.mark.parametrize(
+    "kind,noise,expected",
+    [
+        ("continuous_topk", 0, 0),
+        ("perturb_and_pick_topk", 0.005, 0.005),
+        ("relaxed_sort_topk", 0, 0.01),
+        ("relaxed_sort_topk", 0.2, 0.2),
+    ],
+)
+def test_router_noise_floor(make_moe, kind, noise, expected):
+    assert (
+        make_moe(router_type=kind, router_perturb_noise=noise).router.perturb_std
+        == expected
+    )

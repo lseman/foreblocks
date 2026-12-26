@@ -44,15 +44,15 @@ from foreblocks.nn.moe.experts import (
 )
 from foreblocks.nn.moe.logging import MoELogger
 from foreblocks.nn.moe.routers import (
-    AdaptiveNoisyTopKRouter,
-    AuxiliaryTokenRouter,
-    ContinuousTopKRouter,
-    HashTopKRouter,
-    LinearRouter,
-    NoisyTopKRouter,
-    Router,
-    SoftDenseRouter,
-    StraightThroughTopKRouter,
+    AdaptiveNoisyTopKRouter as AdaptiveNoisyTopKRouter,
+    AuxiliaryTokenRouter as AuxiliaryTokenRouter,
+    ContinuousTopKRouter as ContinuousTopKRouter,
+    HashTopKRouter as HashTopKRouter,
+    LinearRouter as LinearRouter,
+    NoisyTopKRouter as NoisyTopKRouter,
+    Router as Router,
+    SoftDenseRouter as SoftDenseRouter,
+    StraightThroughTopKRouter as StraightThroughTopKRouter,
 )
 from foreblocks.nn.moe.utils import (
     RoutingStateModule,
@@ -64,6 +64,7 @@ from foreblocks.nn.moe.utils import (
 )
 
 from .losses import _MoELosses
+from .router_factory import build_router
 
 
 @dataclass(frozen=True)
@@ -386,109 +387,25 @@ class MoEFeedForwardDMoE(_MoELosses, RoutingStateModule):
             self.latent_down_proj = None
             self.latent_up_proj = None
 
-        # Router
-        router: Router
-        if router_type == "adaptive_noisy_topk":
-            router = AdaptiveNoisyTopKRouter(
-                d_model=self.routed_d_model,
-                num_experts=num_routed,
-                max_k=top_k,
-                k_head_dim=adaptive_k_head_dim,
-                k_tau=adaptive_k_tau,
-                input_dropout=input_dropout,
-                jitter=jitter,
-                use_bias=use_bias,
-                expert_bias_init=router_expert_bias_init,
-            )
-        elif router_type == "st_topk":
-            router = StraightThroughTopKRouter(
-                d_model=self.routed_d_model,
-                num_experts=num_routed,
-                top_k=top_k,
-                temperature=router_temperature,
-                input_dropout=input_dropout,
-                jitter=jitter,
-                use_bias=use_bias,
-                expert_bias_init=router_expert_bias_init,
-            )
-        elif router_type in (
-            "continuous_topk",
-            "relaxed_sort_topk",
-            "perturb_and_pick_topk",
-        ):
-            # relaxed_sort_topk and perturb_and_pick_topk use the same continuous
-            # top-k implementation with configurable perturbation.
-            perturb_std = (
-                router_perturb_noise
-                if router_type != "relaxed_sort_topk"
-                else max(router_perturb_noise, 1e-2)
-            )
-            router = ContinuousTopKRouter(
-                d_model=self.routed_d_model,
-                num_experts=num_routed,
-                top_k=top_k,
-                temperature=router_temperature,
-                perturb_std=perturb_std,
-                input_dropout=input_dropout,
-                jitter=jitter,
-                use_bias=use_bias,
-                expert_bias_init=router_expert_bias_init,
-            )
-        elif router_type in ("hash_topk", "multi_hash_topk"):
-            num_hashes = (
-                1 if router_type == "hash_topk" else max(2, router_hash_num_hashes)
-            )
-            router = HashTopKRouter(
-                d_model=self.routed_d_model,
-                num_experts=num_routed,
-                top_k=top_k,
-                num_hashes=num_hashes,
-                num_buckets=router_hash_num_buckets,
-                bucket_size=router_hash_bucket_size,
-                hash_seed=router_hash_seed,
-                input_dropout=input_dropout,
-                jitter=jitter,
-                use_bias=use_bias,
-                expert_bias_init=router_expert_bias_init,
-            )
-        elif router_type == "linear":
-            router = LinearRouter(
-                d_model=self.routed_d_model,
-                num_experts=num_routed,
-                use_bias=use_bias,
-            )
-        elif router_type == "noisy_topk":
-            router = NoisyTopKRouter(
-                d_model=self.routed_d_model,
-                num_experts=num_routed,
-                input_dropout=input_dropout,
-                jitter=jitter,
-                use_bias=use_bias,
-                expert_bias_init=router_expert_bias_init,
-            )
-        elif router_type == "soft_dense":
-            router = SoftDenseRouter(
-                d_model=self.routed_d_model,
-                num_experts=num_routed,
-                temperature=router_temperature,
-                input_dropout=input_dropout,
-                use_bias=use_bias,
-                expert_bias_init=router_expert_bias_init,
-            )
-        elif router_type in ("auxiliary_token", "token_conditioned_auxiliary"):
-            router = AuxiliaryTokenRouter(
-                d_model=self.routed_d_model,
-                num_experts=num_routed,
-                num_aux=router_aux_num_aux,
-                token_conditioned=router_type == "token_conditioned_auxiliary",
-                use_bias=use_bias
-                if router_type == "token_conditioned_auxiliary"
-                else False,
-                temperature=router_temperature,
-                input_dropout=input_dropout,
-            )
-        else:
-            raise ValueError(f"unsupported router_type '{router_type}'")
+        router = build_router(
+            d_model=self.routed_d_model,
+            num_experts=num_routed,
+            router_type=router_type,
+            top_k=top_k,
+            adaptive_k_head_dim=adaptive_k_head_dim,
+            adaptive_k_tau=adaptive_k_tau,
+            input_dropout=input_dropout,
+            jitter=jitter,
+            use_bias=use_bias,
+            router_expert_bias_init=router_expert_bias_init,
+            router_temperature=router_temperature,
+            router_perturb_noise=router_perturb_noise,
+            router_hash_num_hashes=router_hash_num_hashes,
+            router_hash_num_buckets=router_hash_num_buckets,
+            router_hash_bucket_size=router_hash_bucket_size,
+            router_hash_seed=router_hash_seed,
+            router_aux_num_aux=router_aux_num_aux,
+        )
         self.router = maybe_compile(router, enabled=compile_router)
 
         # Experts
