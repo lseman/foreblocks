@@ -248,3 +248,22 @@ assert "foreblocks.nn.sequence.mamba.mamba3" not in sys.modules
 assert "foreblocks.nn.sequence.raven.blocks.raven" not in sys.modules
 """
     subprocess.run([sys.executable, "-c", code], check=True, capture_output=True, text=True)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA inference fast path")
+@pytest.mark.parametrize("name", ["mamba2", "mamba3"])
+@torch.inference_mode()
+def test_batched_cuda_directions_match_separate_scans(name):
+    from foreblocks.nn.transformer.sequence_mixers import build_sequence_mixer
+
+    config = tf.TransformerConfig(
+        attention=name, d_model=64, n_heads=4, mixer_options={"d_state": 16}
+    )
+    adapter = build_sequence_mixer(name, config).cuda().eval()
+    x = torch.randn(3, 65, 64, device="cuda")
+    expected = (adapter.mixer(x) + adapter.mixer(x.flip(1)).flip(1)) * 0.5
+    batches = []
+    adapter.mixer.register_forward_pre_hook(lambda _, args: batches.append(args[0].size(0)))
+    actual = adapter(x, x, x)[0]
+    assert batches == [6]
+    torch.testing.assert_close(actual, expected)
