@@ -1,7 +1,11 @@
 import torch
 import torch.nn as nn
 
-from foreblocks.kernels.normalization.rms_norm import _normalized_values, rms_norm, rms_norm_fallback
+from foreblocks.kernels.normalization.rms_norm import (
+    _normalized_values,
+    rms_norm,
+    rms_norm_fallback,
+)
 
 # Input-normalization modes searched by ``SearchableNorm``, in ``norm_alpha``
 # index order. Anything that maps a ``norm_alpha`` index to a name (derivation,

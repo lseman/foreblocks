@@ -16,12 +16,15 @@ import torch.nn.functional as F
 from torch.amp import autocast
 from tqdm import tqdm
 
+
 @torch.no_grad()
 def update_forecast_batch_norm(loader, model: nn.Module, device: str) -> None:
     """Recompute SWA running statistics using forecast-time covariates."""
     momenta = {
-        layer: layer.momentum for layer in model.modules()
-        if isinstance(layer, nn.modules.batchnorm._BatchNorm) and layer.track_running_stats
+        layer: layer.momentum
+        for layer in model.modules()
+        if isinstance(layer, nn.modules.batchnorm._BatchNorm)
+        and layer.track_running_stats
     }
     if not momenta:
         return
@@ -32,7 +35,9 @@ def update_forecast_batch_norm(loader, model: nn.Module, device: str) -> None:
             layer.reset_running_stats()
             layer.momentum = None
         for batch in loader:
-            x, _, kwargs = unpack_forecasting_batch(batch, device, teacher_forcing_ratio=0.0)
+            x, _, kwargs = unpack_forecasting_batch(
+                batch, device, teacher_forcing_ratio=0.0
+            )
             model(x, **kwargs)
     finally:
         for layer, momentum in momenta.items():
@@ -47,7 +52,9 @@ def step_scaled_optimizer(scaler, optimizer, scheduler=None):
     previous_scale = scaler.get_scale() if check_scale else None
     scaler.step(optimizer)
     scaler.update()
-    if scheduler is not None and (not check_scale or scaler.get_scale() >= previous_scale):
+    if scheduler is not None and (
+        not check_scale or scaler.get_scale() >= previous_scale
+    ):
         scheduler.step()
 
 

@@ -44,7 +44,25 @@ def _layer_get(layer, key: str):
     return None
 
 
-class LightweightTransformerEncoder(nn.Module):
+class _TransformerStack(nn.Module):
+    def set_temperature(self, temperature: float) -> None:
+        self.temperature = max(float(temperature), 1e-3)
+        for layer in self.layers:
+            for name in ("ffn", "self_attn", "cross_attn"):
+                mod = _layer_get(layer, name)
+                if mod is not None and hasattr(mod, "set_temperature"):
+                    mod.set_temperature(self.temperature)
+
+    def set_variant_gdas(self, enabled: bool) -> None:
+        self.variant_gdas = bool(enabled)
+        for layer in self.layers:
+            for name in ("ffn", "self_attn", "cross_attn"):
+                mod = _layer_get(layer, name)
+                if mod is not None and hasattr(mod, "set_variant_gdas"):
+                    mod.set_variant_gdas(self.variant_gdas)
+
+
+class LightweightTransformerEncoder(_TransformerStack):
     """Improved transformer encoder with better RNN compatibility"""
 
     def __init__(
@@ -115,16 +133,20 @@ class LightweightTransformerEncoder(nn.Module):
         }
 
         self.input_proj = nn.Linear(input_dim, latent_dim, bias=False)
-        self.patch_projs = nn.ModuleDict({
-            str(size): nn.Linear(size, latent_dim, bias=False)
-            for size in self.patch_sizes
-        })
-        self.patch_pos_embeds = nn.ParameterDict({
-            str(size): nn.Parameter(
-                torch.zeros(1, self.num_patches_by_size[size], latent_dim)
-            )
-            for size in self.patch_sizes
-        })
+        self.patch_projs = nn.ModuleDict(
+            {
+                str(size): nn.Linear(size, latent_dim, bias=False)
+                for size in self.patch_sizes
+            }
+        )
+        self.patch_pos_embeds = nn.ParameterDict(
+            {
+                str(size): nn.Parameter(
+                    torch.zeros(1, self.num_patches_by_size[size], latent_dim)
+                )
+                for size in self.patch_sizes
+            }
+        )
         for pos in self.patch_pos_embeds.values():
             nn.init.trunc_normal_(pos, std=0.02)
         self.variate_proj = nn.Linear(self.target_seq_len, latent_dim, bias=False)
@@ -136,57 +158,45 @@ class LightweightTransformerEncoder(nn.Module):
                 nn.Parameter(0.01 * torch.randn(len(self.patch_mode_names))),
             )
 
-        self.layers = nn.ModuleList([
-            nn.ModuleDict({
-                "self_attn": SelfAttention(
-                    latent_dim,
-                    heads=nhead,
-                    dropout=dropout,
-                    causal=causal,
-                    attention_type=resolved_self_attention_type,
-                    position_mode=resolved_self_position_mode,
-                    rope_base=rope_base,
-                    rope_max_seq_len=max_seq_len,
-                    temperature=self.temperature,
-                    variant_gdas=self.variant_gdas,
-                ),
-                "ffn": DARTSFeedForward(
-                    d_model=latent_dim,
-                    expand=4,
-                    dropout=dropout,
-                    use_moe=self.use_moe,
-                    ffn_mode=resolved_ffn_variant,
-                    temperature=self.temperature,
-                    variant_gdas=self.variant_gdas,
-                ),
-                "norm1": RMSNorm(latent_dim),
-                "norm2": RMSNorm(latent_dim),
-                "patch_mix": nn.Parameter(torch.randn(len(self.patch_sizes)))
-                if self.patching_mode == "hierarchical"
-                else None,
-            })
-            for _ in range(num_layers)
-        ])
+        self.layers = nn.ModuleList(
+            [
+                nn.ModuleDict(
+                    {
+                        "self_attn": SelfAttention(
+                            latent_dim,
+                            heads=nhead,
+                            dropout=dropout,
+                            causal=causal,
+                            attention_type=resolved_self_attention_type,
+                            position_mode=resolved_self_position_mode,
+                            rope_base=rope_base,
+                            rope_max_seq_len=max_seq_len,
+                            temperature=self.temperature,
+                            variant_gdas=self.variant_gdas,
+                        ),
+                        "ffn": DARTSFeedForward(
+                            d_model=latent_dim,
+                            expand=4,
+                            dropout=dropout,
+                            use_moe=self.use_moe,
+                            ffn_mode=resolved_ffn_variant,
+                            temperature=self.temperature,
+                            variant_gdas=self.variant_gdas,
+                        ),
+                        "norm1": RMSNorm(latent_dim),
+                        "norm2": RMSNorm(latent_dim),
+                        "patch_mix": nn.Parameter(torch.randn(len(self.patch_sizes)))
+                        if self.patching_mode == "hierarchical"
+                        else None,
+                    }
+                )
+                for _ in range(num_layers)
+            ]
+        )
 
         self.final_norm = RMSNorm(latent_dim)
         self.dropout_p = dropout
         self.state_proj = nn.Linear(latent_dim, latent_dim * 2, bias=False)
-
-    def set_temperature(self, temperature: float) -> None:
-        self.temperature = max(float(temperature), 1e-3)
-        for layer in self.layers:
-            for name in ("ffn", "self_attn", "cross_attn"):
-                mod = _layer_get(layer, name)
-                if mod is not None and hasattr(mod, "set_temperature"):
-                    mod.set_temperature(self.temperature)
-
-    def set_variant_gdas(self, enabled: bool) -> None:
-        self.variant_gdas = bool(enabled)
-        for layer in self.layers:
-            for name in ("ffn", "self_attn", "cross_attn"):
-                mod = _layer_get(layer, name)
-                if mod is not None and hasattr(mod, "set_variant_gdas"):
-                    mod.set_variant_gdas(self.variant_gdas)
 
     def _get_patch_mode_weights(
         self, temperature: float = 1.0, variant_gdas: bool = False
@@ -216,7 +226,11 @@ class LightweightTransformerEncoder(nn.Module):
 
     def resolve_patch_mode(self) -> str:
         if not self.enable_patch_search or self.patching_mode != "auto":
-            return self.patching_mode if self.patching_mode in self.patch_mode_names else "direct"
+            return (
+                self.patching_mode
+                if self.patching_mode in self.patch_mode_names
+                else "direct"
+            )
         idx = int(self.patch_alpha_logits.argmax().item())
         return self.patch_mode_names[idx]
 
@@ -304,15 +318,13 @@ class LightweightTransformerEncoder(nn.Module):
         B, T, C = x.shape
         x_var = x.transpose(1, 2)
         if self.target_seq_len != T:
-            x_var = deterministic_linear_interpolate_1d(
-                x_var, self.target_seq_len
-            )
+            x_var = deterministic_linear_interpolate_1d(x_var, self.target_seq_len)
         tokens = self.variate_proj(x_var)
         pos = self.variate_pos_embed
         if pos.size(1) != C:
-            pos = deterministic_linear_interpolate_1d(
-                pos.transpose(1, 2), C
-            ).transpose(1, 2)
+            pos = deterministic_linear_interpolate_1d(pos.transpose(1, 2), C).transpose(
+                1, 2
+            )
         return tokens + pos
 
     def _encode_mode(
@@ -396,23 +408,31 @@ class LightweightTransformerEncoder(nn.Module):
     ):
         _, T, _ = x.shape
         if not self.enable_patch_search or self.patching_mode != "auto":
-            mode = self.patching_mode if self.patching_mode in self.patch_mode_names else "direct"
+            mode = (
+                self.patching_mode
+                if self.patching_mode in self.patch_mode_names
+                else "direct"
+            )
             return self._encode_mode(x, mode, output_len=T)
 
         tokenizer_weights = self._get_patch_mode_weights(
             temperature=temperature, variant_gdas=variant_gdas
         )
-        active_indices = (tokenizer_weights.detach() > 0).nonzero(as_tuple=True)[0].tolist()
+        active_indices = (
+            (tokenizer_weights.detach() > 0).nonzero(as_tuple=True)[0].tolist()
+        )
         if not active_indices:
             active_indices = [0]
 
         outputs = []
         for idx in active_indices:
             mode = self.patch_mode_names[idx]
-            outputs.append((
-                tokenizer_weights[idx],
-                self._encode_mode(x, mode, output_len=T),
-            ))
+            outputs.append(
+                (
+                    tokenizer_weights[idx],
+                    self._encode_mode(x, mode, output_len=T),
+                )
+            )
 
         if len(outputs) == 1 and not tokenizer_weights.requires_grad:
             _, (out, ctx, state) = outputs[0]
@@ -425,7 +445,7 @@ class LightweightTransformerEncoder(nn.Module):
         return output, context, (h_state, c_state)
 
 
-class LightweightTransformerDecoder(nn.Module):
+class LightweightTransformerDecoder(_TransformerStack):
     """Improved transformer decoder with better compatibility"""
 
     def __init__(
@@ -472,67 +492,55 @@ class LightweightTransformerDecoder(nn.Module):
 
         self.input_proj = nn.Linear(input_dim, latent_dim, bias=False)
 
-        self.layers = nn.ModuleList([
-            nn.ModuleDict({
-                "self_attn": SelfAttention(
-                    latent_dim,
-                    heads=nhead,
-                    dropout=dropout,
-                    causal=causal,
-                    attention_type=resolved_self_attention_type,
-                    position_mode=resolved_self_position_mode,
-                    rope_base=rope_base,
-                    rope_max_seq_len=max_seq_len,
-                    temperature=self.temperature,
-                    variant_gdas=self.variant_gdas,
-                ),
-                "cross_attn": AttentionBridge(
-                    latent_dim,
-                    num_heads=nhead,
-                    dropout=dropout,
-                    attention_type=resolved_cross_attention_type,
-                    position_mode=resolved_cross_position_mode,
-                    attention_modes=cross_attention_modes,
-                    temperature=self.temperature,
-                    variant_gdas=self.variant_gdas,
-                ),
-                "ffn": DARTSFeedForward(
-                    d_model=latent_dim,
-                    expand=4,
-                    dropout=dropout,
-                    use_moe=self.use_moe,
-                    ffn_mode=resolved_ffn_variant,
-                    temperature=self.temperature,
-                    variant_gdas=self.variant_gdas,
-                ),
-                "norm1": RMSNorm(latent_dim),
-                "norm2": RMSNorm(latent_dim),
-                "norm3": RMSNorm(latent_dim),
-            })
-            for _ in range(num_layers)
-        ])
+        self.layers = nn.ModuleList(
+            [
+                nn.ModuleDict(
+                    {
+                        "self_attn": SelfAttention(
+                            latent_dim,
+                            heads=nhead,
+                            dropout=dropout,
+                            causal=causal,
+                            attention_type=resolved_self_attention_type,
+                            position_mode=resolved_self_position_mode,
+                            rope_base=rope_base,
+                            rope_max_seq_len=max_seq_len,
+                            temperature=self.temperature,
+                            variant_gdas=self.variant_gdas,
+                        ),
+                        "cross_attn": AttentionBridge(
+                            latent_dim,
+                            num_heads=nhead,
+                            dropout=dropout,
+                            attention_type=resolved_cross_attention_type,
+                            position_mode=resolved_cross_position_mode,
+                            attention_modes=cross_attention_modes,
+                            temperature=self.temperature,
+                            variant_gdas=self.variant_gdas,
+                        ),
+                        "ffn": DARTSFeedForward(
+                            d_model=latent_dim,
+                            expand=4,
+                            dropout=dropout,
+                            use_moe=self.use_moe,
+                            ffn_mode=resolved_ffn_variant,
+                            temperature=self.temperature,
+                            variant_gdas=self.variant_gdas,
+                        ),
+                        "norm1": RMSNorm(latent_dim),
+                        "norm2": RMSNorm(latent_dim),
+                        "norm3": RMSNorm(latent_dim),
+                    }
+                )
+                for _ in range(num_layers)
+            ]
+        )
 
         self.final_norm = RMSNorm(latent_dim)
         self.dropout_p = dropout
         self.state_proj = nn.Linear(latent_dim, latent_dim * 2, bias=False)
         self.state_to_token = nn.Linear(latent_dim, latent_dim, bias=False)
         self.state_mix = nn.Parameter(torch.tensor(0.5))
-
-    def set_temperature(self, temperature: float) -> None:
-        self.temperature = max(float(temperature), 1e-3)
-        for layer in self.layers:
-            for name in ("ffn", "self_attn", "cross_attn"):
-                mod = _layer_get(layer, name)
-                if mod is not None and hasattr(mod, "set_temperature"):
-                    mod.set_temperature(self.temperature)
-
-    def set_variant_gdas(self, enabled: bool) -> None:
-        self.variant_gdas = bool(enabled)
-        for layer in self.layers:
-            for name in ("ffn", "self_attn", "cross_attn"):
-                mod = _layer_get(layer, name)
-                if mod is not None and hasattr(mod, "set_variant_gdas"):
-                    mod.set_variant_gdas(self.variant_gdas)
 
     def _prepare_memory(self, memory_or_hidden, batch_size: int | None = None):
         if memory_or_hidden is None:

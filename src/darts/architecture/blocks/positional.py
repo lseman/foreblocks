@@ -6,6 +6,9 @@ import math
 
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
+
+from ...utils.tensors import architecture_weights
 
 __all__ = ["RotaryPositionalEncoding", "PositionalEncoding"]
 
@@ -35,17 +38,21 @@ class RotaryPositionalEncoding(nn.Module):
 
     def _cache_key(self, device: torch.device) -> str:
         if device.type == "cuda":
-            index = torch.cuda.current_device() if device.index is None else device.index
+            index = (
+                torch.cuda.current_device() if device.index is None else device.index
+            )
             return f"cuda:{index}"
         return device.type
 
     def _compute_chunk(
-        self, start: int, end: int, device: torch.device, dtype: torch.dtype = torch.float32
+        self,
+        start: int,
+        end: int,
+        device: torch.device,
+        dtype: torch.dtype = torch.float32,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         if self.rotary_dim == 0:
-            empty = torch.zeros(
-                end - start, 0, device=device, dtype=dtype
-            )
+            empty = torch.zeros(end - start, 0, device=device, dtype=dtype)
             return empty, empty
 
         t = torch.arange(start, end, device=device, dtype=dtype)
@@ -72,7 +79,9 @@ class RotaryPositionalEncoding(nn.Module):
         if key not in self._device_cache:
             with torch.inference_mode(False):
                 dtype = torch.promote_types(self.cached_cos.dtype, torch.float32)
-                base_cos, base_sin = self._compute_chunk(0, self.max_seq_len, device, dtype)
+                base_cos, base_sin = self._compute_chunk(
+                    0, self.max_seq_len, device, dtype
+                )
             self._device_cache[key] = {"cos": base_cos, "sin": base_sin}
 
         cache = self._device_cache[key]
@@ -83,7 +92,9 @@ class RotaryPositionalEncoding(nn.Module):
         if seq_len > cached_len:
             new_len = max(seq_len, cached_len * 2)
             with torch.inference_mode(False):
-                add_cos, add_sin = self._compute_chunk(cached_len, new_len, device, cos.dtype)
+                add_cos, add_sin = self._compute_chunk(
+                    cached_len, new_len, device, cos.dtype
+                )
                 cos = torch.cat([cos, add_cos], dim=0)
                 sin = torch.cat([sin, add_sin], dim=0)
             cache["cos"] = cos
@@ -131,7 +142,9 @@ class RotaryPositionalEncoding(nn.Module):
         cos, sin = self.get_embeddings_for_length(max(q.size(-2), k.size(-2)), q.device)
         if q.dtype == k.dtype:
             cos, sin = cos.to(q.dtype), sin.to(q.dtype)
-        return self.apply_rotary_pos_emb(q, cos, sin), self.apply_rotary_pos_emb(k, cos, sin)
+        return self.apply_rotary_pos_emb(q, cos, sin), self.apply_rotary_pos_emb(
+            k, cos, sin
+        )
 
     def get_embeddings_for_length(
         self, seq_len: int, device: torch.device = None
@@ -177,7 +190,9 @@ class PositionalEncoding(nn.Module):
         self, seq_len: int, device: torch.device | None, dtype: torch.dtype
     ) -> torch.Tensor:
         pe = torch.zeros(seq_len, self.d_model, device=device, dtype=torch.float32)
-        position = torch.arange(0, seq_len, dtype=torch.float32, device=device).unsqueeze(1)
+        position = torch.arange(
+            0, seq_len, dtype=torch.float32, device=device
+        ).unsqueeze(1)
         div_term = torch.exp(
             torch.arange(0, self.d_model, 2, dtype=torch.float32, device=device)
             * -(math.log(self.base) / self.d_model)
@@ -192,3 +207,54 @@ class PositionalEncoding(nn.Module):
             dtype = self.pe.dtype
             new_pe = self._compute_extended_pe(new_max_len, device, dtype)
             self.register_buffer("pe", new_pe, persistent=False)
+
+
+class PositionRouting(nn.Module):
+    """Search and freeze positional choices for self and cross attention."""
+
+    def set_temperature(self, temperature: float) -> None:
+        self.temperature = max(float(temperature), 1e-3)
+
+    def set_variant_gdas(self, enabled: bool) -> None:
+        self.variant_gdas = bool(enabled)
+
+    def _position_mix_weights(self, tau=None, hard=None) -> torch.Tensor:
+        """Soft (differentiable) weights over POSITION_MODES.
+
+        When searchable + training, use Gumbel-Softmax (hard when
+        ``variant_gdas`` is set, with straight-through gradient) so
+        ``position_alphas`` receives gradient signal. When not searchable,
+        returns a one-hot vector on ``self.position_mode``.
+        """
+        if not self.position_searchable or not hasattr(self, "position_alphas"):
+            return self.get_position_mode_probs()
+        tau = max(float(self.temperature if tau is None else tau), 1e-3)
+        return architecture_weights(
+            self.position_alphas,
+            tau,
+            sample=self.training,
+            hard=self.variant_gdas if hard is None else hard,
+        )
+
+    def get_position_mode_probs(self) -> torch.Tensor:
+        if self.position_searchable and hasattr(self, "position_alphas"):
+            return F.softmax(self.position_alphas.detach(), dim=0)
+        ref = next(self.parameters())
+        probs = ref.new_zeros(len(self.POSITION_MODES))
+        resolved = (
+            self.position_mode if self.position_mode in self.POSITION_MODES else "rope"
+        )
+        probs[self.POSITION_MODES.index(resolved)] = 1.0
+        return probs
+
+    def resolve_position_mode(self) -> str:
+        if self.position_searchable:
+            return self.POSITION_MODES[int(self.position_alphas.argmax().item())]
+        return self.position_mode
+
+    def freeze_position_mode(self, position_mode: str) -> None:
+        resolved = str(position_mode).lower()
+        self.position_mode = resolved if resolved in self.POSITION_MODES else "rope"
+        self.position_searchable = False
+        if hasattr(self, "position_alphas"):
+            del self.position_alphas

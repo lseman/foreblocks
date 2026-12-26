@@ -1,4 +1,5 @@
 """Operation pruning policies and bookkeeping for searchable cells."""
+
 from __future__ import annotations
 
 import math
@@ -6,8 +7,10 @@ import re
 import warnings
 from dataclasses import dataclass
 from typing import Any
+
 import torch
 import torch.nn as nn
+
 
 @dataclass
 class OperationPruner:
@@ -55,7 +58,6 @@ class OperationPruner:
         )
         return pruning_stats
 
-
     def _prune_by_probability(self, threshold: float) -> dict[str, Any]:
         """Prune operations based on their probability weights"""
         stats = {"operations_pruned": 0, "operations_kept": 0, "pruned_details": {}}
@@ -91,7 +93,6 @@ class OperationPruner:
 
         return stats
 
-
     def _set_edge_op_logit(self, edge: nn.Module, op_idx: int, value: float) -> bool:
         """Set a single operation logit for both flat and hierarchical MixedOp edges."""
         try:
@@ -115,7 +116,6 @@ class OperationPruner:
             return False
 
         return False
-
 
     def freeze_pruned_operations(
         self,
@@ -160,7 +160,6 @@ class OperationPruner:
                 frozen += 1
 
         return frozen
-
 
     def _prune_by_gradient_magnitude(self, threshold: float) -> dict[str, Any]:
         """Prune operations with consistently low architecture-gradient signal."""
@@ -240,7 +239,6 @@ class OperationPruner:
 
         return stats
 
-
     def _prune_by_entropy(self, threshold: float) -> dict[str, Any]:
         """Prune low-probability ops more aggressively when an edge distribution is confident."""
         stats = {"operations_pruned": 0, "operations_kept": 0, "pruned_details": {}}
@@ -262,10 +260,14 @@ class OperationPruner:
                     confidence = 1.0 - entropy / math.log(len(probabilities))
 
                     adaptive_threshold = threshold * (0.5 + confidence)
-                    top_idx = max(range(len(probabilities)), key=probabilities.__getitem__)
+                    top_idx = max(
+                        range(len(probabilities)), key=probabilities.__getitem__
+                    )
 
                     weak_ops = []
-                    for k, (op_name, p) in enumerate(zip(edge.available_ops, probabilities)):
+                    for k, (op_name, p) in enumerate(
+                        zip(edge.available_ops, probabilities)
+                    ):
                         if (
                             p < adaptive_threshold
                             and op_name != "Identity"
@@ -283,7 +285,6 @@ class OperationPruner:
                     stats["operations_kept"] += len(edge.available_ops) - len(weak_ops)
 
         return stats
-
 
     def _prune_by_performance(self, threshold: float) -> dict[str, Any]:
         """Prune operations using probability and observed loss sensitivity."""
@@ -346,4 +347,3 @@ class OperationPruner:
                     stats["operations_kept"] += len(edge.available_ops) - len(weak_ops)
 
         return stats
-

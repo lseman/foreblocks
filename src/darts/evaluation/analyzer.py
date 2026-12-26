@@ -1,19 +1,16 @@
-import warnings
 from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import seaborn as sns
 import torch
 import torch.nn.functional as F
-from matplotlib.gridspec import GridSpec
 from scipy import stats
 
-warnings.filterwarnings("ignore")
+from .search_plots import SearchPlots
 
 
-class StreamlinedDARTSAnalyzer:
+class StreamlinedDARTSAnalyzer(SearchPlots):
     """
     Streamlined statistical analyzer for DARTS multi-fidelity search results.
     Provides comprehensive analysis with minimal code repetition.
@@ -27,25 +24,32 @@ class StreamlinedDARTSAnalyzer:
         self.trained_candidates = search_results.get("trained_candidates", [])
         self.best_candidate = search_results.get("best_candidate", {})
 
+        self._operations = sorted(
+            {
+                op
+                for c in self.candidates
+                if c.get("success")
+                for op in c.get("selected_ops", [])
+            }
+        )
+        self._top_ids = {c["candidate_id"] for c in self.top_candidates}
+        self._trained_by_id = {
+            t["candidate"]["candidate_id"]: t for t in self.trained_candidates
+        }
         # Core data structures
         self.analysis_df = self._create_analysis_dataframe()
         self.patterns = self._analyze_all_patterns()
 
     def _create_analysis_dataframe(self) -> pd.DataFrame:
         """Create comprehensive dataframe with all architectural information"""
-        data = []
-
-        for candidate in self.candidates:
-            if not candidate.get("success", False):
-                continue
-
-            row = self._extract_candidate_features(candidate)
-            print(
-                f"Extracted features for candidate {candidate['candidate_id']}: {row}"
-            )
-            data.append(row)
-
-        return pd.DataFrame(data)
+        rows = [
+            self._extract_candidate_features(c)
+            for c in self.candidates
+            if c.get("success")
+        ]
+        if not rows:
+            raise ValueError("Analysis requires at least one successful candidate")
+        return pd.DataFrame(rows)
 
     def _extract_candidate_features(self, candidate: dict) -> dict:
         """Extract all features from a single candidate"""
@@ -75,43 +79,17 @@ class StreamlinedDARTSAnalyzer:
 
     def _add_zcm_features(self, candidate: dict, row: dict):
         """Add zero-cost metrics to row"""
-        metrics = candidate.get("metrics", {})
-        print(
-            f"Processing candidate {candidate['candidate_id']} with metrics: {metrics}"
-        )
-        for metric_name, value in metrics.items():
-            print(f"Adding metric {metric_name} with value {value} to row")
+        metrics = candidate.get("metrics") or {}
+        for group in (metrics, metrics.get("metrics")):
+            if isinstance(group, dict):
+                for name, value in group.items():
+                    if isinstance(value, (int, float, np.number)):
+                        row[f"zcm_{name}"] = value
 
-            if isinstance(value, (int, float)):
-                row[f"zcm_{metric_name}"] = value
-
-            if metric_name == "metrics":
-                for sub_metric, sub_value in value.items():
-                    if isinstance(sub_value, (int, float)):
-                        row[f"zcm_{sub_metric}"] = sub_value
-
-        print(
-            f"Added zero-cost metrics for candidate {candidate['candidate_id']}: {row}"
-        )
-
-    def _add_operation_features(self, candidate: dict, row: dict):
-        """Add operation presence features to row"""
-        selected_ops = candidate.get("selected_ops", [])
-        all_ops = [
-            "Identity",
-            "TimeConv",
-            "GRN",
-            "Wavelet",
-            "Fourier",
-            "TCN",
-            "ResidualMLP",
-            "ConvMixer",
-            "MultiScaleConv",
-            "PyramidConv",
-        ]
-
-        for op in all_ops:
-            row[f"op_{op}"] = 1 if op in selected_ops else 0
+    def _add_operation_features(self, candidate, row):
+        selected = set(candidate.get("selected_ops", []))
+        for op in self._operations:
+            row[f"op_{op}"] = int(op in selected)
 
     def _add_encoder_decoder_features(self, candidate: dict, row: dict):
         """Add encoder/decoder features to row"""
@@ -217,15 +195,9 @@ class StreamlinedDARTSAnalyzer:
 
     def _add_training_status(self, candidate: dict, row: dict):
         """Add training status and results"""
-        # Check if in top candidates
-        row["is_top_candidate"] = any(
-            tc["candidate_id"] == candidate["candidate_id"]
-            for tc in self.top_candidates
-        )
-
-        # Find trained info
-        trained_info = self._find_trained_info(candidate["candidate_id"])
-
+        candidate_id = candidate["candidate_id"]
+        row["is_top_candidate"] = candidate_id in self._top_ids
+        trained_info = self._trained_by_id.get(candidate_id)
         if trained_info:
             row["was_trained"] = True
             row["val_loss"] = trained_info["val_loss"]
@@ -235,13 +207,6 @@ class StreamlinedDARTSAnalyzer:
             row["was_trained"] = False
             row["val_loss"] = np.nan
             row["is_best"] = False
-
-    def _find_trained_info(self, candidate_id: str) -> dict | None:
-        """Find training information for a candidate"""
-        for tc in self.trained_candidates:
-            if tc["candidate"]["candidate_id"] == candidate_id:
-                return tc
-        return None
 
     def _add_final_architecture_info(self, trained_info: dict, row: dict):
         """Add final architecture choices from trained models"""
@@ -498,16 +463,16 @@ class StreamlinedDARTSAnalyzer:
         arch_features = ["num_operations", "hidden_dim", "num_cells", "num_nodes"] + [
             col
             for col in numeric_cols
-            if any(
-                prefix in col for prefix in ["op_", "encoder", "decoder", "attention"]
+            if not col.startswith("zcm_")
+            and (
+                col.startswith("op_")
+                or any(prefix in col for prefix in ("encoder", "decoder", "attention"))
             )
         ]
 
         performance_metrics = ["zero_cost_score"] + [
             col for col in numeric_cols if col.startswith("zcm_")
         ]
-
-        print("Performance metrics:", performance_metrics)
 
         if "val_loss" in numeric_cols and not self.analysis_df["val_loss"].isna().all():
             performance_metrics.append("val_loss")
@@ -521,7 +486,7 @@ class StreamlinedDARTSAnalyzer:
                     and perf_metric in self.analysis_df.columns
                 ):
                     clean_data = self.analysis_df[[arch_feat, perf_metric]].dropna()
-                    if len(clean_data) > 1 and clean_data[arch_feat].var() > 0:
+                    if len(clean_data) > 1 and clean_data.nunique().min() > 1:
                         corr, p_value = stats.pearsonr(
                             clean_data[arch_feat], clean_data[perf_metric]
                         )
@@ -536,627 +501,17 @@ class StreamlinedDARTSAnalyzer:
                             }
                         )
 
-        return pd.DataFrame(corr_data)
-
-    def plot_encoder_decoder_analysis(
-        self, figsize: tuple[int, int] = (12, 6)
-    ) -> plt.Figure:
-        """Create focused encoder/decoder/attention analysis plot"""
-        fig, axes = plt.subplots(1, 3, figsize=figsize)
-        fig.suptitle(
-            "Encoder/Decoder/Attention Architecture Analysis",
-            fontsize=16,
-            fontweight="bold",
+        return pd.DataFrame(
+            corr_data,
+            columns=[
+                "architectural_feature",
+                "performance_metric",
+                "correlation",
+                "p_value",
+                "significant",
+                "sample_size",
+            ],
         )
-
-        # Row 1: Component selection patterns
-        self._plot_encoder_analysis(axes[0])
-        self._plot_decoder_analysis(axes[1])
-        self._plot_attention_analysis(axes[2])
-
-        # Row 2: Final selections for trained models
-        # self._plot_final_encoder_choices(axes[1, 0])
-        # self._plot_final_decoder_choices(axes[1, 1])
-        # self._plot_final_attention_choices(axes[1, 2])
-
-        plt.tight_layout()
-        return fig
-
-    def plot_operation_analysis(
-        self, figsize: tuple[int, int] = (16, 10)
-    ) -> plt.Figure:
-        """Create focused operation/block analysis plot with a centered plot on second row"""
-        fig = plt.figure(figsize=figsize)
-        fig.suptitle("Operation and Block Analysis", fontsize=16, fontweight="bold")
-
-        # Use 2 rows, 4 columns for flexible layout
-        gs = GridSpec(2, 4, figure=fig)
-
-        # Top row: two full-width plots
-        ax1 = fig.add_subplot(gs[0, 0:2])
-        ax2 = fig.add_subplot(gs[0, 2:4])
-
-        # Bottom row: centered half-width (middle 2 columns out of 4)
-        ax3 = fig.add_subplot(gs[1, 1:3])
-
-        # Fill the axes
-        self._plot_operation_frequencies(ax1)
-        self._plot_operation_performance_impact(ax2)
-        self._plot_architecture_complexity(ax3)
-
-        plt.tight_layout(rect=[0, 0, 1, 0.96])  # Leave space for suptitle
-        return fig
-
-    def plot_correlation_analysis(
-        self, figsize: tuple[int, int] = (14, 8)
-    ) -> plt.Figure:
-        """Create focused correlation analysis plot"""
-        fig, axes = plt.subplots(1, 2, figsize=figsize)
-        fig.suptitle(
-            "Architecture-Performance Correlation Analysis",
-            fontsize=16,
-            fontweight="bold",
-        )
-
-        # Correlation heatmap
-        self._plot_correlation_heatmap(axes[0])
-
-        # Top correlations bar chart
-        self._plot_top_correlations(axes[1])
-
-        plt.tight_layout()
-        return fig
-
-    def plot_performance_analysis(
-        self, figsize: tuple[int, int] = (16, 8)
-    ) -> plt.Figure:
-        """Create focused performance analysis plot"""
-        fig, axes = plt.subplots(1, 2, figsize=figsize)
-        fig.suptitle("Performance Analysis", fontsize=16, fontweight="bold")
-
-        # Performance distributions
-        self._plot_performance_distributions(axes[0])
-
-        # Training success analysis
-        self._plot_training_success_analysis(axes[1])
-
-        plt.tight_layout()
-        return fig
-
-    def _plot_encoder_analysis(self, ax):
-        """Plot encoder selection patterns"""
-        encoder_data = self.patterns["component_analysis"].get("encoder", {})
-
-        if not encoder_data:
-            ax.text(
-                0.5,
-                0.5,
-                "No Encoder Data",
-                ha="center",
-                va="center",
-                transform=ax.transAxes,
-            )
-            ax.set_title("Encoder Selection Patterns")
-            return
-
-        encoders = list(encoder_data.keys())
-        overall_counts = [encoder_data[enc]["overall"] for enc in encoders]
-        top_counts = [encoder_data[enc]["top_candidates"] for enc in encoders]
-        trained_counts = [encoder_data[enc]["trained"] for enc in encoders]
-        [encoder_data[enc]["avg_weight"] for enc in encoders]
-
-        x = np.arange(len(encoders))
-        width = 0.25
-
-        ax.bar(
-            x - width,
-            overall_counts,
-            width,
-            label="All Candidates",
-            alpha=0.8,
-            color="skyblue",
-        )
-        ax.bar(x, top_counts, width, label="Top Candidates", alpha=0.8, color="orange")
-        ax.bar(
-            x + width,
-            trained_counts,
-            width,
-            label="Trained",
-            alpha=0.8,
-            color="lightgreen",
-        )
-
-        # Add weight information
-        # for i, (bar, weight) in enumerate(zip(bars1, avg_weights)):
-        #     if weight > 0:
-        #         ax.text(bar.get_x() + bar.get_width()/2, bar.get_height() + 0.1,
-        #                f'α:{weight:.2f}', ha='center', va='bottom', fontsize=8, rotation=90)
-
-        ax.set_title("Encoder Selection Patterns")
-        ax.set_xlabel("Encoder Types")
-        ax.set_ylabel("Count")
-        ax.set_xticks(x)
-        ax.set_xticklabels(
-            [enc.replace("Encoder", "") for enc in encoders], rotation=45, ha="right"
-        )
-        ax.legend()
-        ax.grid(True, alpha=0.3)
-
-    def _plot_decoder_analysis(self, ax):
-        """Plot decoder selection patterns"""
-        decoder_data = self.patterns["component_analysis"].get("decoder", {})
-
-        if not decoder_data:
-            ax.text(
-                0.5,
-                0.5,
-                "No Decoder Data",
-                ha="center",
-                va="center",
-                transform=ax.transAxes,
-            )
-            ax.set_title("Decoder Selection Patterns")
-            return
-
-        decoders = list(decoder_data.keys())
-        overall_counts = [decoder_data[dec]["overall"] for dec in decoders]
-        top_counts = [decoder_data[dec]["top_candidates"] for dec in decoders]
-        trained_counts = [decoder_data[dec]["trained"] for dec in decoders]
-        [decoder_data[dec]["avg_weight"] for dec in decoders]
-
-        x = np.arange(len(decoders))
-        width = 0.25
-
-        ax.bar(
-            x - width,
-            overall_counts,
-            width,
-            label="All Candidates",
-            alpha=0.8,
-            color="lightcoral",
-        )
-        ax.bar(x, top_counts, width, label="Top Candidates", alpha=0.8, color="gold")
-        ax.bar(
-            x + width,
-            trained_counts,
-            width,
-            label="Trained",
-            alpha=0.8,
-            color="lightseagreen",
-        )
-
-        # Add weight information
-        # for i, (bar, weight) in enumerate(zip(bars1, avg_weights)):
-        #     if weight > 0:
-        #         ax.text(bar.get_x() + bar.get_width()/2, bar.get_height() + 0.1,
-        #                f'α:{weight:.2f}', ha='center', va='bottom', fontsize=8, rotation=90)
-
-        ax.set_title("Decoder Selection Patterns")
-        ax.set_xlabel("Decoder Types")
-        ax.set_ylabel("Count")
-        ax.set_xticks(x)
-        ax.set_xticklabels(
-            [dec.replace("Decoder", "") for dec in decoders], rotation=45, ha="right"
-        )
-        ax.legend()
-        ax.grid(True, alpha=0.3)
-
-    def _plot_attention_analysis(self, ax):
-        """Plot attention usage analysis"""
-        attention_data = self.patterns["attention_analysis"]
-
-        if not attention_data or "attention_choices" not in attention_data:
-            # Fallback to simple usage statistics
-            if attention_data:
-                categories = ["Uses Attention", "No Attention"]
-                usage_counts = [
-                    attention_data.get("overall_usage", 0),
-                    len(self.analysis_df) - attention_data.get("overall_usage", 0),
-                ]
-                colors = ["#4ECDC4", "#FF6B6B"]
-                wedges, texts, autotexts = ax.pie(
-                    usage_counts,
-                    labels=categories,
-                    autopct="%1.1f%%",
-                    colors=colors,
-                    startangle=90,
-                )
-                for autotext in autotexts:
-                    autotext.set_color("white")
-                    autotext.set_fontweight("bold")
-                ax.set_title("Attention Usage")
-            else:
-                ax.text(
-                    0.5,
-                    0.5,
-                    "No Attention Data",
-                    ha="center",
-                    va="center",
-                    transform=ax.transAxes,
-                )
-                ax.set_title("Attention Usage")
-            return
-
-        choices = attention_data["attention_choices"]
-        labels = list(choices.keys())
-        sizes = list(choices.values())
-
-        colors = ["#FF6B6B", "#4ECDC4", "#45B7D1", "#96CEB4", "#FFEAA7"]
-        wedges, texts, autotexts = ax.pie(
-            sizes,
-            labels=labels,
-            autopct="%1.1f%%",
-            colors=colors[: len(labels)],
-            startangle=90,
-        )
-
-        for autotext in autotexts:
-            autotext.set_color("white")
-            autotext.set_fontweight("bold")
-
-        ax.set_title("Attention Bridge Selection")
-
-    def _plot_final_encoder_choices(self, ax):
-        """Plot final encoder choices for trained models"""
-        final_data = self.patterns["final_analysis"]
-
-        if "final_encoders" not in final_data:
-            ax.text(
-                0.5,
-                0.5,
-                "No Final Encoder Data",
-                ha="center",
-                va="center",
-                transform=ax.transAxes,
-            )
-            ax.set_title("Final Encoder Choices")
-            return
-
-        encoders = final_data["final_encoders"]
-        encoder_weights = final_data.get("final_encoder_weights", {})
-
-        encoder_names = list(encoders.keys())
-        encoder_counts = list(encoders.values())
-        [encoder_weights.get(name, 0) for name in encoder_names]
-
-        ax.bar(range(len(encoder_names)), encoder_counts, alpha=0.8, color="lightblue")
-
-        # Add weight information
-        # for i, (bar, weight, name) in enumerate(zip(bars, weights, encoder_names)):
-        #     ax.text(bar.get_x() + bar.get_width()/2, bar.get_height() + 0.05,
-        #            f'{encoders[name]}\nα:{weight:.3f}',
-        #            ha='center', va='bottom', fontweight='bold', fontsize=9)
-
-        ax.set_title("Final Encoder Choices (Trained Models)")
-        ax.set_xlabel("Encoder Types")
-        ax.set_ylabel("Count")
-        ax.set_xticks(range(len(encoder_names)))
-        ax.set_xticklabels(
-            [name.replace("Encoder", "") for name in encoder_names],
-            rotation=45,
-            ha="right",
-        )
-        ax.grid(True, alpha=0.3)
-
-    def _plot_final_decoder_choices(self, ax):
-        """Plot final decoder/RNN choices for trained models"""
-        final_data = self.patterns["final_analysis"]
-
-        # Prefer RNN types if available, otherwise use decoder types
-        if "final_rnn_types" in final_data:
-            choices = final_data["final_rnn_types"]
-            title = "Final RNN Type Choices (Trained Models)"
-            xlabel = "RNN Types"
-        elif "final_decoders" in final_data:
-            choices = final_data["final_decoders"]
-            title = "Final Decoder Choices (Trained Models)"
-            xlabel = "Decoder Types"
-        else:
-            ax.text(
-                0.5,
-                0.5,
-                "No Final Decoder Data",
-                ha="center",
-                va="center",
-                transform=ax.transAxes,
-            )
-            ax.set_title("Final Decoder/RNN Choices")
-            return
-
-        choice_names = list(choices.keys())
-        choice_counts = list(choices.values())
-
-        bars = ax.bar(
-            range(len(choice_names)), choice_counts, alpha=0.8, color="lightcoral"
-        )
-
-        # Add count labels
-        for bar, count in zip(bars, choice_counts):
-            ax.text(
-                bar.get_x() + bar.get_width() / 2,
-                bar.get_height() + 0.05,
-                str(count),
-                ha="center",
-                va="bottom",
-                fontweight="bold",
-            )
-
-        ax.set_title(title)
-        ax.set_xlabel(xlabel)
-        ax.set_ylabel("Count")
-        ax.set_xticks(range(len(choice_names)))
-        ax.set_xticklabels(
-            [name.replace("Decoder", "") for name in choice_names],
-            rotation=45,
-            ha="right",
-        )
-        ax.grid(True, alpha=0.3)
-
-    def _plot_final_attention_choices(self, ax):
-        """Plot final attention choices for trained models"""
-        final_data = self.patterns["final_analysis"]
-
-        if "final_attention_choices" not in final_data:
-            # Show simple usage rate if available
-            if "final_attention_rate" in final_data:
-                rate = final_data["final_attention_rate"] * 100
-                categories = ["Uses Attention", "No Attention"]
-                sizes = [rate, 100 - rate]
-                colors = ["#4ECDC4", "#FF6B6B"]
-
-                wedges, texts, autotexts = ax.pie(
-                    sizes,
-                    labels=categories,
-                    autopct="%1.1f%%",
-                    colors=colors,
-                    startangle=90,
-                )
-                for autotext in autotexts:
-                    autotext.set_color("white")
-                    autotext.set_fontweight("bold")
-                ax.set_title("Final Attention Usage (Trained)")
-            else:
-                ax.text(
-                    0.5,
-                    0.5,
-                    "No Final Attention Data",
-                    ha="center",
-                    va="center",
-                    transform=ax.transAxes,
-                )
-                ax.set_title("Final Attention Choices")
-            return
-
-        choices = final_data["final_attention_choices"]
-        choice_names = list(choices.keys())
-        choice_counts = list(choices.values())
-
-        colors = ["#FF6B6B", "#4ECDC4", "#45B7D1", "#96CEB4"]
-        wedges, texts, autotexts = ax.pie(
-            choice_counts,
-            labels=choice_names,
-            autopct="%1.1f%%",
-            colors=colors[: len(choice_names)],
-            startangle=90,
-        )
-
-        for autotext in autotexts:
-            autotext.set_color("white")
-            autotext.set_fontweight("bold")
-
-        ax.set_title("Final Attention Choices (Trained)")
-
-    def _plot_operation_frequencies(self, ax):
-        """Plot operation frequency analysis"""
-        op_data = self.patterns["operation_analysis"]
-
-        operations = list(op_data["overall"].keys())
-        overall_freq = [op_data["overall"][op] for op in operations]
-        trained_freq = [op_data["trained_candidates"][op] for op in operations]
-
-        x = np.arange(len(operations))
-        width = 0.35
-
-        ax.bar(
-            x - width / 2,
-            overall_freq,
-            width,
-            label="All Candidates",
-            alpha=0.7,
-            color="lightblue",
-        )
-        ax.bar(
-            x + width / 2,
-            trained_freq,
-            width,
-            label="Trained Models",
-            alpha=0.7,
-            color="orange",
-        )
-
-        ax.set_title("Operation Usage Frequency")
-        ax.set_xlabel("Operations")
-        ax.set_ylabel("Frequency")
-        ax.set_xticks(x)
-        ax.set_xticklabels(operations, rotation=45, ha="right")
-        ax.legend()
-        ax.grid(True, alpha=0.3)
-
-    def _plot_operation_performance_impact(self, ax):
-        """Plot performance impact of each operation"""
-        op_columns = [col for col in self.analysis_df.columns if col.startswith("op_")]
-        operations = [col.replace("op_", "") for col in op_columns]
-
-        impacts = []
-        p_values = []
-
-        for op_col in op_columns:
-            has_op = self.analysis_df[op_col] == 1
-            no_op = self.analysis_df[op_col] == 0
-
-            if len(self.analysis_df[has_op]) > 0 and len(self.analysis_df[no_op]) > 0:
-                with_op_score = self.analysis_df[has_op]["zero_cost_score"].mean()
-                without_op_score = self.analysis_df[no_op]["zero_cost_score"].mean()
-                impact = with_op_score - without_op_score
-
-                _, p_value = stats.ttest_ind(
-                    self.analysis_df[has_op]["zero_cost_score"].dropna(),
-                    self.analysis_df[no_op]["zero_cost_score"].dropna(),
-                )
-                impacts.append(impact)
-                p_values.append(p_value)
-            else:
-                impacts.append(0)
-                p_values.append(1.0)
-
-        # Color bars by significance
-        colors = ["red" if p < 0.05 else "lightblue" for p in p_values]
-
-        ax.bar(range(len(operations)), impacts, color=colors, alpha=0.7)
-        ax.axhline(y=0, color="black", linestyle="-", alpha=0.3)
-
-        ax.set_title("Operation Performance Impact\n(Red = Significant, p < 0.05)")
-        ax.set_xlabel("Operations")
-        ax.set_ylabel("Performance Impact")
-        ax.set_xticks(range(len(operations)))
-        ax.set_xticklabels(operations, rotation=45, ha="right")
-        ax.grid(True, alpha=0.3)
-
-    def _plot_architecture_complexity(self, ax):
-        """Plot architecture complexity analysis"""
-        if "num_operations" not in self.analysis_df.columns:
-            ax.text(
-                0.5,
-                0.5,
-                "No Complexity Data",
-                ha="center",
-                va="center",
-                transform=ax.transAxes,
-            )
-            ax.set_title("Architecture Complexity")
-            return
-
-        # Bin by number of operations
-        complexity_bins = self.analysis_df["num_operations"].value_counts().sort_index()
-
-        bars = ax.bar(
-            complexity_bins.index, complexity_bins.values, alpha=0.7, color="lightgreen"
-        )
-
-        # Add count labels
-        for bar, count in zip(bars, complexity_bins.values):
-            ax.text(
-                bar.get_x() + bar.get_width() / 2,
-                bar.get_height() + 0.1,
-                str(count),
-                ha="center",
-                va="bottom",
-                fontweight="bold",
-            )
-
-        ax.set_title("Architecture Complexity Distribution")
-        ax.set_xlabel("Number of Operations")
-        ax.set_ylabel("Count")
-        ax.grid(True, alpha=0.3)
-
-    def _plot_operation_success_rates(self, ax):
-        """Plot success rates (training rate) for each operation"""
-        op_data = self.patterns["operation_analysis"]
-
-        operations = list(op_data["overall"].keys())
-        success_rates = []
-
-        for op in operations:
-            overall = op_data["overall"][op]
-            trained = op_data["trained_candidates"][op]
-            rate = trained / overall if overall > 0 else 0
-            success_rates.append(rate * 100)
-
-        bars = ax.bar(
-            range(len(operations)), success_rates, alpha=0.7, color="mediumpurple"
-        )
-
-        # Add percentage labels
-        for bar, rate in zip(bars, success_rates):
-            ax.text(
-                bar.get_x() + bar.get_width() / 2,
-                bar.get_height() + 1,
-                f"{rate:.1f}%",
-                ha="center",
-                va="bottom",
-                fontweight="bold",
-            )
-
-        ax.set_title("Operation Training Success Rates")
-        ax.set_xlabel("Operations")
-        ax.set_ylabel("Success Rate (%)")
-        ax.set_xticks(range(len(operations)))
-        ax.set_xticklabels(operations, rotation=45, ha="right")
-        ax.grid(True, alpha=0.3)
-        ax.set_ylim(0, max(success_rates) * 1.1 if success_rates else 100)
-
-
-
-
-    def _plot_correlation_heatmap(self, ax):
-        """Plot correlation heatmap"""
-        corr_df = self.analyze_correlations()
-
-        if corr_df.empty:
-            ax.text(
-                0.5,
-                0.5,
-                "No Correlation Data",
-                ha="center",
-                va="center",
-                transform=ax.transAxes,
-            )
-            return
-
-        # Create pivot table for heatmap
-        heatmap_data = corr_df.pivot(
-            index="architectural_feature",
-            columns="performance_metric",
-            values="correlation",
-        )
-
-        # Create heatmap
-        im = ax.imshow(
-            heatmap_data.values,
-            cmap="RdBu_r",
-            aspect="auto",
-            vmin=-1,
-            vmax=1,
-            interpolation="nearest",
-        )
-
-        # Set labels
-        ax.set_xticks(range(len(heatmap_data.columns)))
-        ax.set_yticks(range(len(heatmap_data.index)))
-        ax.set_xticklabels(heatmap_data.columns, rotation=45, ha="right")
-        ax.set_yticklabels(heatmap_data.index)
-
-        # Add correlation values
-        for i in range(len(heatmap_data.index)):
-            for j in range(len(heatmap_data.columns)):
-                if not pd.isna(heatmap_data.iloc[i, j]):
-                    corr_val = heatmap_data.iloc[i, j]
-                    text_color = "white" if abs(corr_val) > 0.6 else "black"
-                    ax.text(
-                        j,
-                        i,
-                        f"{corr_val:.2f}",
-                        ha="center",
-                        va="center",
-                        color=text_color,
-                        fontweight="bold",
-                    )
-
-        ax.set_title("Architecture-Performance Correlations")
-
-        # Add colorbar
-        cbar = plt.colorbar(im, ax=ax, shrink=0.6)
-        cbar.set_label("Correlation Coefficient")
 
     def generate_insights_report(self) -> str:
         """Generate comprehensive insights report"""
@@ -1250,351 +605,6 @@ class StreamlinedDARTSAnalyzer:
         report.append("\n" + "=" * 80)
         return "\n".join(report)
 
-    def _plot_top_correlations(self, ax):
-        """Plot top correlations as bar chart"""
-        corr_df = self.analyze_correlations()
-
-        if corr_df.empty:
-            ax.text(
-                0.5,
-                0.5,
-                "No Correlation Data",
-                ha="center",
-                va="center",
-                transform=ax.transAxes,
-            )
-            ax.set_title("Top Correlations")
-            return
-
-        # Get top correlations by absolute value
-        top_corr = corr_df.loc[corr_df["correlation"].abs().nlargest(10).index]
-
-        if top_corr.empty:
-            ax.text(
-                0.5,
-                0.5,
-                "No Strong Correlations",
-                ha="center",
-                va="center",
-                transform=ax.transAxes,
-            )
-            ax.set_title("Top Correlations")
-            return
-
-        # Create labels and colors
-        labels = [
-            (
-                f"{row['architectural_feature'][:15]}..."
-                if len(row["architectural_feature"]) > 15
-                else row["architectural_feature"]
-            )
-            for _, row in top_corr.iterrows()
-        ]
-        correlations = top_corr["correlation"].values
-        colors = ["red" if corr < 0 else "blue" for corr in correlations]
-
-        bars = ax.barh(range(len(labels)), correlations, color=colors, alpha=0.7)
-
-        # Add correlation values on bars
-        for i, (bar, corr) in enumerate(zip(bars, correlations)):
-            ax.text(
-                bar.get_width() + 0.01 if corr > 0 else bar.get_width() - 0.01,
-                bar.get_y() + bar.get_height() / 2,
-                f"{corr:.3f}",
-                ha="left" if corr > 0 else "right",
-                va="center",
-                fontweight="bold",
-            )
-
-        ax.set_title("Top Architecture-Performance Correlations")
-        ax.set_xlabel("Correlation Coefficient")
-        ax.set_yticks(range(len(labels)))
-        ax.set_yticklabels(labels)
-        ax.axvline(x=0, color="black", linestyle="-", alpha=0.3)
-        ax.grid(True, alpha=0.3)
-
-    def _plot_performance_distributions(self, ax):
-        """Plot performance metric distributions"""
-        if "zero_cost_score" not in self.analysis_df.columns:
-            ax.text(
-                0.5,
-                0.5,
-                "No Performance Data",
-                ha="center",
-                va="center",
-                transform=ax.transAxes,
-            )
-            ax.set_title("Performance Distributions")
-            return
-
-        # Plot distributions for different groups
-        all_scores = self.analysis_df["zero_cost_score"].dropna()
-        top_scores = self.analysis_df[self.analysis_df["is_top_candidate"]][
-            "zero_cost_score"
-        ].dropna()
-        trained_scores = self.analysis_df[self.analysis_df["was_trained"]][
-            "zero_cost_score"
-        ].dropna()
-
-        ax.hist(
-            all_scores, bins=20, alpha=0.5, label="All Candidates", color="lightblue"
-        )
-        if not top_scores.empty:
-            ax.hist(
-                top_scores, bins=15, alpha=0.7, label="Top Candidates", color="orange"
-            )
-        if not trained_scores.empty:
-            ax.hist(
-                trained_scores,
-                bins=10,
-                alpha=0.8,
-                label="Trained Models",
-                color="green",
-            )
-
-        ax.set_title("Zero-Cost Score Distributions")
-        ax.set_xlabel("Zero-Cost Score")
-        ax.set_ylabel("Frequency")
-        ax.legend()
-        ax.grid(True, alpha=0.3)
-
-    def _plot_training_success_analysis(self, ax):
-        """Plot training success analysis"""
-        # Calculate success rates by score quartiles
-        if "zero_cost_score" not in self.analysis_df.columns:
-            ax.text(
-                0.5,
-                0.5,
-                "No Score Data",
-                ha="center",
-                va="center",
-                transform=ax.transAxes,
-            )
-            ax.set_title("Training Success Analysis")
-            return
-
-        # Create quartiles
-        quartiles = pd.qcut(
-            self.analysis_df["zero_cost_score"], q=4, labels=["Q1", "Q2", "Q3", "Q4"]
-        )
-
-        success_rates = []
-        quartile_labels = []
-
-        for quartile in ["Q1", "Q2", "Q3", "Q4"]:
-            mask = quartiles == quartile
-            total = mask.sum()
-            trained = self.analysis_df[mask]["was_trained"].sum()
-            success_rate = trained / total * 100 if total > 0 else 0
-
-            success_rates.append(success_rate)
-            quartile_labels.append(f"{quartile}\n(n={total})")
-
-        bars = ax.bar(
-            range(len(quartile_labels)), success_rates, alpha=0.7, color="lightcoral"
-        )
-
-        # Add percentage labels
-        for bar, rate in zip(bars, success_rates):
-            ax.text(
-                bar.get_x() + bar.get_width() / 2,
-                bar.get_height() + 1,
-                f"{rate:.1f}%",
-                ha="center",
-                va="bottom",
-                fontweight="bold",
-            )
-
-        ax.set_title("Training Success Rate by Score Quartile")
-        ax.set_xlabel("Score Quartiles")
-        ax.set_ylabel("Training Success Rate (%)")
-        ax.set_xticks(range(len(quartile_labels)))
-        ax.set_xticklabels(quartile_labels)
-        ax.grid(True, alpha=0.3)
-        ax.set_ylim(0, max(success_rates) * 1.2 if success_rates else 100)
-
-    def plot_architecture_space_exploration(
-        self, figsize: tuple[int, int] = (14, 6)
-    ) -> plt.Figure:
-        """Visualize the exploration of architectural space"""
-        fig, axes = plt.subplots(1, 2, figsize=figsize)
-
-        # 1. Hidden dimension vs performance
-        scatter_data = self.analysis_df.dropna(subset=["zero_cost_score"])
-
-        scatter = axes[0].scatter(
-            scatter_data["hidden_dim"],
-            scatter_data["zero_cost_score"],
-            c=scatter_data["num_operations"],
-            s=scatter_data["num_cells"] * 50,
-            alpha=0.6,
-            cmap="viridis",
-        )
-
-        axes[0].set_xlabel("Hidden Dimension")
-        axes[0].set_ylabel("Zero-Cost Score")
-        axes[0].set_title(
-            "Architecture Space Exploration\n(Size=Cells, Color=Operations)"
-        )
-        axes[0].grid(True, alpha=0.3)
-
-        # Add colorbar
-        cbar = plt.colorbar(scatter, ax=axes[0])
-        cbar.set_label("Number of Operations")
-
-        # Highlight top candidates
-        if len(self.analysis_df[self.analysis_df["is_top_candidate"]]) > 0:
-            top_data = self.analysis_df[self.analysis_df["is_top_candidate"]]
-            axes[0].scatter(
-                top_data["hidden_dim"],
-                top_data["zero_cost_score"],
-                s=100,
-                facecolors="none",
-                edgecolors="red",
-                linewidth=2,
-                label="Top Candidates",
-            )
-            axes[0].legend()
-
-        # 2. Performance distribution by architecture configuration
-        config_performance = {}
-        for _, row in self.analysis_df.iterrows():
-            config = f"{row['num_cells']}C-{row['num_nodes']}N"
-            if config not in config_performance:
-                config_performance[config] = []
-            config_performance[config].append(row["zero_cost_score"])
-
-        configs = list(config_performance.keys())
-        scores = [config_performance[config] for config in configs]
-
-        bp = axes[1].boxplot(scores, labels=configs, patch_artist=True)
-
-        # Color the boxes
-        colors = plt.cm.Set3(np.linspace(0, 1, len(bp["boxes"])))
-        for patch, color in zip(bp["boxes"], colors):
-            patch.set_facecolor(color)
-            patch.set_alpha(0.7)
-
-        axes[1].set_xlabel("Architecture Configuration (Cells-Nodes)")
-        axes[1].set_ylabel("Zero-Cost Score")
-        axes[1].set_title("Performance Distribution by Architecture")
-        axes[1].grid(True, alpha=0.3)
-        axes[1].tick_params(axis="x", rotation=45)
-
-        plt.tight_layout()
-        return fig
-
-    def plot_metric_architecture_correlations(
-        self, method: str = "pearson", figsize=(16, 10)
-    ) -> plt.Figure:
-        """
-        Plot heatmap of correlations between zero-cost metrics and architectural features.
-
-        Args:
-            method: 'pearson' or 'spearman'
-        """
-        from scipy.stats import spearmanr
-
-        df = self.analysis_df.copy()
-
-        # Identify features and metrics
-        metrics_cols = [col for col in df.columns if col.startswith("zcm_")]
-        arch_cols = [
-            col
-            for col in df.columns
-            if col in ["num_operations", "hidden_dim", "num_cells", "num_nodes"]
-            or col.startswith("op_")
-        ]
-
-        df = df[metrics_cols + arch_cols].dropna()
-        corr_matrix = pd.DataFrame(index=metrics_cols, columns=arch_cols)
-
-        # Compute correlations
-        for metric in metrics_cols:
-            for feat in arch_cols:
-                if method == "pearson":
-                    corr, _ = stats.pearsonr(df[metric], df[feat])
-                else:
-                    corr, _ = spearmanr(df[metric], df[feat])
-                corr_matrix.at[metric, feat] = corr
-
-        corr_matrix = corr_matrix.astype(float)
-
-        # Plot
-        fig, ax = plt.subplots(figsize=figsize)
-        sns.heatmap(
-            corr_matrix,
-            cmap="coolwarm",
-            center=0,
-            annot=True,
-            fmt=".2f",
-            linewidths=0.5,
-            cbar_kws={"label": f"{method.title()} Correlation"},
-            ax=ax,
-        )
-        ax.set_title(
-            f"{method.title()} Correlation: Zero-Cost Metrics vs Architectural Features",
-            fontsize=14,
-        )
-        plt.xticks(rotation=45, ha="right")
-        plt.yticks(rotation=0)
-        plt.tight_layout()
-        return fig
-
-    def plot_architecture_configurations(
-        self, top_k: int = 20, figsize: tuple[int, int] = (10, 6)
-    ) -> plt.Figure:
-        """
-        Plot the frequency of combined architecture configurations like '2C-3N-128H'.
-
-        Args:
-            top_k: Number of most frequent configurations to show
-            figsize: Size of the output figure
-        """
-        if not all(
-            col in self.analysis_df.columns
-            for col in ["num_cells", "num_nodes", "hidden_dim"]
-        ):
-            fig, ax = plt.subplots(figsize=figsize)
-            ax.text(
-                0.5,
-                0.5,
-                "Missing columns in data",
-                ha="center",
-                va="center",
-                transform=ax.transAxes,
-            )
-            ax.set_title("Architecture Configuration Frequencies")
-            return fig
-
-        # Generate combined configuration label
-        self.analysis_df["arch_config"] = self.analysis_df.apply(
-            lambda row: f"{row['num_cells']}C-{row['num_nodes']}N-{row['hidden_dim']}H",
-            axis=1,
-        )
-
-        # Count frequencies
-        config_counts = (
-            self.analysis_df["arch_config"]
-            .value_counts()
-            .sort_values(ascending=True)
-            .tail(top_k)
-        )
-
-        # Create figure
-        fig, ax = plt.subplots(figsize=figsize)
-        sns.barplot(
-            x=config_counts.values, y=config_counts.index, palette="Purples_d", ax=ax
-        )
-
-        ax.set_title("Top Architecture Configurations", fontsize=14, fontweight="bold")
-        ax.set_xlabel("Frequency")
-        ax.set_ylabel("Architecture Config")
-        ax.grid(True, axis="x", alpha=0.3)
-
-        plt.tight_layout()
-        return fig
-
 
 def analyze_darts_search(
     search_results: dict[str, Any], save_plots: bool = True, plot_dir: str = "./plots/"
@@ -1620,48 +630,22 @@ def analyze_darts_search(
 
     print("🔍 Analyzing DARTS search results...")
 
-    # Create focused analysis plots
-    print("🏗️ Creating encoder/decoder/attention analysis...")
-    fig1 = analyzer.plot_encoder_decoder_analysis()
-
-    print("📊 Creating operation/block analysis...")
-    fig2 = analyzer.plot_operation_analysis()
-
-    # print("🔗 Creating correlation analysis...")
-    # fig3 = analyzer.plot_correlation_analysis()
-
-    print("📈 Creating performance analysis...")
-    fig4 = analyzer.plot_performance_analysis()
-
-    fig5 = analyzer.plot_architecture_space_exploration()
-
-    fig6 = analyzer.plot_metric_architecture_correlations(method="pearson")
-
-    fig7 = analyzer.plot_architecture_configurations(top_k=20)
-
+    plots = {
+        "encoder_decoder_analysis": analyzer.plot_encoder_decoder_analysis,
+        "operation_analysis": analyzer.plot_operation_analysis,
+        "performance_analysis": analyzer.plot_performance_analysis,
+        "architecture_space_exploration": analyzer.plot_architecture_space_exploration,
+        "metric_architecture_correlations": analyzer.plot_metric_architecture_correlations,
+        "architecture_configurations": analyzer.plot_architecture_configurations,
+    }
+    for name, draw in plots.items():
+        figure = draw()
+        if save_plots:
+            try:
+                figure.savefig(f"{plot_dir}/{name}.png", dpi=300, bbox_inches="tight")
+            finally:
+                plt.close(figure)
     if save_plots:
-        # Save all plots
-        fig1.savefig(
-            f"{plot_dir}/encoder_decoder_analysis.png", dpi=300, bbox_inches="tight"
-        )
-        fig2.savefig(f"{plot_dir}/operation_analysis.png", dpi=300, bbox_inches="tight")
-        # fig3.savefig(f"{plot_dir}/correlation_analysis.png", dpi=300, bbox_inches='tight')
-        fig4.savefig(
-            f"{plot_dir}/performance_analysis.png", dpi=300, bbox_inches="tight"
-        )
-        fig5.savefig(
-            f"{plot_dir}/architecture_space_exploration.png",
-            dpi=300,
-            bbox_inches="tight",
-        )
-        fig6.savefig(
-            f"{plot_dir}/metric_architecture_correlations.png",
-            dpi=300,
-            bbox_inches="tight",
-        )
-        fig7.savefig(
-            f"{plot_dir}/architecture_configurations.png", dpi=300, bbox_inches="tight"
-        )
         # Save analysis data
         analyzer.analysis_df.to_csv(f"{plot_dir}/analysis_data.csv", index=False)
 
@@ -1699,18 +683,6 @@ def analyze_darts_search(
         with open(f"{plot_dir}/insights_report.txt", "w") as f:
             f.write(report)
         print(f"\n💾 All analysis saved to {plot_dir}/")
-        print("📁 Files created:")
-        print("  • encoder_decoder_analysis.png - Encoder/decoder/attention patterns")
-        print("  • operation_analysis.png - Operation usage and performance impact")
-        print("  • correlation_analysis.png - Architecture-performance correlations")
-        print(
-            "  • performance_analysis.png - Performance distributions and success rates"
-        )
-        print("  • analysis_data.csv - Raw analysis dataframe")
-        print("  • correlations.csv - Detailed correlation results")
-        print("  • analysis_patterns.json - Structured pattern analysis results")
-        print("  • insights_report.txt - Generated insights and recommendations")
-        plt.close("all")
     else:
         plt.show()
 

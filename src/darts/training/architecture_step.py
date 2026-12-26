@@ -12,9 +12,9 @@ import torch.nn.functional as F
 
 from darts.architecture.common.probability import routing_logits
 
-from .hardware import HardwareObjective
 from .darts_engine import compute_backward_loss
 from .edge_regularization import _add_edge_diversity_reg, _add_edge_sharpening
+from .hardware import HardwareObjective
 
 
 @dataclass(frozen=True)
@@ -86,9 +86,11 @@ def compose_architecture_loss(
     if config.state_mix_ortho_reg_weight > 0.0 and hasattr(
         model, "get_orthogonal_regularization"
     ):
-        total_loss = total_loss + float(
-            config.state_mix_ortho_reg_weight
-        ) * model.get_orthogonal_regularization()
+        total_loss = (
+            total_loss
+            + float(config.state_mix_ortho_reg_weight)
+            * model.get_orthogonal_regularization()
+        )
 
     if config.beta_darts_weight > 0.0 and arch_params:
         total_loss = total_loss + config.beta_darts_weight * sum(
@@ -106,9 +108,9 @@ def compose_architecture_loss(
     )
 
     if config.moe_balance_weight > 0.0 and hasattr(model, "get_moe_balance_loss"):
-        total_loss = total_loss + float(
-            config.moe_balance_weight
-        ) * model.get_moe_balance_loss()
+        total_loss = (
+            total_loss + float(config.moe_balance_weight) * model.get_moe_balance_loss()
+        )
 
     if config.transformer_exploration_weight > 0.0:
         entropy_terms: list[torch.Tensor] = []

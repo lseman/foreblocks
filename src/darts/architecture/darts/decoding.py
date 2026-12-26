@@ -3,13 +3,17 @@
 The runtime is deliberately not an nn.Module: constructing it never changes
 checkpoint paths, parameter registration, or optimizer ownership.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+
 from ...utils.tensors import architecture_weights, hard_one_hot
+
 
 def _teacher_forcing_flags(count: int, ratio: float, enabled: bool) -> list[bool]:
     """Sample CPU control-flow decisions in one RNG dispatch."""
@@ -45,7 +49,9 @@ class DecoderRuntime:
             tau = max(float(getattr(self, "temperature", 1.0)), 1e-3)
             if not self.training and self.variant_gdas:
                 return hard_one_hot(logits)
-            return architecture_weights(logits, tau, sample=self.training, hard=self.variant_gdas)
+            return architecture_weights(
+                logits, tau, sample=self.training, hard=self.variant_gdas
+            )
 
         direct = getattr(self, "decoder_query_mode", None)
         if isinstance(direct, str) and direct in getattr(
@@ -57,7 +63,6 @@ class DecoderRuntime:
             return weights
         return None
 
-
     def get_decoder_query_mode_probs(self) -> torch.Tensor | None:
         logits = getattr(self, "decoder_query_alphas", None)
         if isinstance(logits, torch.Tensor):
@@ -67,7 +72,6 @@ class DecoderRuntime:
             return weights.detach()
         return None
 
-
     def resolve_decoder_query_mode(self) -> str:
         if self.decoder_query_alphas is not None:
             idx = int(self.decoder_query_alphas.argmax().item())
@@ -76,7 +80,6 @@ class DecoderRuntime:
         if self.decoder_query_mode in self.decoder_query_mode_names:
             return self.decoder_query_mode
         return "repeat_last"
-
 
     def _build_parallel_decoder_input(
         self,
@@ -99,11 +102,16 @@ class DecoderRuntime:
                 return repeated + self.learned_horizon_queries[:, :horizon, :]
             if name == "shifted_target":
                 if (
-                    self.training and horizon > 1 and decoder_targets is not None
-                    and decoder_targets.dim() == 3 and decoder_targets.size(1) > 0
+                    self.training
+                    and horizon > 1
+                    and decoder_targets is not None
+                    and decoder_targets.dim() == 3
+                    and decoder_targets.size(1) > 0
                     and _teacher_forcing_flags(1, teacher_forcing_ratio, True)[0]
                 ):
-                    block = torch.cat([last_token, decoder_targets[:, :horizon - 1]], dim=1)
+                    block = torch.cat(
+                        [last_token, decoder_targets[:, : horizon - 1]], dim=1
+                    )
                 else:
                     return repeated
             elif name == "future_covariate_queries" and x_future is not None:
@@ -118,7 +126,11 @@ class DecoderRuntime:
             return block
 
         mode = self.decoder_query_mode if self.decoder_query_alphas is None else None
-        if self.decoder_query_alphas is not None and self.variant_gdas and not torch.is_grad_enabled():
+        if (
+            self.decoder_query_alphas is not None
+            and self.variant_gdas
+            and not torch.is_grad_enabled()
+        ):
             if self.training:
                 weights = self._get_decoder_query_mode_weights()
                 mode = self.decoder_query_mode_names[int(weights.argmax().item())]
@@ -128,7 +140,9 @@ class DecoderRuntime:
             block = self._ensure_dtype(build_candidate(mode))
             return torch.cat([history_prefix, block], dim=1)
 
-        candidates = {name: build_candidate(name) for name in self.decoder_query_mode_names}
+        candidates = {
+            name: build_candidate(name) for name in self.decoder_query_mode_names
+        }
         mode_weights = self._get_decoder_query_mode_weights()
         if mode_weights is None or mode_weights.numel() != len(
             self.decoder_query_mode_names
@@ -142,11 +156,8 @@ class DecoderRuntime:
             ],
             dim=0,
         )
-        future_block = (
-            mode_weights.reshape(-1, 1, 1, 1) * candidate_stack
-        ).sum(dim=0)
+        future_block = (mode_weights.reshape(-1, 1, 1, 1) * candidate_stack).sum(dim=0)
         return self._ensure_dtype(torch.cat([history_prefix, future_block], dim=1))
-
 
     def _decode_autoregressive_path(
         self,
@@ -168,7 +179,9 @@ class DecoderRuntime:
             hidden = self._ensure_dtype(hidden)
 
         mem = self._ensure_dtype(memory) if memory is not None else None
-        enc_out = self._ensure_dtype(encoder_output) if encoder_output is not None else None
+        enc_out = (
+            self._ensure_dtype(encoder_output) if encoder_output is not None else None
+        )
         transitions = 0
         if self.training and decoder_targets is not None:
             transitions = min(self.forecast_horizon - 1, decoder_targets.size(1))
@@ -196,7 +209,6 @@ class DecoderRuntime:
                 decoder_input = self._ensure_dtype(prediction)
 
         return torch.stack(forecasts, dim=1)
-
 
     def _decode_parallel_informer_path(
         self,
@@ -229,7 +241,6 @@ class DecoderRuntime:
         prediction = self.output_layer(out)
         return prediction[:, -self.forecast_horizon :, :]
 
-
     def _get_decoder_layers(self):
         """Get the underlying transformer layers from forecast_decoder."""
         dec = self.forecast_decoder
@@ -244,7 +255,6 @@ class DecoderRuntime:
         if getattr(dec, "rnn_type", None) == "transformer":
             return getattr(dec.rnn, "layers", None)
         return None
-
 
     def _decode_autoformer_path(
         self,
@@ -268,8 +278,13 @@ class DecoderRuntime:
         layers = self._get_decoder_layers()
         if layers is None:
             return self._decode_autoregressive_path(
-                x_seq, None, decoder_targets, teacher_foring_ratio,
-                memory, encoder_output, decoder_hidden,
+                x_seq,
+                None,
+                decoder_targets,
+                teacher_foring_ratio,
+                memory,
+                encoder_output,
+                decoder_hidden,
             )
 
         # All forecast steps start from the same token.
@@ -286,9 +301,7 @@ class DecoderRuntime:
                 # Extend the first observation at the causal boundary so a
                 # constant forecast has zero seasonal residual at every step.
                 padded = F.pad(out.transpose(1, 2), (pad_len, 0), mode="replicate")
-                trend = F.avg_pool1d(
-                    padded, kernel_size, stride=1
-                ).transpose(1, 2)
+                trend = F.avg_pool1d(padded, kernel_size, stride=1).transpose(1, 2)
                 seasonal = out - trend
             else:
                 trend = out
@@ -305,7 +318,11 @@ class DecoderRuntime:
                 trend = layer["self_attn_trend"](trend)
             else:
                 trend_out = layer["norm2"](trend)
-                trend_out = layer["self_attn"](trend_out) if hasattr(layer, "self_attn") else trend_out
+                trend_out = (
+                    layer["self_attn"](trend_out)
+                    if hasattr(layer, "self_attn")
+                    else trend_out
+                )
                 trend = trend + trend_out
 
             # Combine
@@ -320,4 +337,3 @@ class DecoderRuntime:
 
         prediction = self.output_layer(out)
         return prediction[:, -horizon:, :]
-

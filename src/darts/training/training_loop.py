@@ -8,28 +8,23 @@ The public entry-point is :func:`train_darts_model`.
 from __future__ import annotations
 
 import contextlib
-import faulthandler
 import math
-import os
-import sys
 import time
 from collections.abc import Generator
 from dataclasses import replace
-from itertools import islice
 from typing import Any
 
 import torch
 import torch.nn as nn
 from torch.amp import GradScaler
 
-from ..config import DARTSEngineConfig, DARTSTrainConfig
+from ..config import DARTSTrainConfig
 from ..evaluation.metrics import compute_final_metrics
 from ..training.architecture_step import (
     ArchitectureLossConfig,
     compose_architecture_loss,
 )
 from ..training.darts_engine import (
-    compute_backward_loss,
     configure_mixed_op_for_variant,
 )
 from ..training.dynamic_scheduling import (
@@ -58,57 +53,21 @@ from ..utils.training_helpers import (
     get_loss_function,
     restore_progressive_state,
     split_arch_and_model_params,
-    step_scaled_optimizer,
     unpack_forecasting_batch,
     update_forecast_batch_norm,
 )
 from .data import create_bilevel_loaders
+from .epochs import _run_model_training_epoch, _run_validation_epoch
 from .hardware import HardwareCostTable, HardwareObjective
+from .runtime import (
+    _crash_trace,
+    _enable_fatal_signal_tracebacks,
+    _use_fused_optimizers,
+)
 
 # ---------------------------------------------------------------------------
 # Public entry-point
 # ---------------------------------------------------------------------------
-
-
-def _env_flag(name: str, default: bool = False) -> bool:
-    value = os.environ.get(name)
-    if value is None:
-        return default
-    return value.strip().lower() in {"1", "true", "yes", "on"}
-
-
-def _use_fused_optimizers(device: str) -> bool:
-    # Use fused Adam/AdamW on CUDA by default. Keep an escape hatch for unusual
-    # PyTorch/driver combinations where the native fused kernels misbehave.
-    return device.startswith("cuda") and not _env_flag(
-        "FORE_DARTS_DISABLE_FUSED_OPTIMIZERS"
-    )
-
-
-def _debug_crash_enabled() -> bool:
-    return _env_flag("FORE_DARTS_DEBUG_CRASH")
-
-
-def _enable_fatal_signal_tracebacks() -> None:
-    if _debug_crash_enabled() and not faulthandler.is_enabled():
-        faulthandler.enable(file=sys.stderr, all_threads=True)
-
-
-@contextlib.contextmanager
-def _crash_trace(stage: str, device: str = "cpu"):
-    if not _debug_crash_enabled():
-        yield
-        return
-
-    print(f"[DARTS-CRASH-TRACE] >> {stage}", flush=True)
-    t0 = time.perf_counter()
-    try:
-        yield
-        if str(device).startswith("cuda") and torch.cuda.is_available():
-            torch.cuda.synchronize()
-    finally:
-        dt = time.perf_counter() - t0
-        print(f"[DARTS-CRASH-TRACE] << {stage} ({dt:.3f}s)", flush=True)
 
 
 def _optimizer_steps_per_epoch(
@@ -134,10 +93,16 @@ def _prepare_edge_routing(model: nn.Module) -> None:
 
 @contextlib.contextmanager
 def _fair_weight_paths(model: nn.Module, enabled: bool):
-    edges = [
-        module for module in model.modules()
-        if getattr(module, "op_gdas", False) and hasattr(module, "fair_weight_sampling")
-    ] if enabled else []
+    edges = (
+        [
+            module
+            for module in model.modules()
+            if getattr(module, "op_gdas", False)
+            and hasattr(module, "fair_weight_sampling")
+        ]
+        if enabled
+        else []
+    )
     for edge in edges:
         edge.fair_weight_sampling = True
     try:
@@ -162,10 +127,17 @@ def train_darts_model(
     Run-local scheduling adjustments never mutate the caller's configuration.
     The caller owns history recording.
     """
-    return next(_train_darts_rungs(
-        model, train_loader, val_loader, config=config, device=device,
-        alpha_tracker=alpha_tracker, compute_metrics=compute_metrics,
-    ))
+    return next(
+        _train_darts_rungs(
+            model,
+            train_loader,
+            val_loader,
+            config=config,
+            device=device,
+            alpha_tracker=alpha_tracker,
+            compute_metrics=compute_metrics,
+        )
+    )
 
 
 def _train_darts_rungs(
@@ -182,7 +154,10 @@ def _train_darts_rungs(
 ) -> Generator[dict[str, Any], None, None]:
     """Yield promotion scores while keeping the live training state suspended."""
     config = replace(config)
-    if type(config.importance_tracking_interval) is not int or config.importance_tracking_interval < 1:
+    if (
+        type(config.importance_tracking_interval) is not int
+        or config.importance_tracking_interval < 1
+    ):
         raise ValueError("importance_tracking_interval must be a positive integer")
     _enable_fatal_signal_tracebacks()
     loss_fn = get_loss_function(config.loss_type)
@@ -201,8 +176,7 @@ def _train_darts_rungs(
         # shape. Never override a caller's deterministic-algorithm contract;
         # otherwise long ASHA rungs silently become less reproducible.
         torch.backends.cudnn.benchmark = (
-            config.epochs >= 10
-            and not torch.are_deterministic_algorithms_enabled()
+            config.epochs >= 10 and not torch.are_deterministic_algorithms_enabled()
         )
 
     # Leave at least one eligible architecture update before the first cut.
@@ -215,7 +189,8 @@ def _train_darts_rungs(
         raise ValueError("hardware objective weights must be finite and non-negative")
     if any(hardware_weights) and hardware_table is None:
         hardware_table = HardwareCostTable(
-            config.hardware_profile_batch_size, config.hardware_profile_repeats,
+            config.hardware_profile_batch_size,
+            config.hardware_profile_repeats,
         )
     profiled_signature = None
 
@@ -280,10 +255,13 @@ def _train_darts_rungs(
     train_arch_loader = None
     if config.use_bilevel_optimization:
         train_arch_loader, train_model_loader = create_bilevel_loaders(
-            train_loader, seed=config.bilevel_split_seed,
-            forecast_horizon=(config.bilevel_forecast_horizon
-                              if config.bilevel_forecast_horizon is not None
-                              else getattr(model, "forecast_horizon", 1)),
+            train_loader,
+            seed=config.bilevel_split_seed,
+            forecast_horizon=(
+                config.bilevel_forecast_horizon
+                if config.bilevel_forecast_horizon is not None
+                else getattr(model, "forecast_horizon", 1)
+            ),
             window_stride=config.bilevel_window_stride,
         )
     else:
@@ -504,7 +482,9 @@ def _train_darts_rungs(
         )
         for module in model.modules():
             if hasattr(module, "importance_tracking_interval"):
-                module.importance_tracking_interval = config.importance_tracking_interval
+                module.importance_tracking_interval = (
+                    config.importance_tracking_interval
+                )
             if hasattr(module, "variant_gdas"):
                 module.variant_gdas = effective_variant_gdas
 
@@ -514,11 +494,17 @@ def _train_darts_rungs(
             alpha_values.append(alpha_tracker.extract_alpha_values(model))
 
         if hardware_table is not None:
-            edges = [module for module in model.modules() if hasattr(module, "fair_weight_sampling")]
+            edges = [
+                module
+                for module in model.modules()
+                if hasattr(module, "fair_weight_sampling")
+            ]
             signature = tuple((id(edge), tuple(edge.available_ops)) for edge in edges)
             if signature != profiled_signature:
                 with autocast_ctx(device, enabled=config.use_amp):
-                    measured_costs = tuple((edge, hardware_table.for_edge(edge)) for edge in edges)
+                    measured_costs = tuple(
+                        (edge, hardware_table.for_edge(edge)) for edge in edges
+                    )
                 architecture_loss_config = replace(
                     architecture_loss_config,
                     hardware_objective=HardwareObjective(
@@ -637,7 +623,9 @@ def _train_darts_rungs(
                         )
                         total_arch_loss = arch_result.loss
                         if config.verbose:
-                            last_edge_entropy = float(arch_result.edge_entropy.detach().item())
+                            last_edge_entropy = float(
+                                arch_result.edge_entropy.detach().item()
+                            )
                         last_edge_sharpen_weight = arch_result.edge_sharpen_weight
 
                     scaler.scale(total_arch_loss).backward()
@@ -733,11 +721,7 @@ def _train_darts_rungs(
             patience_counter = 0
             best_state = snapshot_state_dict(model)
             best_progressive_state = capture_progressive_state(model)
-            if (
-                config.use_swa
-                and swa_start is not None
-                and epoch >= swa_start
-            ):
+            if config.use_swa and swa_start is not None and epoch >= swa_start:
                 if swa_model is None:
                     swa_model = torch.optim.swa_utils.AveragedModel(model).to(device)
                 swa_model.update_parameters(model)
@@ -863,172 +847,12 @@ def _train_darts_rungs(
     }
     if hardware_table is not None:
         results["hardware_profile_entries"] = len(hardware_table.entries)
-        results["hardware_profile_cuda_peak_bytes"] = hardware_table.cuda_peak_memory_bytes
+        results["hardware_profile_cuda_peak_bytes"] = (
+            hardware_table.cuda_peak_memory_bytes
+        )
     yield results
 
 
 # ---------------------------------------------------------------------------
 # Internal helpers
 # ---------------------------------------------------------------------------
-
-
-def _run_model_training_epoch(
-    *,
-    model: nn.Module,
-    train_model_loader,
-    model_params: list[torch.Tensor],
-    model_optimizer,
-    model_scheduler,
-    scaler: GradScaler,
-    loss_fn,
-    gradient_accumulation_steps: int,
-    device: str,
-    use_amp: bool,
-    verbose: bool,
-    epoch: int,
-    max_batches: int | None = None,
-    engine_variant: str | None = None,
-    engine_cfg: DARTSEngineConfig | None = None,
-) -> float:
-    """Run one model-parameter epoch and return mean training loss."""
-    model.train()
-    accumulation_steps = max(int(gradient_accumulation_steps), 1)
-    epoch_train_loss = torch.zeros((), device=device, dtype=torch.float32)
-    batches = enumerate(islice(train_model_loader, max_batches))
-    batch_pbar = (
-        create_progress_bar(
-            batches,
-            f"Epoch {epoch + 1:3d}",
-            leave=False,
-            total=len(train_model_loader) if max_batches is None else min(len(train_model_loader), max_batches),
-        )
-        if verbose
-        else batches
-    )
-
-    model_optimizer.zero_grad()
-    batches_seen = 0
-    batches_since_step = 0
-    for batch_idx, batch in batch_pbar:
-        batches_seen += 1
-        batches_since_step += 1
-        with _crash_trace(
-            f"epoch {epoch + 1}: train batch {batch_idx} transfer", device
-        ):
-            batch_x, batch_y, model_kwargs = unpack_forecasting_batch(
-                batch, device, include_decoder_targets=True
-            )
-
-        with (
-            _crash_trace(f"epoch {epoch + 1}: train batch {batch_idx} forward", device),
-            autocast_ctx(device, enabled=use_amp),
-        ):
-            if engine_variant == "bi_darts" and engine_cfg is not None:
-                raw_loss = compute_backward_loss(
-                    model=model,
-                    x=batch_x,
-                    y=batch_y,
-                    loss_fn=loss_fn,
-                    backward_loss_weight=engine_cfg.bi_darts.backward_loss_weight,
-                    backward_passes=engine_cfg.bi_darts.backward_passes,
-                    model_kwargs=model_kwargs,
-                )
-            else:
-                raw_loss = loss_fn(model(batch_x, **model_kwargs), batch_y)
-            loss = raw_loss / accumulation_steps
-
-        with _crash_trace(
-            f"epoch {epoch + 1}: train batch {batch_idx} backward", device
-        ):
-            scaler.scale(loss).backward()
-
-        if batches_since_step >= accumulation_steps:
-            with _crash_trace(
-                f"epoch {epoch + 1}: train batch {batch_idx} optimizer_step",
-                device,
-            ):
-                scaler.unscale_(model_optimizer)
-                torch.nn.utils.clip_grad_norm_(model_params, max_norm=5.0)
-                step_scaled_optimizer(scaler, model_optimizer, model_scheduler)
-                model_optimizer.zero_grad()
-                batches_since_step = 0
-
-        batch_loss = raw_loss.detach()
-        epoch_train_loss = epoch_train_loss + batch_loss
-
-        if verbose and hasattr(batch_pbar, "set_postfix"):
-            batch_pbar.set_postfix(
-                {
-                    "loss": f"{batch_loss:.4f}",
-                    "avg": f"{epoch_train_loss / (batch_idx + 1):.4f}",
-                }
-            )
-
-    if verbose and hasattr(batch_pbar, "close"):
-        batch_pbar.close()
-
-    # Do not discard gradients when the epoch/batch cap ends between complete
-    # accumulation windows.
-    if batches_since_step > 0:
-        with _crash_trace(f"epoch {epoch + 1}: final optimizer_step", device):
-            scaler.unscale_(model_optimizer)
-            # Losses were divided by the configured window size. Correct the
-            # smaller final window so it remains an average of its own batches.
-            partial_scale = accumulation_steps / batches_since_step
-            for param in model_params:
-                if param.grad is not None:
-                    param.grad.mul_(partial_scale)
-            torch.nn.utils.clip_grad_norm_(model_params, max_norm=5.0)
-            step_scaled_optimizer(scaler, model_optimizer, model_scheduler)
-            model_optimizer.zero_grad()
-
-    if batches_seen == 0:
-        raise ValueError("Weight-training loader yielded no batches")
-    return float(epoch_train_loss) / batches_seen
-
-
-def _run_validation_epoch(
-    *,
-    model: nn.Module,
-    val_loader,
-    loss_fn,
-    device: str,
-    use_amp: bool,
-    verbose: bool,
-    max_batches: int | None = None,
-) -> float:
-    """Run one validation epoch and return mean validation loss."""
-    model.eval()
-    val_loss = torch.zeros((), device=device, dtype=torch.float32)
-
-    with torch.no_grad():
-        val_pbar = (
-            create_progress_bar(val_loader, "Val", leave=False)
-            if verbose
-            else val_loader
-        )
-        batches_seen = 0
-        for batch_idx, batch_data in enumerate(islice(val_pbar, max_batches)):
-            batches_seen += 1
-            with _crash_trace(f"val batch {batch_idx} transfer", device):
-                x, y, model_kwargs = unpack_forecasting_batch(
-                    batch_data,
-                    device,
-                    include_decoder_targets=False,
-                    teacher_forcing_ratio=0.0,
-                )
-            with (
-                _crash_trace(f"val batch {batch_idx} forward", device),
-                autocast_ctx(device, enabled=use_amp),
-            ):
-                val_loss = val_loss + loss_fn(model(x, **model_kwargs), y)
-            if verbose and hasattr(val_pbar, "set_postfix"):
-                val_pbar.set_postfix(
-                    {"val_loss": f"{val_loss / max(batches_seen, 1):.4f}"}
-                )
-        if verbose and hasattr(val_pbar, "close"):
-            val_pbar.close()
-
-    if batches_seen == 0:
-        raise ValueError("Validation loader yielded no batches")
-    return float(val_loss) / batches_seen

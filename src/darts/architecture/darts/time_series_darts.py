@@ -21,10 +21,11 @@ from ...utils.tensors import hard_one_hot
 from ..blocks.moe import DARTSFeedForward
 from ..common.norms import NORM_NAMES, RMSNorm
 from .darts_cell import DARTSCell
-from .decoding import DecoderRuntime, _teacher_forcing_flags
-from .pruning import OperationPruner
+from .decoding import DecoderRuntime
 from .mixed_encoder_decoder import MixedDecoder, MixedEncoder
 from .mixed_op import MixedOp
+from .pruning import OperationPruner
+from .search_weights import SearchWeights
 
 __all__ = ["TimeSeriesDARTS"]
 
@@ -88,8 +89,7 @@ class SearchableNorm(nn.Module):
         return w[0] * rev_denorm + (1.0 - w[0]) * y
 
 
-
-class TimeSeriesDARTS(nn.Module):
+class TimeSeriesDARTS(SearchWeights, nn.Module):
     """Simplified TimeSeriesDARTS with essential features"""
 
     def __init__(
@@ -428,16 +428,18 @@ class TimeSeriesDARTS(nn.Module):
             nn.init.trunc_normal_(self.learned_horizon_queries, std=0.02)
             # Autoformer decoder needs input_dim -> latent_dim projection
             if self.input_dim != self.latent_dim:
-                self._autoformer_proj = nn.Linear(self.input_dim, self.latent_dim, bias=False)
+                self._autoformer_proj = nn.Linear(
+                    self.input_dim, self.latent_dim, bias=False
+                )
             else:
                 self._autoformer_proj = nn.Identity()
 
         else:
             self.decoder_query_mode = "repeat_last"
 
-        self.residual_weights = nn.ParameterList([
-            nn.Parameter(torch.tensor(0.1)) for _ in range(self.num_cells)
-        ])
+        self.residual_weights = nn.ParameterList(
+            [nn.Parameter(torch.tensor(0.1)) for _ in range(self.num_cells)]
+        )
 
         # Initialize weights
         self.apply(self._init_weights)
@@ -650,7 +652,9 @@ class TimeSeriesDARTS(nn.Module):
 
     def _operation_pruner(self) -> OperationPruner:
         return OperationPruner(
-            self.cells, self.pruning_history, self.pruned_operations,
+            self.cells,
+            self.pruning_history,
+            self.pruned_operations,
             self.operation_performance,
         )
 
@@ -684,7 +688,9 @@ class TimeSeriesDARTS(nn.Module):
         decoder_targets: torch.Tensor | None = None,
         teacher_forcing_ratio: float = 0.5,
     ) -> torch.Tensor:
-        return self._decoder_runtime()._build_parallel_decoder_input(x_seq, x_future, decoder_targets, teacher_forcing_ratio)
+        return self._decoder_runtime()._build_parallel_decoder_input(
+            x_seq, x_future, decoder_targets, teacher_forcing_ratio
+        )
 
     def _decode_autoregressive_path(
         self,
@@ -696,7 +702,15 @@ class TimeSeriesDARTS(nn.Module):
         encoder_output: torch.Tensor | None = None,
         decoder_hidden=None,
     ) -> torch.Tensor:
-        return self._decoder_runtime()._decode_autoregressive_path(x_seq, x_future, decoder_targets, teacher_forcing_ratio, memory, encoder_output, decoder_hidden)
+        return self._decoder_runtime()._decode_autoregressive_path(
+            x_seq,
+            x_future,
+            decoder_targets,
+            teacher_forcing_ratio,
+            memory,
+            encoder_output,
+            decoder_hidden,
+        )
 
     def _decode_parallel_informer_path(
         self,
@@ -708,7 +722,15 @@ class TimeSeriesDARTS(nn.Module):
         encoder_output: torch.Tensor,
         decoder_hidden,
     ) -> torch.Tensor:
-        return self._decoder_runtime()._decode_parallel_informer_path(x_seq, x_future, decoder_targets, teacher_forcing_ratio, memory, encoder_output, decoder_hidden)
+        return self._decoder_runtime()._decode_parallel_informer_path(
+            x_seq,
+            x_future,
+            decoder_targets,
+            teacher_forcing_ratio,
+            memory,
+            encoder_output,
+            decoder_hidden,
+        )
 
     def _get_decoder_layers(self):
         return self._decoder_runtime()._get_decoder_layers()
@@ -723,7 +745,15 @@ class TimeSeriesDARTS(nn.Module):
         encoder_output: torch.Tensor,
         decoder_hidden,
     ) -> torch.Tensor:
-        return self._decoder_runtime()._decode_autoformer_path(x_seq, x_future, decoder_targets, teacher_foring_ratio, memory, encoder_output, decoder_hidden)
+        return self._decoder_runtime()._decode_autoformer_path(
+            x_seq,
+            x_future,
+            decoder_targets,
+            teacher_foring_ratio,
+            memory,
+            encoder_output,
+            decoder_hidden,
+        )
 
     def _build_decoder_style_weights(self, decoder) -> torch.Tensor | None:
         """Get decoder style weights for 3 styles: ar, informer, autoformer."""
@@ -780,9 +810,13 @@ class TimeSeriesDARTS(nn.Module):
             weights = self._build_decoder_style_weights(self.forecast_decoder)
             if weights is None or weights.numel() < 2:
                 return self._decode_autoregressive_path(
-                    x_seq=x_seq, x_future=x_future, decoder_targets=decoder_targets,
-                    teacher_forcing_ratio=teacher_forcing_ratio, memory=memory,
-                    encoder_output=encoder_output, decoder_hidden=decoder_hidden,
+                    x_seq=x_seq,
+                    x_future=x_future,
+                    decoder_targets=decoder_targets,
+                    teacher_forcing_ratio=teacher_forcing_ratio,
+                    memory=memory,
+                    encoder_output=encoder_output,
+                    decoder_hidden=decoder_hidden,
                 )
             idx = min(int(weights.detach().argmax().item()), len(methods) - 1)
             method = tuple(methods.values())[idx]
@@ -800,469 +834,6 @@ class TimeSeriesDARTS(nn.Module):
         return decoded if gate is None else gate * decoded
 
     # Analysis methods
-    def get_all_alphas(self) -> dict[str, torch.Tensor]:
-        """Extract all architecture parameters"""
-        alphas = {}
-
-        # Normalization alphas
-        if hasattr(self, "norm_alpha"):
-            alphas["norm"] = F.softmax(self.norm_alpha, dim=0)
-
-        # Cell alphas
-        for i, cell in enumerate(self.cells):
-            if hasattr(cell, "edges"):
-                for j, edge in enumerate(cell.edges):
-                    if hasattr(edge, "get_alphas"):
-                        alphas[f"cell_{i}_edge_{j}"] = edge.get_alphas()
-
-        def _extract_self_attn_probs(component):
-            if component is None:
-                return None
-            submodule = getattr(component, "transformer", None)
-            if submodule is None:
-                submodule = getattr(component, "rnn", None)
-            if submodule is None:
-                return None
-            layers = getattr(submodule, "layers", None)
-            if not layers:
-                return None
-            first = layers[0]
-            self_attn = None
-            if isinstance(first, dict) or hasattr(first, "get"):
-                self_attn = first.get("self_attn")
-            elif hasattr(first, "__contains__") and "self_attn" in first:
-                self_attn = first["self_attn"]
-            logits = (
-                getattr(self_attn, "attn_alphas", None)
-                if self_attn is not None
-                else None
-            )
-            if logits is None:
-                return None
-            return F.softmax(logits, dim=0)
-
-        def _extract_cross_attn_probs(component):
-            if component is None:
-                return None
-            submodule = getattr(component, "transformer", None)
-            if submodule is None:
-                submodule = getattr(component, "rnn", None)
-            if submodule is None:
-                return None
-            layers = getattr(submodule, "layers", None)
-            if not layers:
-                return None
-            first = layers[0]
-            cross_attn = None
-            if isinstance(first, dict) or hasattr(first, "get"):
-                cross_attn = first.get("cross_attn")
-            elif hasattr(first, "__contains__") and "cross_attn" in first:
-                cross_attn = first["cross_attn"]
-            logits = (
-                getattr(cross_attn, "attn_alphas", None)
-                if cross_attn is not None
-                else None
-            )
-            if logits is None:
-                return None
-            return F.softmax(logits, dim=0)
-
-        def _extract_attention_position_probs(component, key: str):
-            if component is None:
-                return None
-            submodule = getattr(component, "transformer", None)
-            if submodule is None:
-                submodule = getattr(component, "rnn", None)
-            if submodule is None:
-                return None
-            layers = getattr(submodule, "layers", None)
-            if not layers:
-                return None
-            first = layers[0]
-            attn = None
-            if isinstance(first, dict) or hasattr(first, "get"):
-                attn = first.get(key)
-            elif hasattr(first, "__contains__") and key in first:
-                attn = first[key]
-            logits = (
-                getattr(attn, "position_alphas", None) if attn is not None else None
-            )
-            if logits is None:
-                return None
-            return F.softmax(logits, dim=0)
-
-        def _extract_ffn_probs(component):
-            if component is None:
-                return None
-            submodule = getattr(component, "transformer", None)
-            if submodule is None:
-                submodule = getattr(component, "rnn", None)
-            if submodule is None:
-                return None
-            layers = getattr(submodule, "layers", None)
-            if not layers:
-                return None
-            first = layers[0]
-            ffn = None
-            if isinstance(first, dict) or hasattr(first, "get"):
-                ffn = first.get("ffn")
-            elif hasattr(first, "__contains__") and "ffn" in first:
-                ffn = first["ffn"]
-            if ffn is None:
-                return None
-            logits = getattr(ffn, "ffn_alphas", None)
-            if logits is not None:
-                return F.softmax(logits, dim=0)
-            mode = getattr(ffn, "ffn_mode", None)
-            modes = tuple(getattr(ffn, "MODE_NAMES", ()))
-            if isinstance(mode, str) and mode in modes:
-                ref = next(ffn.parameters())
-                out = ref.new_zeros(len(modes))
-                out[modes.index(mode)] = 1.0
-                return out
-            return None
-
-        # Encoder/decoder transformer search alphas
-        if self.forecast_encoder is not None:
-            alphas["encoder"] = torch.tensor([1.0], device=self.norm_alpha.device)
-            patch_alpha = getattr(
-                getattr(self.forecast_encoder, "transformer", None),
-                "patch_alpha_logits",
-                None,
-            )
-            if patch_alpha is not None:
-                alphas["encoder_tokenizer"] = F.softmax(patch_alpha, dim=0)
-            enc_attn = _extract_self_attn_probs(self.forecast_encoder)
-            if enc_attn is not None:
-                alphas["encoder_self_attention"] = enc_attn
-            enc_pos = _extract_attention_position_probs(
-                self.forecast_encoder, "self_attn"
-            )
-            if enc_pos is not None:
-                alphas["encoder_attention_position"] = enc_pos
-            enc_ffn = _extract_ffn_probs(self.forecast_encoder)
-            if enc_ffn is not None:
-                alphas["encoder_ffn"] = enc_ffn
-        if self.forecast_decoder is not None:
-            alphas["decoder"] = torch.tensor([1.0], device=self.norm_alpha.device)
-            if hasattr(self.forecast_decoder, "decode_style_alphas"):
-                alphas["decoder_style"] = F.softmax(
-                    self.forecast_decoder.decode_style_alphas, dim=0
-                )
-            if hasattr(self, "decoder_query_alphas"):
-                alphas["decoder_query_generator"] = F.softmax(
-                    self.decoder_query_alphas, dim=0
-                )
-            dec_attn = _extract_self_attn_probs(self.forecast_decoder)
-            if dec_attn is not None:
-                alphas["decoder_self_attention"] = dec_attn
-            dec_self_pos = _extract_attention_position_probs(
-                self.forecast_decoder, "self_attn"
-            )
-            if dec_self_pos is not None:
-                alphas["decoder_attention_position"] = dec_self_pos
-            dec_cross_attn = _extract_cross_attn_probs(self.forecast_decoder)
-            if dec_cross_attn is not None:
-                alphas["decoder_cross_attention"] = dec_cross_attn
-            dec_cross_pos = _extract_attention_position_probs(
-                self.forecast_decoder, "cross_attn"
-            )
-            if dec_cross_pos is not None:
-                alphas["decoder_cross_attention_position"] = dec_cross_pos
-            dec_ffn = _extract_ffn_probs(self.forecast_decoder)
-            if dec_ffn is not None:
-                alphas["decoder_ffn"] = dec_ffn
-            if hasattr(self.forecast_decoder, "memory_query_alphas"):
-                alphas["decoder_memory_queries"] = F.softmax(
-                    self.forecast_decoder.memory_query_alphas, dim=0
-                )
-
-        return alphas
-
-    def derive_discrete_architecture(self, threshold: float = 0.3) -> dict[str, Any]:
-        """Derive discrete architecture from continuous weights"""
-        discrete_arch = {}
-        weights = self.get_operation_weights()
-
-        for component_name, component_weights in weights.items():
-            if not component_weights:  # Skip empty weight dictionaries
-                continue
-
-            above_threshold = {
-                op: w
-                for op, w in component_weights.items()
-                if float(w) >= float(threshold)
-            }
-            candidate_pool = above_threshold if above_threshold else component_weights
-            max_op = max(candidate_pool, key=candidate_pool.get)
-            max_weight = candidate_pool[max_op]
-
-            if component_name.startswith("cell_"):
-                parts = component_name.split("_")
-                if len(parts) >= 2:
-                    cell_name = f"cell_{parts[1]}"
-                    if cell_name not in discrete_arch:
-                        discrete_arch[cell_name] = {}
-                    edge_name = "_".join(parts[2:]) if len(parts) > 2 else "edge"
-                    discrete_arch[cell_name][edge_name] = {
-                        "operation": max_op,
-                        "weight": max_weight,
-                        "passed_threshold": max_op in above_threshold,
-                    }
-            else:
-                discrete_arch[component_name] = {
-                    "type": max_op,
-                    "weight": max_weight,
-                    "passed_threshold": max_op in above_threshold,
-                }
-
-        return discrete_arch
-
-    def get_operation_weights(self) -> dict[str, dict[str, float]]:
-        """Get normalized operation weights"""
-        weights = {}
-
-        # Normalization weights
-        if hasattr(self, "norm_alpha"):
-            norm_names = list(NORM_NAMES)
-            soft_norm = F.softmax(self.norm_alpha, dim=0)
-            weights["norm"] = {
-                name: weight.item()
-                for name, weight in zip(norm_names, soft_norm[: len(norm_names)])
-            }
-
-        # Cell weights
-        for i, cell in enumerate(self.cells):
-            if hasattr(cell, "edges"):
-                for j, edge in enumerate(cell.edges):
-                    if hasattr(edge, "get_alphas") and hasattr(edge, "available_ops"):
-                        try:
-                            alphas = edge.get_alphas()
-                            if alphas.numel() > 0:
-                                weights[f"cell_{i}_edge_{j}"] = dict(
-                                    zip(edge.available_ops, alphas.tolist())
-                                )
-                        except Exception:
-                            continue
-
-        weights["encoder"] = (
-            {"transformer": 1.0} if self.forecast_encoder is not None else {}
-        )
-        weights["decoder"] = (
-            {"transformer": 1.0} if self.forecast_decoder is not None else {}
-        )
-
-        if self.forecast_encoder is not None:
-            patch_alpha = getattr(
-                getattr(self.forecast_encoder, "transformer", None),
-                "patch_alpha_logits",
-                None,
-            )
-            if patch_alpha is not None:
-                soft_patch = F.softmax(patch_alpha, dim=0)
-                weights["encoder_tokenizer"] = {
-                    name: weight.item()
-                    for name, weight in zip(
-                        getattr(
-                            getattr(self.forecast_encoder, "transformer", None),
-                            "patch_mode_names",
-                            ["direct", "patch_16"],
-                        ),
-                        soft_patch,
-                    )
-                }
-            enc_transformer = getattr(self.forecast_encoder, "transformer", None)
-            if enc_transformer is not None:
-                layers = getattr(enc_transformer, "layers", None)
-                if layers:
-                    first = layers[0]
-                    self_attn = None
-                    if isinstance(first, dict) or hasattr(first, "get"):
-                        self_attn = first.get("self_attn")
-                    elif hasattr(first, "__contains__") and "self_attn" in first:
-                        self_attn = first["self_attn"]
-                    logits = (
-                        getattr(self_attn, "attn_alphas", None)
-                        if self_attn is not None
-                        else None
-                    )
-                    modes = (
-                        getattr(self_attn, "MODES", ()) if self_attn is not None else ()
-                    )
-                    if logits is not None and modes:
-                        probs = F.softmax(logits, dim=0)
-                        weights["encoder_self_attention"] = {
-                            str(name): float(weight.item())
-                            for name, weight in zip(modes, probs)
-                        }
-                    pos_logits = (
-                        getattr(self_attn, "position_alphas", None)
-                        if self_attn is not None
-                        else None
-                    )
-                    pos_modes = (
-                        getattr(self_attn, "POSITION_MODES", ())
-                        if self_attn is not None
-                        else ()
-                    )
-                    if pos_logits is not None and pos_modes:
-                        probs = F.softmax(pos_logits, dim=0)
-                        weights["encoder_attention_position"] = {
-                            str(name): float(weight.item())
-                            for name, weight in zip(pos_modes, probs)
-                        }
-                    ffn = None
-                    if isinstance(first, dict) or hasattr(first, "get"):
-                        ffn = first.get("ffn")
-                    elif hasattr(first, "__contains__") and "ffn" in first:
-                        ffn = first["ffn"]
-                    ffn_logits = (
-                        getattr(ffn, "ffn_alphas", None) if ffn is not None else None
-                    )
-                    ffn_modes = (
-                        getattr(ffn, "MODE_NAMES", ()) if ffn is not None else ()
-                    )
-                    if ffn_logits is not None and ffn_modes:
-                        probs = F.softmax(ffn_logits, dim=0)
-                        weights["encoder_ffn"] = {
-                            str(name): float(weight.item())
-                            for name, weight in zip(ffn_modes, probs)
-                        }
-                    elif ffn is not None:
-                        ffn_mode = getattr(ffn, "ffn_mode", None)
-                        if isinstance(ffn_mode, str) and ffn_mode in ffn_modes:
-                            weights["encoder_ffn"] = {
-                                str(name): float(name == ffn_mode) for name in ffn_modes
-                            }
-
-        if self.forecast_decoder is not None:
-            decoder = self.forecast_decoder
-            style_names = getattr(
-                decoder, "decode_style_names", ("autoregressive", "informer", "autoformer")
-            )
-            if hasattr(decoder, "decode_style_alphas"):
-                probs = F.softmax(decoder.decode_style_alphas.detach(), dim=0)
-                weights["decoder_style"] = dict(zip(style_names, probs.tolist()))
-            elif getattr(decoder, "decode_style", None) in style_names:
-                weights["decoder_style"] = {
-                    name: float(name == decoder.decode_style) for name in style_names
-                }
-            query_probs = self.get_decoder_query_mode_probs()
-            if query_probs is not None:
-                weights["decoder_query_generator"] = dict(
-                    zip(self.decoder_query_mode_names, query_probs.tolist())
-                )
-            dec_transformer = getattr(self.forecast_decoder, "transformer", None)
-            if dec_transformer is not None:
-                layers = getattr(dec_transformer, "layers", None)
-                if layers:
-                    first = layers[0]
-                    self_attn = None
-                    cross_attn = None
-                    if isinstance(first, dict) or hasattr(first, "get"):
-                        self_attn = first.get("self_attn")
-                        cross_attn = first.get("cross_attn")
-                    elif hasattr(first, "__contains__") and "self_attn" in first:
-                        self_attn = first["self_attn"]
-                        if "cross_attn" in first:
-                            cross_attn = first["cross_attn"]
-                    logits = (
-                        getattr(self_attn, "attn_alphas", None)
-                        if self_attn is not None
-                        else None
-                    )
-                    modes = (
-                        getattr(self_attn, "MODES", ()) if self_attn is not None else ()
-                    )
-                    if logits is not None and modes:
-                        probs = F.softmax(logits, dim=0)
-                        weights["decoder_self_attention"] = {
-                            str(name): float(weight.item())
-                            for name, weight in zip(modes, probs)
-                        }
-                    pos_logits = (
-                        getattr(self_attn, "position_alphas", None)
-                        if self_attn is not None
-                        else None
-                    )
-                    pos_modes = (
-                        getattr(self_attn, "POSITION_MODES", ())
-                        if self_attn is not None
-                        else ()
-                    )
-                    if pos_logits is not None and pos_modes:
-                        probs = F.softmax(pos_logits, dim=0)
-                        weights["decoder_attention_position"] = {
-                            str(name): float(weight.item())
-                            for name, weight in zip(pos_modes, probs)
-                        }
-                    cross_logits = (
-                        getattr(cross_attn, "attn_alphas", None)
-                        if cross_attn is not None
-                        else None
-                    )
-                    cross_modes = (
-                        getattr(cross_attn, "MODES", ())
-                        if cross_attn is not None
-                        else ()
-                    )
-                    if cross_logits is not None and cross_modes:
-                        probs = F.softmax(cross_logits, dim=0)
-                        weights["decoder_cross_attention"] = {
-                            str(name): float(weight.item())
-                            for name, weight in zip(cross_modes, probs)
-                        }
-                    cross_pos_logits = (
-                        getattr(cross_attn, "position_alphas", None)
-                        if cross_attn is not None
-                        else None
-                    )
-                    cross_pos_modes = (
-                        getattr(cross_attn, "POSITION_MODES", ())
-                        if cross_attn is not None
-                        else ()
-                    )
-                    if cross_pos_logits is not None and cross_pos_modes:
-                        probs = F.softmax(cross_pos_logits, dim=0)
-                        weights["decoder_cross_attention_position"] = {
-                            str(name): float(weight.item())
-                            for name, weight in zip(cross_pos_modes, probs)
-                        }
-                    ffn = None
-                    if isinstance(first, dict) or hasattr(first, "get"):
-                        ffn = first.get("ffn")
-                    elif hasattr(first, "__contains__") and "ffn" in first:
-                        ffn = first["ffn"]
-                    ffn_logits = (
-                        getattr(ffn, "ffn_alphas", None) if ffn is not None else None
-                    )
-                    ffn_modes = (
-                        getattr(ffn, "MODE_NAMES", ()) if ffn is not None else ()
-                    )
-                    if ffn_logits is not None and ffn_modes:
-                        probs = F.softmax(ffn_logits, dim=0)
-                        weights["decoder_ffn"] = {
-                            str(name): float(weight.item())
-                            for name, weight in zip(ffn_modes, probs)
-                        }
-                    elif ffn is not None:
-                        ffn_mode = getattr(ffn, "ffn_mode", None)
-                        if isinstance(ffn_mode, str) and ffn_mode in ffn_modes:
-                            weights["decoder_ffn"] = {
-                                str(name): float(name == ffn_mode) for name in ffn_modes
-                            }
-            if hasattr(self.forecast_decoder, "memory_query_alphas"):
-                probs = F.softmax(self.forecast_decoder.memory_query_alphas, dim=0)
-                weights["decoder_memory_queries"] = {
-                    str(name): float(weight.item())
-                    for name, weight in zip(
-                        getattr(self.forecast_decoder, "memory_query_options", []),
-                        probs,
-                    )
-                }
-
-        return weights
-
     def get_moe_balance_loss(self) -> torch.Tensor:
         losses: list[torch.Tensor] = []
         for module in self.modules():
@@ -1423,7 +994,9 @@ class TimeSeriesDARTS(nn.Module):
         pruning_stats: dict[str, Any] | None = None,
         logit_value: float = -20.0,
     ) -> int:
-        return self._operation_pruner().freeze_pruned_operations(pruning_stats, logit_value)
+        return self._operation_pruner().freeze_pruned_operations(
+            pruning_stats, logit_value
+        )
 
     def _prune_by_gradient_magnitude(self, threshold: float) -> dict[str, Any]:
         return self._operation_pruner()._prune_by_gradient_magnitude(threshold)

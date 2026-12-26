@@ -8,7 +8,7 @@ def compute_synflow(computer, model, inputs):
         module_modes = [(module, module.training) for module in model.modules()]
         params = [p for p in model.parameters() if p.requires_grad]
         original_data = [p.detach().clone() for p in params]
-        buffers = [b for b in model.buffers()]
+        buffers = list(model.buffers())
         original_buffers = [b.detach().clone() for b in buffers]
 
         try:

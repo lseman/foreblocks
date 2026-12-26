@@ -64,9 +64,14 @@ def _safe_load_state(model: nn.Module, best_state: dict, *, verbose: bool) -> No
         current = model.state_dict()
         filtered = copy(best_state)
         for key, value in best_state.items():
-            if key.startswith(("_forecast_buffer", "_context_buffer")) or key not in current:
-                del filtered[key]
-            elif key.rsplit(".", 1)[-1] != "_extra_state" and current[key].shape != value.shape:
+            if (
+                key.startswith(("_forecast_buffer", "_context_buffer"))
+                or key not in current
+                or (
+                    key.rsplit(".", 1)[-1] != "_extra_state"
+                    and current[key].shape != value.shape
+                )
+            ):
                 del filtered[key]
         if filtered:
             if verbose:

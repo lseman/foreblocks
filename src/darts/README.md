@@ -93,6 +93,8 @@ darts/
 │   ├── darts/                     # DARTS differentiable search-space mechanics
 │   │   ├── converter.py           # Architecture conversion utilities
 │   │   ├── darts_cell.py          # DARTSCell: mixed-op cell w/ progressive search
+│   │   ├── cell_selection.py      # Shared cell decisions for export and diagrams
+│   │   ├── search_weights.py      # Tensor probabilities and named operation weights
 │   │   ├── finalization.py        # Derive a fixed architecture from learned alphas
 │   │   ├── fixed_encoder_decoder.py # Fixed (post-search) encoder/decoder
 │   │   ├── genotype.py            # Genotype record + rebuild-from-genotype
@@ -153,15 +155,22 @@ darts/
 │   ├── perturbation_hessian.py    # Perturbation-based Hessian estimates
 │   ├── regularization.py
 │   ├── schedulers.py               # LR/temperature schedulers
+│   ├── epochs.py                  # Weight updates and validation
+│   ├── runtime.py                 # CUDA options and crash tracing
 │   ├── training_loop.py           # Bilevel DARTS training loop
 │   └── utils.py
 │
 ├── evaluation/                    # Model evaluation and benchmarking
+│   ├── search_plots.py            # Candidate and architecture plots
 │   ├── analyzer.py                # StreamlinedDARTSAnalyzer
 │   ├── metrics.py                 # compute_metrics / evaluate_on_loader
 │   └── plotting.py                # Training-curve / prediction plotting
 │
 ├── visualization/                 # Architecture diagram rendering
+│   ├── specs.py                   # Extract diagram data without rendering
+│   ├── drawing.py                 # Shared drawing primitives
+│   ├── cell_panels.py             # Cell topology and selected operations
+│   ├── transformer_block.py       # Transformer stack and feed-forward panels
 │   └── transformer_diagram.py     # Matplotlib transformer/DARTS-cell diagrams
 │
 ├── utils/                         # Shared low-level utilities

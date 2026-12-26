@@ -18,7 +18,6 @@ from ..blocks.transformers import (
     LightweightTransformerDecoder,
     LightweightTransformerEncoder,
 )
-from ..common.interpolation import resize_memory_queries
 from ..common.freeze import (
     _freeze_transformer_cross_attention,
     _freeze_transformer_cross_attention_position,
@@ -27,6 +26,7 @@ from ..common.freeze import (
     _freeze_transformer_self_attention,
     _freeze_transformer_self_attention_position,
 )
+from ..common.interpolation import resize_memory_queries
 
 __all__ = [
     "FixedEncoder",
@@ -250,7 +250,9 @@ class FixedDecoder(BaseFixedSequenceBlock):
                     if memory.ndim == 2:
                         memory = memory.unsqueeze(1)
                     if self.memory_pool is not None:
-                        memory = resize_memory_queries(self.memory_pool(memory), self.memory_num_queries)
+                        memory = resize_memory_queries(
+                            self.memory_pool(memory), self.memory_num_queries
+                        )
             raw_output, new_state = self.rnn(tgt, memory, hidden_state)
         else:
             raw_output, new_state = self.rnn(tgt, hidden_state)

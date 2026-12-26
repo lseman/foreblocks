@@ -2,7 +2,7 @@ import pytest
 import torch
 from torch import nn
 
-from darts.architecture.darts.finalization import _edge_selection_weights
+from darts.architecture.darts.cell_selection import _edge_selection_weights
 from darts.architecture.darts.mixed_op import MixedOp
 from darts.training.edge_regularization import _extract_edge_probs
 from darts.training.regularization import ArchitectureRegularizer, RegularizationType

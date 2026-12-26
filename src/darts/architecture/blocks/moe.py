@@ -15,7 +15,6 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from ...utils.tensors import architecture_weights
-
 from .primitives import GeGLUFFN, ReluFFN, SwiGLUFFN
 
 __all__ = ["DARTSFeedForward", "DARTSMoEFeedForward"]
