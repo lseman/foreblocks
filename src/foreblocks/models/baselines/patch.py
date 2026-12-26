@@ -1,9 +1,10 @@
 """PatchTST-style patch token transformer head.
 
 Patches input series into overlapping windows, embeds each patch, then encodes
-tokens with a custom transformer encoder stack. Supports pooled, linear, and
+tokens with a custom transformer encoder stack. Supports pooled, flattened, linear, and
 attention-based output mixing with optional CLS token and channel-independent
-processing.
+processing. Set output_mode="flatten" with input_len to retain patch order.
+Set instance_norm_time=True for reversible per-channel normalization.
 
 Based on: Nie et al., "A Time Series is Worth 64 Words: Long-term Forecasting with Transformers" (PatchTST),
 ICLR 2023.
@@ -28,9 +29,10 @@ from foreblocks.nn.attention.config import (
     AttentionVariantConfig,
 )
 from foreblocks.nn.attention.multihead import MultiAttention
-
 from foreblocks.nn.embeddings import PositionalEncoding
+
 from ._token_forecast import TokenEncoder, TokenForecastHead
+from ._window import standardize
 
 
 def _patchify_1d(x: torch.Tensor, patch_len: int, stride: int) -> torch.Tensor:
@@ -74,12 +76,17 @@ class PatchTST(TokenForecastHead):
         pooling: Literal["mean", "last", "cls"] = "mean",
         use_cls_token: bool = False,
         head_hidden: int = 0,
-        output_mode: Literal["pooled", "nonpool_linear", "nonpool_attn"] = "pooled",
+        output_mode: Literal[
+            "pooled", "flatten", "nonpool_linear", "nonpool_attn"
+        ] = "pooled",
         in_channels: int | None = None,
         out_channels: int | None = None,
         max_patches: int = 10_000,
+        instance_norm_time: bool = False,
+        input_len: int | None = None,
     ):
         super().__init__()
+        self.instance_norm_time = instance_norm_time
         self.pred_len = pred_len
         self.patch_len = patch_len
         self.stride = stride
@@ -122,7 +129,18 @@ class PatchTST(TokenForecastHead):
         )
 
         # ---- Output mixing heads ----
-        if output_mode == "pooled":
+        if output_mode == "flatten":
+            if input_len is None or input_len < 1 or not 0 < stride <= patch_len:
+                raise ValueError(
+                    "flatten requires positive input_len and 0 < stride <= patch_len"
+                )
+            self.input_len = input_len
+            count = 1 + (max(0, input_len - patch_len) + stride - 1) // stride
+            self.left_pad = (count - 1) * stride + patch_len - input_len
+            self.horizon_proj = self._make_horizon_mlp(
+                count * d_model, pred_len, head_hidden, dropout
+            )
+        elif output_mode == "pooled":
             self.horizon_proj = self._make_horizon_mlp(
                 d_model, pred_len, head_hidden, dropout
             )
@@ -194,10 +212,19 @@ class PatchTST(TokenForecastHead):
         device = x.device
         dtype = x.dtype
 
+        if self.instance_norm_time:
+            x, mean, scale = standardize(x)
+
         # Channel-independent: (B*C, L)
         x_bc = x.permute(0, 2, 1).contiguous().view(B * C, L)
 
         # Patchify -> [B*C, N, P]
+        if self.output_mode == "flatten":
+            if self.input_len != L:
+                raise ValueError(f"Expected input_len={self.input_len}, got {L}")
+            # Align the last patch with the most recent observation.
+            if self.left_pad:
+                x_bc = F.pad(x_bc, (self.left_pad, 0), mode="replicate")
         patches = _patchify_1d(x_bc, self.patch_len, self.stride)
         N = patches.size(1)
 
@@ -216,7 +243,11 @@ class PatchTST(TokenForecastHead):
         tok = self.pos_enc(tok)
         tok = self.encoder(tok)  # [B*C, N_eff, D]
 
-        if self.output_mode == "pooled":
+        if self.output_mode == "flatten":
+            flat = tok[:, -N:].flatten(1)
+            y_bc = self.horizon_proj(self.dropout(flat))
+            y = y_bc.reshape(B, C, self.pred_len).transpose(1, 2)
+        elif self.output_mode == "pooled":
             if self.use_cls or self.pooling == "cls":
                 pooled = tok[:, 0, :]
             elif self.pooling == "last":
@@ -250,6 +281,8 @@ class PatchTST(TokenForecastHead):
             y_bc = self.horizon_scalar(H).squeeze(-1)  # [B*C, T]
             y = y_bc.view(B, C, self.pred_len).permute(0, 2, 1).contiguous()
 
+        if self.instance_norm_time:
+            y = y * scale + mean
         if self.channel_mixer is not None:
             y = self.channel_mixer(y)  # [B, T, C_out]
 
