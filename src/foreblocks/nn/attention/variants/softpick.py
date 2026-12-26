@@ -53,7 +53,9 @@ class SoftpickAttentionImpl:
             )
 
         try:
-            from foreblocks.integrations.softpick import load_parallel_softpick_attention
+            from foreblocks.integrations.softpick import (
+                load_parallel_softpick_attention,
+            )
 
             parallel_softpick_attn = load_parallel_softpick_attention()
 

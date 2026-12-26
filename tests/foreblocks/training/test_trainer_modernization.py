@@ -135,3 +135,33 @@ def test_save_creates_parent_directories(tmp_path: Path) -> None:
     trainer.save(path)
 
     assert path.exists()
+
+
+def test_trainer_moe_logging_tracks_each_batch_and_epoch(monkeypatch):
+    from foreblocks.nn.moe import layer as moe
+
+    monkeypatch.setattr(moe, "optimized_topk_routing", moe.eager_topk_routing)
+    layer = moe.MoEFeedForwardDMoE(
+        3, 8, num_experts=3, compile_router=False, use_grouped_kernel=False
+    )
+
+    class RoutedForecast(TinyForecast):
+        def __init__(self):
+            super().__init__()
+            self.mixer = layer
+
+        def forward(self, x, *args, **kwargs):
+            return super().forward(self.mixer(x, return_aux_loss=False))
+
+    epochs = []
+    trainer = Trainer(
+        RoutedForecast(),
+        config=TrainingConfig(num_epochs=2, use_amp=False, moe_logging=True),
+        moe_meta_builder=lambda x, y, features, epoch, batch: epochs.append(epoch),
+        auto_track=False,
+        device="cpu",
+    )
+    trainer.train(_loader())
+    assert trainer.global_step == 4
+    assert trainer.moe_log.state_dict()["step"] == [0, 1, 2, 3]
+    assert epochs == [0, 0, 1, 1]

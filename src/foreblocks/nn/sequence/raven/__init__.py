@@ -16,8 +16,6 @@ Core API:
 
 """
 
-from foreblocks.nn.sequence.raven.blocks import Raven, RavenBlock
-from foreblocks.nn.sequence.raven.configuration import RavenConfig
 from foreblocks.integrations.fla.raven import (
     ACT2FN,
     Attention,
@@ -44,6 +42,8 @@ from foreblocks.integrations.fla.raven import (
     rms_norm_linear,
     update_layer_cache,
 )
+from foreblocks.nn.sequence.raven.blocks import Raven, RavenBlock
+from foreblocks.nn.sequence.raven.configuration import RavenConfig
 
 __all__ = [
     "ACT2FN",

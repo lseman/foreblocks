@@ -4,16 +4,16 @@ from importlib import import_module
 from typing import TYPE_CHECKING
 
 from .blocks import (
-    AttnRes,
-    AttentionMixer,
+    GQA,
     MHC,
+    AttentionMixer,
+    AttnRes,
     Block,
     DecoderBlock,
     DenseFFN,
     EncoderBlock,
     GatedDeltaNet,
     GatedDeltaNet2,
-    GQA,
     LayerNorm,
     Mamba2,
     Mamba3,
@@ -24,7 +24,6 @@ from .blocks import (
     RoPE,
     SwiGLU,
 )
-
 from .component_registry import (
     BLOCK_COMPONENTS,
     BlockComponentRegistry,
@@ -32,10 +31,6 @@ from .component_registry import (
 )
 
 if TYPE_CHECKING:
-    from foreblocks.nn.transformer.sequence_mixers import (
-        SEQUENCE_MIXERS as SEQUENCE_MIXERS,
-        register_sequence_mixer as register_sequence_mixer,
-    )
     from foreblocks.models.encoder_decoder import EncoderDecoder as EncoderDecoder
     from foreblocks.nn.transformer.base import BaseTransformer as BaseTransformer
     from foreblocks.nn.transformer.config import (
@@ -65,6 +60,10 @@ if TYPE_CHECKING:
         TransformerDecoderOutput as TransformerDecoderOutput,
         TransformerEncoderOutput as TransformerEncoderOutput,
         TransformerGenerationOutput as TransformerGenerationOutput,
+    )
+    from foreblocks.nn.transformer.sequence_mixers import (
+        SEQUENCE_MIXERS as SEQUENCE_MIXERS,
+        register_sequence_mixer as register_sequence_mixer,
     )
 
 _EXPORTS = {

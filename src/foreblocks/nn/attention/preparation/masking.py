@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import itertools
+
 import torch
 import torch.nn.functional as F
 
@@ -16,7 +18,7 @@ def packed_layout(offsets: torch.Tensor, batch: int, length: int) -> tuple[int, 
         # For small packs a single host read is cheaper than launching several
         # CUDA reductions and synchronizing to retrieve their scalar results.
         points = offsets.tolist()
-        lengths = [end - start for start, end in zip(points, points[1:])]
+        lengths = [end - start for start, end in itertools.pairwise(points)]
         valid = points[0] == 0 and points[-1] == total and min(lengths) >= 0
         longest = max(lengths)
         aligned = (

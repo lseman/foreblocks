@@ -15,13 +15,13 @@ from foreblocks.nn.heads.config import (
     StageKind,
 )
 from foreblocks.nn.heads.core.contracts import HeadShape
+from foreblocks.nn.heads.core.types import HeadSpec, RunStateList
+from foreblocks.nn.heads.engine.composer import HeadComposer
 from foreblocks.nn.heads.engine.execution import (
     build_stage_composer,
     execute_stage,
     infer_stage_shape,
 )
-from foreblocks.nn.heads.engine.composer import HeadComposer
-from foreblocks.nn.heads.core.types import HeadSpec, RunStateList
 
 
 @dataclass(frozen=True)

@@ -12,9 +12,9 @@ from foreblocks.nn.heads.config import (
     SerialStageConfig,
     StageKind,
 )
-from foreblocks.nn.heads.engine.composer import HeadComposer
 from foreblocks.nn.heads.core.types import HeadSpec, RunStateList
 from foreblocks.nn.heads.engine.alignment import infer_stage_shape
+from foreblocks.nn.heads.engine.composer import HeadComposer
 
 
 def build_stage_composer(

@@ -17,6 +17,33 @@ Top-level re-exports:
 
 """
 
+from foreblocks.nn.heads.blocks import (
+    DAIN,
+    Chronos2EmbedHead,
+    DAINHead,
+    DecompositionBlock,
+    DecompositionHead,
+    Differencing,
+    DifferencingHead,
+    DropoutTSHead,
+    FFTTopK,
+    FFTTopKHead,
+    HaarWaveletTopK,
+    HaarWaveletTopKHead,
+    LearnableFourierSeasonal,
+    LearnableFourierSeasonalHead,
+    MultiKernelConvHead,
+    MultiScaleConv,
+    MultiScaleConvHead,
+    PatchEmbed,
+    PatchEmbedHead,
+    RevIN,
+    RevINHead,
+    Time2Vec,
+    Time2VecHead,
+    TimeAttention,
+    TimeAttentionHead,
+)
 from foreblocks.nn.heads.config import (
     AlignmentMode,
     HeadComposerConfig,
@@ -43,33 +70,6 @@ from foreblocks.nn.heads.engine.graph import (
     HeadGraph,
     HeadGraphState,
     HeadStage,
-)
-from foreblocks.nn.heads.blocks import (
-    Chronos2EmbedHead,
-    DAIN,
-    DAINHead,
-    DecompositionBlock,
-    DecompositionHead,
-    Differencing,
-    DifferencingHead,
-    DropoutTSHead,
-    FFTTopK,
-    FFTTopKHead,
-    HaarWaveletTopK,
-    HaarWaveletTopKHead,
-    LearnableFourierSeasonal,
-    LearnableFourierSeasonalHead,
-    MultiKernelConvHead,
-    MultiScaleConv,
-    MultiScaleConvHead,
-    PatchEmbed,
-    PatchEmbedHead,
-    RevIN,
-    RevINHead,
-    Time2Vec,
-    Time2VecHead,
-    TimeAttention,
-    TimeAttentionHead,
 )
 
 __all__ = [

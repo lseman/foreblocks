@@ -15,6 +15,10 @@ Core API:
 
 """
 
+from foreblocks.nn.sequence.mamba.conv import CausalDepthwiseConv1d
+from foreblocks.nn.sequence.mamba.mamba2 import Mamba2Block
+from foreblocks.nn.sequence.mamba.mamba3 import Mamba3Block
+from foreblocks.nn.sequence.mamba.norms import RMSNorm, RMSNormWeightOnly
 from foreblocks.ops.mamba import (  # rotary_apply, rotary_apply_fallback stubs below
     CAUSAL_CONV1D_TRITON_AVAILABLE,
     CHUNKED_SSD_TRITON_AVAILABLE,
@@ -41,10 +45,6 @@ from foreblocks.ops.mamba import (  # rotary_apply, rotary_apply_fallback stubs 
     rms_norm,
     rms_norm_fallback,
 )
-from foreblocks.nn.sequence.mamba.conv import CausalDepthwiseConv1d
-from foreblocks.nn.sequence.mamba.mamba2 import Mamba2Block
-from foreblocks.nn.sequence.mamba.mamba3 import Mamba3Block
-from foreblocks.nn.sequence.mamba.norms import RMSNorm, RMSNormWeightOnly
 
 
 def rotary_apply(*args, **kwargs):
@@ -110,5 +110,4 @@ __all__ = [
     "Mamba3Block",
     "RMSNorm",
     "RMSNormWeightOnly",
-    "SlidingWindowAttention",
 ]

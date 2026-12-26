@@ -16,7 +16,10 @@ import torch
 import torch.nn.functional as F
 
 from foreblocks.nn.attention.execution.window import SparseWindowAttention
-from foreblocks.nn.attention.preparation.masking import align_dense_cache_masks, query_positions
+from foreblocks.nn.attention.preparation.masking import (
+    align_dense_cache_masks,
+    query_positions,
+)
 from foreblocks.nn.attention.variants.base import AttentionOwner
 
 

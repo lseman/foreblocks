@@ -15,7 +15,6 @@ from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 import torch
 
-
 if TYPE_CHECKING:
     from foreblocks.nn.attention.variants.standard import StandardAttentionImpl
 

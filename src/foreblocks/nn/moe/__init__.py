@@ -4,16 +4,18 @@ from importlib import import_module
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from foreblocks.nn.moe.feedforward import FeedForwardBlock as FeedForwardBlock
-    from foreblocks.nn.moe.layer import MoEFeedForwardDMoE as MoEFeedForwardDMoE
-    from foreblocks.nn.moe.layer import MoERoutingState as MoERoutingState
     from foreblocks.nn.moe.experts import MTPHead as MTPHead
+    from foreblocks.nn.moe.feedforward import FeedForwardBlock as FeedForwardBlock
+    from foreblocks.nn.moe.layer import (
+        MoEFeedForwardDMoE as MoEFeedForwardDMoE,
+        MoERoutingState as MoERoutingState,
+    )
 
 _EXPORTS = {
-    'FeedForwardBlock': 'foreblocks.nn.moe.feedforward',
-    'MoEFeedForwardDMoE': 'foreblocks.nn.moe.layer',
-    'MoERoutingState': 'foreblocks.nn.moe.layer',
-    'MTPHead': 'foreblocks.nn.moe.experts',
+    "FeedForwardBlock": "foreblocks.nn.moe.feedforward",
+    "MoEFeedForwardDMoE": "foreblocks.nn.moe.layer",
+    "MoERoutingState": "foreblocks.nn.moe.layer",
+    "MTPHead": "foreblocks.nn.moe.experts",
 }
 __all__ = list(_EXPORTS)
 

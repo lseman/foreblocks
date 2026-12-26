@@ -56,6 +56,8 @@ This page gives a quick path through the repository for contributors and power u
 | Describe a block or adapt a sequence mixer | `nn/transformer/blocks/` and `nn/transformer/sequence_mixers/` | `tests/foreblocks/nn/transformer/test_transformer_hybrid_mixers.py` |
 | Compose encoder or decoder layers | `nn/transformer/layers/` and `nn/transformer/runtime/` | `tests/foreblocks/nn/transformer/` |
 | Add an attention implementation | `nn/attention/variants/` and `nn/attention/algorithms/` | `tests/foreblocks/nn/attention/` |
+| Trace expert selection and computation | `nn/moe/routers.py`, `dispatchers.py` and `execution.py` | `tests/foreblocks/nn/moe/` |
+| Inspect MoE metrics or charts | `nn/moe/logging.py` and `nn/moe/plots.py` | `tests/foreblocks/nn/moe/test_logging.py` |
 | Change a Mamba or Raven block | `nn/sequence/` | `tests/foreblocks/nn/sequence/` |
 | Change a tensor operation or kernel | `ops/` and `kernels/` | `tests/foreblocks/ops/` |
 

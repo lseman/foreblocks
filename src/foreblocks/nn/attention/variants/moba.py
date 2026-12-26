@@ -21,7 +21,10 @@ import warnings
 import torch
 import torch.nn.functional as F
 
-from foreblocks.nn.attention.preparation.masking import align_dense_cache_masks, query_positions
+from foreblocks.nn.attention.preparation.masking import (
+    align_dense_cache_masks,
+    query_positions,
+)
 from foreblocks.nn.attention.variants.base import AttentionOwner
 
 _FLASH_MOBA_OPS: tuple[object | None, object | None] | None = None

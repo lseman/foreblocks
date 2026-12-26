@@ -598,30 +598,45 @@ history = trainer.train(train_loader, val_loader)
 
 ### Expert Utilization
 
-Enable logging:
+For a model managed by `Trainer`, set `TrainingConfig(moe_logging=True)`.
+The trainer attaches a shared logger to the MoE layers. Inspect
+`trainer.moe_log.state_dict()` after a forward pass. Each layer records a
+sample per call, so several records can share the same training step.
+Enable `moe_log_latency=True` only when profiling because timing synchronizes CUDA.
+
+For a standalone block, pass the logger directly.
+
 ```python
+import torch
+
 from foreblocks.nn.moe.feedforward import FeedForwardBlock
 from foreblocks.nn.moe.logging import MoELogger
 
-moe_logger = MoELogger()
+logger = MoELogger(max_buffer_steps=100)
 ffn = FeedForwardBlock(
-    d_model=256,
-    dim_ff=1024,
+    d_model=64,
+    dim_ff=128,
     use_moe=True,
-    moe_logger=moe_logger,
-    step_getter=lambda: trainer.global_step,
+    num_experts=4,
+    moe_logger=logger,
+    compile_router=False,
 )
+output = ffn(torch.randn(2, 16, 64))
+metrics = logger.state_dict()
+print(metrics["expert_util"][-1])
+print(metrics["router_entropy"][-1])
+print(metrics["aux_loss"][-1])
 ```
 
-The logger is a live object, so it is set on a `FeedForwardBlock` directly
-rather than through `TransformerConfig.moe_options`.
+`expert_util` records the share of selected assignments for each routed expert.
+When K varies by token, the logger excludes unused selection slots. Recording
+metrics and writing JSON work without Matplotlib. To generate figures, install
+Matplotlib and call the reporting API.
 
-Access per-step metrics:
 ```python
-if moe_logger:
-    expert_counts = moe_logger.expert_token_counts  # [num_experts]
-    load_balance = moe_logger.load_balance_loss
-    z_loss = moe_logger.z_loss
+from foreblocks.nn.moe.logging import ReportInputs, build_moe_report
+
+build_moe_report(ReportInputs(log=metrics), outdir="moe_report")
 ```
 
 ### Debugging Collapse

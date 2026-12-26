@@ -17,10 +17,10 @@ import torch
 import torch.nn as nn
 
 from foreblocks.nn.attention.algorithms.linear.base import (
-    validate_head_dimensions,
     FeatureMapRegistry,
     RoPEMixin,
     mask_padded_tokens,
+    validate_head_dimensions,
     validate_key_padding_mask,
     validate_linear_attention_mask,
 )

@@ -82,7 +82,7 @@ class LearnablePositionalEncoding(nn.Module):
         B, T, _ = x.shape
         device, dtype = x.device, x.dtype
 
-        if positions is None and T > self.max_len:
+        if positions is None and self.max_len < T:
             raise ValueError(f"Sequence length {T} exceeds positional table length {self.max_len}")
         table = self.pe if self.low_rank_dim is None else self.U
         if positions is None or isinstance(positions, int):

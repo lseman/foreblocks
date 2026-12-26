@@ -21,6 +21,7 @@ import contextlib
 import copy
 import random
 from collections.abc import Callable, Sequence
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -28,7 +29,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 from torch.amp import GradScaler, autocast
-from torch.utils.data import DataLoader, TensorDataset
+from torch.utils.data import DataLoader
 from tqdm import tqdm
 
 from foreblocks.training.config import TrainingConfig
@@ -48,20 +49,7 @@ from foreblocks.training.telemetry import mltracker as _log
 if TYPE_CHECKING:
     import matplotlib.pyplot as plt
 
-try:
-    from foreblocks.nn.moe.layer import MoEFeedForwardDMoE
-    from foreblocks.nn.moe.logging import (
-        MoELogger,
-        ReportInputs,
-        build_moe_report,
-    )
-    from foreblocks.nn.moe.feedforward import FeedForwardBlock
-except Exception:
-    MoELogger = None  # type: ignore[assignment]
-    ReportInputs = None  # type: ignore[assignment]
-
-    def build_moe_report(*args, **kwargs: Any) -> Any:
-        raise RuntimeError("MoE logging not available")
+    from foreblocks.nn.moe.logging import MoELogger
 
 
 # ========================================================================
@@ -174,7 +162,9 @@ class Trainer:
         if getattr(self.config, "train_nas", False) and self.nas_helper.has_nas:
             self._weight_params = self.nas_helper.get_weight_parameters()
             self._alpha_params = self.nas_helper.get_alpha_parameters()
-            print(f"[NAS] Training with NAS. Found {len(self._alpha_params)} architecture parameters.")
+            print(
+                f"[NAS] Training with NAS. Found {len(self._alpha_params)} architecture parameters."
+            )
         else:
             self._weight_params = list(self.model.parameters())
             self._alpha_params = []
@@ -191,7 +181,7 @@ class Trainer:
 
         # ── Current state ──────────────────────────────────────────────
         self.current_epoch = 0
-        self.global_step = 0
+        self._step_ref = {"step": 0}
         self.best_val_loss = float("inf")
         self.epochs_without_improvement = 0
         self.best_model_state: dict[str, Any] | None = None
@@ -203,7 +193,11 @@ class Trainer:
             if moe_meta_builder is not None
             else self._default_moe_meta_builder
         )
-        self._wire_moe_logger(self.model, None, self._get_step, False)
+        if getattr(self.config, "moe_logging", False):
+            from foreblocks.nn.moe.logging import MoELogger
+
+            self.moe_log = MoELogger()
+            self._wire_moe_logger(self.moe_log)
 
         # ── Conformal ──────────────────────────────────────────────────
         if getattr(self.config, "conformal_enabled", False):
@@ -267,40 +261,16 @@ class Trainer:
             meta["hour"] = time_feat.view(-1).clamp_min(0).clamp_max(23)
         return meta or None
 
-    def _wire_moe_logger(
-        self,
-        module: nn.Module,
-        moe_logger: MoELogger | None,
-        step_getter: Callable[[], int],
-        log_latency: bool,
-    ) -> None:
-        if moe_logger is None:
-            return
-        for child in module.modules():
-            try:
-                is_moe = False
-                if MoEFeedForwardDMoE is not None and isinstance(
-                    child, MoEFeedForwardDMoE
-                ):
-                    is_moe = True
-                if (
-                    FeedForwardBlock is not None
-                    and isinstance(child, FeedForwardBlock)
-                    and getattr(child, "use_moe", False)
-                ):
-                    is_moe = True
-                    moe_block = getattr(child, "block", None)
-                    if moe_block is not None:
-                        moe_block.moe_logger = moe_logger
-                        moe_block.step_getter = step_getter
-                        moe_block.log_latency = bool(log_latency)
-                        continue
-                if is_moe and hasattr(child, "moe_logger"):
-                    child.moe_logger = moe_logger
-                    child.step_getter = step_getter
-                    child.log_latency = bool(log_latency)
-            except Exception:
-                pass
+    def _wire_moe_logger(self, moe_logger: MoELogger) -> None:
+        from foreblocks.nn.moe.layer import MoEFeedForwardDMoE
+
+        # Store only the counter on the model, avoiding a reference to the trainer.
+        step_getter = partial(self._step_ref.__getitem__, "step")
+        for child in self.model.modules():
+            if isinstance(child, MoEFeedForwardDMoE):
+                child.moe_logger = moe_logger
+                child.step_getter = step_getter
+                child.log_latency = getattr(self.config, "moe_log_latency", False)
 
     # ── Loss criterion property ────────────────────────────────────────
 
@@ -321,13 +291,20 @@ class Trainer:
             from foreblocks.training.optimization.llrd import get_llrd_param_groups
 
             params = get_llrd_param_groups(
-                self.model, base_lr=self.config.learning_rate,
-                weight_decay=self.config.weight_decay, decay=self.config.llrd_decay,
+                self.model,
+                base_lr=self.config.learning_rate,
+                weight_decay=self.config.weight_decay,
+                decay=self.config.llrd_decay,
             )
             if self._alpha_params:
                 alpha_ids = {id(p) for p in self._alpha_params}
                 params = [
-                    {**group, "params": [p for p in group["params"] if id(p) not in alpha_ids]}
+                    {
+                        **group,
+                        "params": [
+                            p for p in group["params"] if id(p) not in alpha_ids
+                        ],
+                    }
                     for group in params
                 ]
                 params = [group for group in params if group["params"]]
@@ -412,8 +389,14 @@ class Trainer:
 
     # ── Step getter (used by MoE logging) ──────────────────────────────
 
-    def _get_step(self) -> int:
-        return self.global_step
+    @property
+    def global_step(self) -> int:
+        """Expose the same counter that the epoch loop increments after each batch."""
+        return self._step_ref["step"]
+
+    @global_step.setter
+    def global_step(self, value: int) -> None:
+        self._step_ref["step"] = value
 
     # ── Alpha optimizer & parameter separation ─────────────────────────
 
@@ -446,21 +429,20 @@ class Trainer:
     def train_epoch(
         self, train_loader: DataLoader, val_loader: DataLoader | None = None
     ) -> tuple[float, dict[str, float]]:
-        _global_step = {"step": self.global_step}
         # Pass step-level scheduler (only WarmupCosineLR for now)
         from foreblocks.training.optimization.llrd import WarmupCosineLR
 
         step_scheduler = (
             self.scheduler if isinstance(self.scheduler, WarmupCosineLR) else None
         )
-        train_loss, components, batches = training_loop.train_epoch(
+        train_loss, components, _ = training_loop.train_epoch(
             model=self.model,
             train_loader=train_loader,
             val_loader=val_loader,
             config=self.config,
             loss_computer=self.loss_computer,
             optimizer=self.optimizer,
-            global_step_ref=_global_step,
+            global_step_ref=self._step_ref,
             nas_helper=self.nas_helper,
             scaler=self.scaler,
             amp_context=self._amp_context,
@@ -472,7 +454,6 @@ class Trainer:
             device=self.device,
             scheduler=step_scheduler,
         )
-        self.global_step = _global_step["step"]
         return train_loss, components
 
     # ── Training loop ──────────────────────────────────────────────────
@@ -517,36 +498,7 @@ class Trainer:
                         if hasattr(cb, "on_epoch_begin"):
                             cb.on_epoch_begin(self, epoch)
 
-                    _global_step = {"step": self.global_step}
-                    # Pass step-level scheduler (only WarmupCosineLR for now)
-                    from foreblocks.training.optimization.llrd import (
-                        WarmupCosineLR,
-                    )
-
-                    step_scheduler = (
-                        self.scheduler
-                        if isinstance(self.scheduler, WarmupCosineLR)
-                        else None
-                    )
-                    train_loss, components, batches = training_loop.train_epoch(
-                        model=self.model,
-                        train_loader=train_loader,
-                        val_loader=val_loader,
-                        config=self.config,
-                        loss_computer=self.loss_computer,
-                        optimizer=self.optimizer,
-                        global_step_ref=_global_step,
-                        nas_helper=self.nas_helper,
-                        scaler=self.scaler,
-                        amp_context=self._amp_context,
-                        moe_log=self.moe_log,
-                        moe_meta_builder=self.moe_meta_builder,
-                        forward_pass_fn=training_loop.forward_pass,
-                        backward_step_fn=training_loop.backward_step,
-                        device=self.device,
-                        scheduler=step_scheduler,
-                    )
-                    self.global_step = _global_step["step"]
+                    train_loss, components = self.train_epoch(train_loader, val_loader)
 
                     val_loss = self.evaluate(val_loader) if val_loader else None
 

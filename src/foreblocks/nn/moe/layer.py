@@ -16,21 +16,11 @@ Core API:
 
 """
 
-# transformer_moe_dmoe.py
-# -----------------------------------------------------------------------------
-# Enhanced dMoE FeedForward (fast path)
-#  - Router: softmax over Top-K only
-#  - Routing mode: token_choice (default) or expert_choice
-#  - Dispatcher: vectorized capacity prune
-#  - Caller-controlled precision for experts + router
-#  - Optional pre-stacked expert weights reuse per step
-#  - Safe aux handling | optional MoELogger integration
-# -----------------------------------------------------------------------------
-
 from __future__ import annotations
 
 import math
 import time
+import warnings
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -45,12 +35,14 @@ from foreblocks.nn.moe.dispatchers import (
     DroplessPackedDispatcher,
     ExpertChoiceDispatcher,
 )
+from foreblocks.nn.moe.execution import routed_experts, shared_experts
 from foreblocks.nn.moe.experts import (
     MoE_FFNExpert,
     MoE_SwiGLUExpert,
     MTPHead,
     PackedExpertBank,
 )
+from foreblocks.nn.moe.logging import MoELogger
 from foreblocks.nn.moe.routers import (
     AdaptiveNoisyTopKRouter,
     AuxiliaryTokenRouter,
@@ -83,12 +75,6 @@ class MoERoutingState:
     per_token_k: torch.Tensor | None = None
     entropy: torch.Tensor | float = 0.0
 
-
-# Optional import: adjust to your package path
-try:
-    from foreblocks.nn.moe.logging import MoELogger  # type: ignore
-except Exception:
-    MoELogger = None  # type: ignore
 
 # Optional grouped kernel path (can accept prepacked B* if your wrapper supports)
 try:
@@ -744,6 +730,38 @@ class MoEFeedForwardDMoE(RoutingStateModule):
             per_token_k = k_logits = k_probs = top_p = top_i = None
         return logits, per_token_k, k_logits, k_probs, top_p, top_i, router_entropy
 
+    def _fixed_topk_routing(
+        self, logits: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Select a backend once per call and remember unsupported compiled paths."""
+        bias = self._get_router_expert_bias()
+        selection_logits = logits if bias is None else logits + bias
+        can_use_fused_topk = (
+            (fused_router_topk is not None)
+            and self.use_fused_router_topk
+            and (not self._force_eager_router_topk)
+            and (not self.training)
+            and logits.is_cuda
+            and (self.top_k == 2)
+            and bias is None
+        )
+        try:
+            if can_use_fused_topk:
+                top_p, top_i = fused_router_topk(logits, self.top_k)
+            elif self._force_eager_router_topk:
+                top_p, top_i = eager_topk_routing(logits, self.top_k, selection_logits)
+            else:
+                top_p, top_i = optimized_topk_routing(
+                    logits, self.top_k, selection_logits
+                )
+        except RuntimeError as exc:
+            if self._force_eager_router_topk or not _should_fallback_router_topk(exc):
+                raise
+            self._force_eager_router_topk = True
+            self.use_fused_router_topk = False
+            top_p, top_i = eager_topk_routing(logits, self.top_k, selection_logits)
+        return top_p, top_i
+
     def _adaptive_topk_routing(
         self, logits: torch.Tensor, per_token_k: torch.Tensor
     ) -> tuple[torch.Tensor, torch.Tensor]:
@@ -766,7 +784,9 @@ class MoEFeedForwardDMoE(RoutingStateModule):
 
     def _update_expert_usage_ema(self, top_p: torch.Tensor, top_i: torch.Tensor):
         with torch.no_grad():
-            cur = torch.zeros(self.num_routed_experts, device=top_p.device, dtype=torch.float32)
+            cur = torch.zeros(
+                self.num_routed_experts, device=top_p.device, dtype=torch.float32
+            )
             active = (top_p > 0).to(cur.dtype)
             cur.scatter_add_(0, top_i.reshape(-1), active.reshape(-1))
             cur = cur / active.sum().clamp_min(1)
@@ -820,7 +840,9 @@ class MoEFeedForwardDMoE(RoutingStateModule):
             return
 
         with torch.no_grad():
-            usage = self.expert_usage.to(torch.promote_types(self.expert_usage.dtype, torch.float32))
+            usage = self.expert_usage.to(
+                torch.promote_types(self.expert_usage.dtype, torch.float32)
+            )
             usage_sum = usage.sum()
             valid = ((usage.max() >= 1e-6) & (usage_sum >= 1e-12)).to(usage)
             usage = usage / usage_sum.clamp_min(1e-12)
@@ -954,89 +976,10 @@ class MoEFeedForwardDMoE(RoutingStateModule):
             routed_x = self.latent_down_proj(x_flat)
         else:
             routed_x = x_flat
-        Toks = x_flat.size(0)
+        num_tokens = x_flat.size(0)
 
         t0 = self._maybe_start_timer()
-        # Shared experts (always-on), computed for all tokens
-        if self.num_shared > 0:
-            shared_gates = (
-                torch.sigmoid(self.shared_gate(x_flat))
-                if self.shared_gate is not None
-                else None
-            )
-            # Batched path: pack all-tokens repeated num_shared times into
-            # a single grouped_mlp_swiglu call, avoiding sequential launches.
-            # Requires SwiGLU experts, add-combine, and the grouped kernel.
-            _can_batch_shared = (
-                self.num_shared > 1
-                and self.use_swiglu
-                and self.use_grouped_kernel
-                and grouped_mlp_swiglu is not None
-                and x_flat.is_cuda
-                and self.shared_combine == "add"
-            )
-            if _can_batch_shared:
-                T_flat = x_flat.size(0)
-                packed_sh = x_flat.repeat(self.num_shared, 1)  # [num_shared*T, D]
-                offsets_sh = (
-                    torch.arange(
-                        self.num_shared + 1,
-                        device=x_flat.device,
-                        dtype=torch.int32,
-                    )
-                    * T_flat
-                )
-                # Unwrap torch.compile wrappers so weight extraction works
-                sh_experts = [getattr(e, "_orig_mod", e) for e in self.shared_experts]
-                sh_dp = getattr(sh_experts[0], "dropout_p", 0.0)
-                packed_sh_y = grouped_mlp_swiglu(
-                    packed_sh,
-                    offsets_sh,
-                    sh_experts,
-                    dropout_p=sh_dp,
-                    training=self.training,
-                    out_dtype=x_flat.dtype,
-                    use_fp16_acc=self.triton_use_fp16_acc,
-                    use_shared_b=self.triton_use_shared_b,
-                    allow_triton_training=True,
-                )
-                if self.training and sh_experts[0].expert_dropout_p > 0:
-                    packed_sh_y = F.dropout(
-                        packed_sh_y, p=sh_experts[0].expert_dropout_p, training=True
-                    )
-                shared_chunks = packed_sh_y.view(
-                    self.num_shared, T_flat, self.d_model
-                )  # [num_shared, T, D]
-                shared_out = (
-                    shared_chunks
-                    * self.shared_scale.view(self.num_shared, 1, 1)
-                    * (
-                        shared_gates.t().unsqueeze(-1)
-                        if shared_gates is not None
-                        else 1.0
-                    )
-                ).sum(0)  # [T, D]
-                shared_cat = None
-            else:
-                shared_out = torch.zeros_like(x_flat)
-                shared_list = []
-                for s_idx, s_exp in enumerate(self.shared_experts):
-                    y = s_exp(x_flat)
-                    scale = self.shared_scale[s_idx]
-                    y = y * scale
-                    if shared_gates is not None:
-                        y = y * shared_gates[:, s_idx : s_idx + 1]
-                    shared_out.add_(y)
-                    if self.shared_combine == "concat":
-                        shared_list.append(y)
-                shared_cat = (
-                    torch.cat(shared_list, dim=-1)
-                    if self.shared_combine == "concat"
-                    else None
-                )
-        else:
-            shared_out = None
-            shared_cat = None
+        shared = shared_experts(self, x_flat, grouped_mlp_swiglu)
 
         (
             logits,
@@ -1069,7 +1012,7 @@ class MoEFeedForwardDMoE(RoutingStateModule):
                 top_p = _router_top_p
                 top_i = torch.arange(
                     self.num_routed_experts, device=logits.device
-                ).expand(Toks, -1)
+                ).expand(num_tokens, -1)
                 self.last_per_token_k = None
                 self.last_log_prob_k = None
             elif _router_top_p is not None and _router_top_i is not None:
@@ -1079,45 +1022,7 @@ class MoEFeedForwardDMoE(RoutingStateModule):
                 )
                 self.last_log_prob_k = None
             elif per_token_k is None:
-                bias = self._get_router_expert_bias()
-                selection_logits = logits if bias is None else logits + bias
-                can_use_fused_topk = (
-                    (fused_router_topk is not None)
-                    and self.use_fused_router_topk
-                    and (not self._force_eager_router_topk)
-                    and (not self.training)
-                    and logits.is_cuda
-                    and (self.top_k == 2)
-                    and bias is None
-                )
-                if can_use_fused_topk:
-                    try:
-                        top_p, top_i = fused_router_topk(logits, self.top_k)
-                    except RuntimeError as exc:
-                        if not _should_fallback_router_topk(exc):
-                            raise
-                        self._force_eager_router_topk = True
-                        self.use_fused_router_topk = False
-                        top_p, top_i = eager_topk_routing(
-                            logits, self.top_k, selection_logits
-                        )
-                elif self._force_eager_router_topk:
-                    top_p, top_i = eager_topk_routing(
-                        logits, self.top_k, selection_logits
-                    )
-                else:
-                    try:
-                        top_p, top_i = optimized_topk_routing(
-                            logits, self.top_k, selection_logits
-                        )
-                    except RuntimeError as exc:
-                        if not _should_fallback_router_topk(exc):
-                            raise
-                        self._force_eager_router_topk = True
-                        self.use_fused_router_topk = False
-                        top_p, top_i = eager_topk_routing(
-                            logits, self.top_k, selection_logits
-                        )
+                top_p, top_i = self._fixed_topk_routing(logits)
                 self.last_per_token_k = None
                 self.last_log_prob_k = None
             else:
@@ -1138,7 +1043,7 @@ class MoEFeedForwardDMoE(RoutingStateModule):
                 self._policy_valid_indices = valid_indices
                 self._policy_token_count = all_x_flat.size(0)
 
-            if self.training and Toks > 0:
+            if self.training and num_tokens > 0:
                 self._update_expert_usage_ema(top_p, top_i)
                 self._maybe_update_router_bias()
 
@@ -1158,130 +1063,24 @@ class MoEFeedForwardDMoE(RoutingStateModule):
             )
         self._last_num_assignments = int(experts_seq.numel())
 
-        if packed_x.numel() == 0:
+        has_assignments = packed_x.numel() > 0
+        if has_assignments:
+            packed_y = routed_experts(self, packed_x, offsets, grouped_mlp_swiglu)
+            packed_y.mul_(packed_w)
+            routed_out = routed_x.new_zeros((num_tokens, self.routed_d_model))
+            self.dispatcher.scatter_back(routed_out, packed_y, tokens_seq)
+            out_flat = (
+                self.latent_up_proj(routed_out) if self.moe_use_latent else routed_out
+            )
+        else:
+            # Preserve a zero gradient path even when every token is padding.
             out_flat = x_flat * 0.0
-            if self.shared_combine == "concat" and shared_cat is not None:
-                out_flat = self.shared_proj(torch.cat([out_flat, shared_cat], dim=-1))
-            elif shared_out is not None:
-                out_flat = out_flat + shared_out
-            if valid_indices is not None:
-                all_out = out_flat.new_zeros(all_x_flat.shape)
-                all_out.index_copy_(0, valid_indices, out_flat)
-                out = all_out.reshape_as(x_norm)
-            else:
-                out = out_flat.reshape_as(x_norm)
-            aux = x.new_zeros(())
-            self.aux_loss = aux.detach()
-            self.last_mtp_loss = aux.detach()
-            latency_ms = self._maybe_stop_timer(t0)
-            self._populate_router_last(
-                logits,
-                top_i,
-                dropped,
-                aux,
-                latency_ms,
-                meta,
-                per_token_k=per_token_k,
-                router_entropy=router_entropy,
-            )
-            self._maybe_log_router(
-                logits,
-                top_i,
-                dropped,
-                aux,
-                latency_ms,
-                meta,
-                per_token_k=per_token_k,
-                router_entropy=router_entropy,
-            )
-            state = self._make_routing_state(
-                logits=logits,
-                indices=top_i,
-                weights=(top_p if self.routing_mode == "token_choice" else None),
-                aux=aux,
-                dropped=dropped,
-                valid_indices=valid_indices,
-                per_token_k=per_token_k,
-                entropy=router_entropy,
-            )
-            return self._format_forward_result(
-                out,
-                aux,
-                state,
-                return_aux_loss=return_aux_loss,
-                return_router_state=return_router_state,
-            )
 
-        # Expert compute
-        if (
-            self.use_swiglu
-            and self.use_grouped_kernel
-            and grouped_mlp_swiglu is not None
-            and not (self.training and self.use_gradient_checkpointing)
-        ):
-            # Canonical packed parameters need no inference cache.
-            use_prepacked = self._grouped_kernel_prepacked
-            if use_prepacked:
-                B12_cat, B3_cat = self.get_packed_expert_weights()
-                packed_y = grouped_mlp_swiglu(
-                    packed_x,
-                    offsets,
-                    self.experts,
-                    dropout_p=self.experts.dropout_p,
-                    training=self.training,
-                    out_dtype=packed_x.dtype,
-                    use_fp16_acc=self.triton_use_fp16_acc,
-                    use_shared_b=self.triton_use_shared_b,
-                    allow_triton_training=True,
-                    B12_cat_prepacked=B12_cat,
-                    B3_cat_prepacked=B3_cat,
-                )
+        if shared is not None:
+            if self.shared_combine == "concat":
+                out_flat = self.shared_proj(torch.cat([out_flat, shared], dim=-1))
             else:
-                # Backward-compatible grouped kernel wrapper (no prepacked weights)
-                packed_y = grouped_mlp_swiglu(
-                    packed_x,
-                    offsets,
-                    self.experts,
-                    dropout_p=self.experts.dropout_p,
-                    training=self.training,
-                    out_dtype=packed_x.dtype,
-                    use_fp16_acc=self.triton_use_fp16_acc,
-                    use_shared_b=self.triton_use_shared_b,
-                    allow_triton_training=True,
-                )
-            if self.training and self.experts.expert_dropout_p > 0:
-                packed_y = F.dropout(
-                    packed_y, p=self.experts.expert_dropout_p, training=True
-                )
-        else:
-            # Fallback: loop (optionally checkpoint)
-            packed_y = torch.empty_like(packed_x)
-            # Copy all boundaries together before launching the per-expert work.
-            boundaries = offsets.tolist()
-            for e_idx, (s, t) in enumerate(zip(boundaries, boundaries[1:])):
-                if t <= s:
-                    continue
-                seg = packed_x[s:t]
-                if self.use_gradient_checkpointing and self.training:
-                    y = torch.utils.checkpoint.checkpoint(
-                        self.experts.forward_expert, e_idx, seg, use_reentrant=False
-                    )
-                else:
-                    y = self.experts.forward_expert(e_idx, seg)
-                packed_y[s:t] = y
-
-        # Weight by gate prob and scatter back
-        packed_y.mul_(packed_w)
-        routed_out = routed_x.new_zeros((Toks, self.routed_d_model))
-        self.dispatcher.scatter_back(routed_out, packed_y, tokens_seq)
-        if self.moe_use_latent:
-            out_flat = self.latent_up_proj(routed_out)
-        else:
-            out_flat = routed_out
-        if self.shared_combine == "concat" and shared_cat is not None:
-            out_flat = self.shared_proj(torch.cat([out_flat, shared_cat], dim=-1))
-        elif shared_out is not None:
-            out_flat = out_flat + shared_out
+                out_flat = out_flat + shared
         if valid_indices is not None:
             all_out = out_flat.new_zeros(all_x_flat.shape)
             all_out.index_copy_(0, valid_indices, out_flat)
@@ -1290,10 +1089,10 @@ class MoEFeedForwardDMoE(RoutingStateModule):
             out = out_flat.reshape_as(x_norm)
 
         # Auxiliary losses follow the caller's precision context.
-        if return_aux_loss:
+        if return_aux_loss and has_assignments:
             aux = self._compute_aux_loss(
                 logits,
-                Toks,
+                num_tokens,
                 experts_seq,
                 num_assignments=self._last_num_assignments,
                 routing_indices=top_i if self.routing_mode == "token_choice" else None,
@@ -1343,7 +1142,6 @@ class MoEFeedForwardDMoE(RoutingStateModule):
             latency_ms,
             meta,
             per_token_k=per_token_k,
-            router_entropy=router_entropy,
         )
 
         state = self._make_routing_state(
@@ -1474,7 +1272,9 @@ class MoEFeedForwardDMoE(RoutingStateModule):
     # ---------- Stats ----------
     @torch.no_grad()
     def get_expert_stats(self) -> dict[str, torch.Tensor]:
-        usage = self.expert_usage.to(torch.promote_types(self.expert_usage.dtype, torch.float32))
+        usage = self.expert_usage.to(
+            torch.promote_types(self.expert_usage.dtype, torch.float32)
+        )
         entropy = -torch.xlogy(usage, usage).sum()
         target = torch.full_like(usage, 1.0 / max(self.num_routed_experts, 1))
         uniform_mse = (usage - target).pow(2).mean()
@@ -1519,8 +1319,9 @@ class MoEFeedForwardDMoE(RoutingStateModule):
         try:
             r.last_gate_logits = logits.detach()
             r.last_topk_idx = topk_idx.detach()
-            if per_token_k is not None:
-                r.last_per_token_k = per_token_k.detach()
+            r.last_per_token_k = (
+                per_token_k.detach() if per_token_k is not None else None
+            )
             r.last_tokens_dropped = int(tokens_dropped)
             r.last_aux_loss = aux_loss.detach()
             r.last_latency_ms = float(latency_ms)
@@ -1542,9 +1343,8 @@ class MoEFeedForwardDMoE(RoutingStateModule):
         latency_ms: float,
         meta: dict[str, Any] | None,
         per_token_k: torch.Tensor | None = None,
-        router_entropy: Tensor | float = 0.0,
     ):
-        if self.moe_logger is None or MoELogger is None:
+        if self.moe_logger is None:
             return
         step = int(self.step_getter()) if self.step_getter is not None else 0
         try:
@@ -1556,14 +1356,11 @@ class MoEFeedForwardDMoE(RoutingStateModule):
                     per_token_k.detach().cpu() if per_token_k is not None else None
                 ),
                 capacity_dropped=int(tokens_dropped),
-                aux_loss=float(aux_loss),
+                aux_loss=float(aux_loss.detach()),
                 latency_ms=float(latency_ms),
                 meta=meta,
             )
-            # Store router entropy for reporting
-            if hasattr(self.moe_logger, "buff"):
-                self.moe_logger.buff.setdefault("router_entropy", []).append(
-                    float(router_entropy)
-                )
-        except Exception:
-            pass
+        except Exception as exc:
+            warnings.warn(
+                f"MoE router logging failed: {exc}", RuntimeWarning, stacklevel=2
+            )

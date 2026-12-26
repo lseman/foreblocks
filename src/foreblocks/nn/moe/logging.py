@@ -1,26 +1,4 @@
-"""foreblocks.nn.moe.logging.
-
-MoE router statistics logging, reporting, and visualization.
-
-Collects per-step router metrics (entropy, expert utilization, capacity drops,
-aux loss), persists them to JSON, and provides matplotlib-based plotting for
-utilization heatmaps, load imbalance CV, calibration diagrams, and Pareto curves.
-Designed for post-training analysis and debugging of MoE training dynamics.
-
-Core API:
-- MoELogger: per-step router metric collection with JSON persistence
-- ReportInputs: structured dataclass for build_moe_report
-- build_moe_report: generates all diagnostic figures from logged data
-- attach_router_hook: forward hook to auto-capture router metrics
-
-"""
-
-# moe_logging_and_report.py
-# ──────────────────────────────────────────────────────────────────────────────
-# Minimal utilities to LOG and PLOT how a Mixture-of-Experts (MoE) helped your
-# Transformer-based ForecastingModel. Designed to be dropped into any PyTorch
-# project. No seaborn; only matplotlib + numpy.
-# ──────────────────────────────────────────────────────────────────────────────
+"""Collect router metrics, persist snapshots and assemble optional MoE reports."""
 
 from __future__ import annotations
 
@@ -28,15 +6,26 @@ import json
 import os
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import matplotlib.pyplot as plt
 import numpy as np
 import torch
 
-# ╔═════════════════════════════════════════════════════════════════════════╗
-# ║                         LOGGING: TRAIN/EVAL SIDE                        ║
-# ╚═════════════════════════════════════════════════════════════════════════╝
+from .plots import (
+    bar_ablation_delta,
+    heatmap_expert_by_condition,
+    pareto_accuracy_latency,
+    plot_attn_entropy_by_expert,
+    plot_entropy_and_aux,
+    plot_expert_utilization_over_time,
+    plot_horizon_wise_error,
+    plot_load_imbalance_cv,
+    plot_tokens_dropped,
+    reliability_diagram,
+)
+
+if TYPE_CHECKING:
+    import matplotlib.pyplot as plt
 
 
 class MoELogger:
@@ -91,18 +80,27 @@ class MoELogger:
             dict[str, np.ndarray | torch.Tensor | Sequence[int] | Sequence[float]]
             | None
         ) = None,
+        *,
+        per_token_k: torch.Tensor | np.ndarray | None = None,
     ) -> None:
         # convert to numpy
-        gate_logits = _to_numpy(gate_logits)
+        gate_logits = _to_numpy(gate_logits).astype(np.float64, copy=False)
         topk_idx = _to_numpy(topk_idx).astype(np.int64)
         probs = _softmax(gate_logits, axis=-1)  # [N, E]
 
         # Router entropy (avg over tokens)
-        router_entropy = float(np.mean(_entropy(probs, axis=-1)))
+        router_entropy = float(np.mean(_entropy(probs, axis=-1))) if len(probs) else 0.0
 
         # Utilization distribution across experts
         E = probs.shape[-1]
-        counts = np.bincount(topk_idx.reshape(-1), minlength=E).astype(np.float64)
+        assignments = topk_idx.reshape(-1)
+        if per_token_k is not None:
+            # Adaptive routing pads each row up to the maximum K.
+            active = np.arange(topk_idx.shape[1]) < _to_numpy(per_token_k).reshape(
+                -1, 1
+            )
+            assignments = topk_idx[active]
+        counts = np.bincount(assignments, minlength=E).astype(np.float64)
         util = counts / (counts.sum() + 1e-12)  # [E]
 
         self._append("step", float(step))
@@ -153,6 +151,7 @@ def attach_router_hook(module, moe_logger: MoELogger, step_getter):
             step=step_getter(),
             gate_logits=gate_logits,
             topk_idx=topk_idx,
+            per_token_k=getattr(mod, "last_per_token_k", None),
             capacity_dropped=tokens_dropped,
             aux_loss=aux_loss,
             latency_ms=float(getattr(mod, "last_latency_ms", 0.0)),
@@ -162,21 +161,12 @@ def attach_router_hook(module, moe_logger: MoELogger, step_getter):
     return module.register_forward_hook(_hook)
 
 
-# ╔═════════════════════════════════════════════════════════════════════════╗
-# ║                              PLOTTING SUITE                             ║
-# ╚═════════════════════════════════════════════════════════════════════════╝
-
-# ——— Utilities ————————————————————————————————————————————————
-
-
 def _to_numpy(x) -> np.ndarray:
-    try:
-        import torch
-
-        if isinstance(x, torch.Tensor):
-            return x.detach().cpu().numpy()
-    except Exception:
-        pass
+    if isinstance(x, torch.Tensor):
+        x = x.detach().cpu()
+        if x.dtype == torch.bfloat16:
+            x = x.float()
+        return x.numpy()
     return np.asarray(x)
 
 
@@ -189,245 +179,6 @@ def _softmax(x: np.ndarray, axis=-1) -> np.ndarray:
 def _entropy(p: np.ndarray, axis=-1) -> np.ndarray:
     p = np.clip(p, 1e-12, 1.0)
     return -np.sum(p * np.log(p), axis=axis)
-
-
-def _steps(d: dict[str, list[Any]]) -> np.ndarray:
-    return np.asarray(d.get("step", []), dtype=float)
-
-
-def _stack_list_of_lists(x: list[list[float]]) -> np.ndarray:
-    return np.asarray(x, dtype=float) if len(x) > 0 else np.zeros((0,))
-
-
-def _maybe_save(fig, outdir: str | None, name: str):
-    if outdir:
-        os.makedirs(outdir, exist_ok=True)
-        fig.savefig(os.path.join(outdir, name), bbox_inches="tight")
-
-
-# ——— 1) Expert Utilization over Time ————————————————————————————
-
-
-def plot_expert_utilization_over_time(
-    log: dict[str, list[Any]], title="Expert Utilization"
-):
-    steps = _steps(log)
-    util = np.asarray(log.get("expert_util", []), dtype=float)  # [S, E]
-    if util.ndim != 2 or util.shape[0] == 0:
-        return None
-    fig, ax = plt.subplots(figsize=(9, 4))
-    ax.stackplot(steps, util.T, step="mid")
-    ax.set_xlabel("Step")
-    ax.set_ylabel("Fraction of routed tokens")
-    ax.set_title(title)
-    ax.grid(True, alpha=0.3)
-    return fig
-
-
-# ——— 2) Load Imbalance CV ——————————————————————————————————————
-
-
-def plot_load_imbalance_cv(
-    log: dict[str, list[Any]], title="Expert Load Imbalance (CV)"
-):
-    util = np.asarray(log.get("expert_util", []), dtype=float)  # [S, E]
-    steps = _steps(log)
-    if util.ndim != 2 or util.shape[0] == 0:
-        return None
-    mean = util.mean(axis=1) + 1e-12
-    cv = util.std(axis=1) / mean
-    fig, ax = plt.subplots(figsize=(7, 3))
-    ax.plot(steps, cv)
-    ax.set_xlabel("Step")
-    ax.set_ylabel("CV ↓")
-    ax.set_title(title)
-    ax.grid(True, alpha=0.3)
-    return fig
-
-
-# ——— 3) Router Entropy & Aux Loss ——————————————————————————————
-
-
-def plot_entropy_and_aux(log: dict[str, list[Any]]):
-    steps = _steps(log)
-    ent = _stack_list_of_lists(log.get("router_entropy", []))
-    aux = _stack_list_of_lists(log.get("aux_loss", []))
-    fig, ax = plt.subplots(figsize=(9, 3))
-    if len(ent) > 0:
-        ax.plot(steps[: len(ent)], ent, label="Router Entropy")
-    if len(aux) > 0:
-        ax.plot(steps[: len(aux)], aux, label="Aux Loss")
-    ax.set_xlabel("Step")
-    ax.set_title("Router Entropy / Aux Loss")
-    ax.grid(True, alpha=0.3)
-    ax.legend()
-    return fig
-
-
-# ——— 4) Tokens Dropped (Capacity Pressure) ————————————————————
-
-
-def plot_tokens_dropped(log: dict[str, list[Any]]):
-    steps = _steps(log)
-    dropped = np.asarray(log.get("tokens_dropped", []), dtype=float)
-    if dropped.size == 0:
-        return None
-    fig, ax = plt.subplots(figsize=(7, 3))
-    ax.plot(steps[: len(dropped)], dropped)
-    ax.set_xlabel("Step")
-    ax.set_ylabel("# Tokens")
-    ax.set_title("Tokens Dropped (capacity overflow)")
-    ax.grid(True, alpha=0.3)
-    return fig
-
-
-# ——— 5) Specialization Heatmap (expert × condition) ———————————
-
-
-def heatmap_expert_by_condition(
-    topk_snapshots: list[np.ndarray],  # a few [N,K] arrays
-    cond_snapshots: list[np.ndarray],  # a few [N] arrays in [0,C)
-    E: int,
-    C: int,
-    title: str = "Expert × Condition usage",
-):
-    counts = np.zeros((E, C), dtype=np.int64)
-    for topk, cond in zip(topk_snapshots, cond_snapshots):
-        topk = np.asarray(topk).reshape(-1)  # use primary expert only
-        cond = np.asarray(cond).reshape(-1)
-        m = min(len(topk), len(cond))
-        if m <= 0:
-            continue
-        for e, c in zip(topk[:m], cond[:m]):
-            if 0 <= e < E and 0 <= c < C:
-                counts[e, c] += 1
-    fig, ax = plt.subplots(figsize=(10, 4))
-    im = ax.imshow(counts, aspect="auto", origin="lower")
-    ax.set_ylabel("Expert")
-    ax.set_xlabel("Condition bin")
-    ax.set_title(title)
-    fig.colorbar(im, ax=ax, shrink=0.9)
-    return fig, counts
-
-
-# ——— 6) Router Reliability Diagram (Calibration proxy) —————————
-
-
-def reliability_diagram(
-    conf: np.ndarray,
-    correctness: np.ndarray,
-    bins: int = 10,
-    title: str = "Router Reliability",
-):
-    conf = np.asarray(conf).astype(float)
-    correctness = np.asarray(correctness).astype(float)
-    edges = np.linspace(0, 1, bins + 1)
-    out_conf, out_acc = [], []
-    for i in range(bins):
-        m = (conf >= edges[i]) & (conf < edges[i + 1])
-        if m.any():
-            out_conf.append(conf[m].mean())
-            out_acc.append(correctness[m].mean())
-        else:
-            out_conf.append(np.nan)
-            out_acc.append(np.nan)
-    fig, ax = plt.subplots(figsize=(4.2, 4.2))
-    ax.plot([0, 1], [0, 1], "--", alpha=0.5)
-    ax.plot(out_conf, out_acc, marker="o")
-    ax.set_xlabel("Confidence")
-    ax.set_ylabel("Observed accuracy (proxy)")
-    ax.set_title(title)
-    ax.grid(True, alpha=0.3)
-    return fig
-
-
-# ——— 7) Expert Ablation (Δ metric per expert) ————————————————
-
-
-def bar_ablation_delta(
-    metric_full: float,
-    metric_without_expert: Sequence[float],
-    title="Per-Expert Importance (Ablation)",
-):
-    metric_without_expert = np.asarray(metric_without_expert, dtype=float)
-    delta = metric_without_expert - metric_full
-    fig, ax = plt.subplots(figsize=(7, 3))
-    ax.bar(np.arange(len(delta)), delta)
-    ax.axhline(0, lw=1, color="k")
-    ax.set_xlabel("Expert")
-    ax.set_ylabel("Δ Metric (↑ worse)")
-    ax.set_title(title)
-    return fig
-
-
-# ——— 8) Horizon-wise Error (MoE vs Dense) ————————————————
-
-
-def plot_horizon_wise_error(
-    err_moe: Sequence[float], err_dense: Sequence[float], title="Horizon-wise Error"
-):
-    err_moe = np.asarray(err_moe, dtype=float)
-    err_dense = np.asarray(err_dense, dtype=float)
-    H = np.arange(len(err_moe))
-    fig, ax = plt.subplots(figsize=(8, 3))
-    ax.plot(H, err_moe, label="MoE")
-    ax.plot(H, err_dense, label="Dense")
-    ax.set_xlabel("Horizon τ")
-    ax.set_ylabel("Error")
-    ax.set_title(title)
-    ax.grid(True, alpha=0.3)
-    ax.legend()
-    return fig
-
-
-# ——— 9) Accuracy–Latency Pareto ——————————————————————————————
-
-
-def pareto_accuracy_latency(
-    points: list[dict[str, float]], title="Accuracy–Latency Pareto"
-):
-    fig, ax = plt.subplots(figsize=(5.5, 4.2))
-    for p in points:
-        size = 20 + 2 * float(p.get("size_m", 10))
-        ax.scatter(p["latency_ms"], p["metric"], s=size)
-        ax.annotate(
-            p["name"],
-            (p["latency_ms"], p["metric"]),
-            xytext=(4, 4),
-            textcoords="offset points",
-        )
-    ax.set_xlabel("Latency (ms) ↓")
-    ax.set_ylabel("Validation Error ↓")
-    ax.set_title(title)
-    ax.grid(True, alpha=0.3)
-    return fig
-
-
-# ——— 10) Attention × Expert Interaction ———————————————————————
-
-
-def plot_attn_entropy_by_expert(
-    attn_entropy_per_token: np.ndarray,
-    primary_expert_per_token: np.ndarray,
-    E: int,
-    title="Attention Entropy by Expert",
-):
-    attn_entropy_per_token = np.asarray(attn_entropy_per_token, dtype=float)
-    primary_expert_per_token = np.asarray(primary_expert_per_token, dtype=int)
-    vals = [attn_entropy_per_token[primary_expert_per_token == e] for e in range(E)]
-    means = [float(v.mean()) if v.size > 0 else np.nan for v in vals]
-    fig, ax = plt.subplots(figsize=(8, 3))
-    ax.bar(np.arange(E), means)
-    ax.set_xlabel("Expert")
-    ax.set_ylabel("Mean attention entropy")
-    ax.set_title(title)
-    ax.grid(True, axis="y", alpha=0.2)
-    return fig
-
-
-# ╔═════════════════════════════════════════════════════════════════════════╗
-# ║                         REPORT / EXPORT CONVENIENCE                     ║
-# ╚═════════════════════════════════════════════════════════════════════════╝
 
 
 @dataclass
@@ -462,6 +213,8 @@ def _maybe_save(fig, outdir: str | None, name: str, close: bool = True) -> str |
         path = os.path.join(outdir, name)
         fig.savefig(path, bbox_inches="tight")
         if close:
+            import matplotlib.pyplot as plt
+
             plt.close(fig)
         return path
     # If no outdir, we still return a synthetic name to indicate it was created

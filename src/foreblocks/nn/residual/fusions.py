@@ -43,6 +43,13 @@ except Exception:  # pragma: no cover
 
 # Optional Triton norm backend import
 try:
+    from foreblocks.kernels.normalization import (  # type: ignore
+        TRITON_AVAILABLE as _NORM_TRITON_AVAILABLE,
+        _should_use_triton as _norm_should_use_triton,
+        fused_add_rmsnorm,
+        triton_fused_rmsnorm_scale_bias,
+        triton_scale_bias,
+    )
     from foreblocks.nn.normalization.layer_norm import (  # type: ignore
         AdaptiveLayerNorm,
         FastLayerNorm,
@@ -50,13 +57,6 @@ try:
     from foreblocks.nn.normalization.rms_norm import (  # type: ignore
         AdaptiveRMSNorm,
         RMSNorm,
-    )
-    from foreblocks.kernels.normalization import (  # type: ignore
-        TRITON_AVAILABLE as _NORM_TRITON_AVAILABLE,
-        fused_add_rmsnorm,
-        _should_use_triton as _norm_should_use_triton,
-        triton_fused_rmsnorm_scale_bias,
-        triton_scale_bias,
     )
 
     _HAS_TRITON_NORM_BACKEND = True

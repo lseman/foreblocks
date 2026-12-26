@@ -16,7 +16,11 @@ Core API:
 import torch
 
 from foreblocks.nn.attention.cache.kv import PagedKVProvider
-from foreblocks.nn.attention.preparation.masking import align_cache_masks, align_dense_cache_masks, normalize_blocked_mask
+from foreblocks.nn.attention.preparation.masking import (
+    align_cache_masks,
+    align_dense_cache_masks,
+    normalize_blocked_mask,
+)
 from foreblocks.nn.attention.variants.base import AttentionOwner
 
 

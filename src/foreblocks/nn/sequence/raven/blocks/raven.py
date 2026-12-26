@@ -366,9 +366,9 @@ class Raven(nn.Module):
             last_state["recurrent_state"] if last_state is not None else None
         )
         if self.num_kv_groups > 1:
-            k, v, f, s = map(
-                lambda x: repeat(x, "... h d -> ... (h g) d", g=self.num_kv_groups),
-                (k, v, f, s),
+            k, v, f, s = (
+                repeat(x, "... h d -> ... (h g) d", g=self.num_kv_groups)
+                for x in (k, v, f, s)
             )
 
         if mode == "fused_recurrent":

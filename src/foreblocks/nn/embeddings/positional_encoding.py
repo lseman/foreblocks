@@ -113,7 +113,7 @@ class PositionalEncoding(nn.Module):
             if pos < 0:
                 raise IndexError("Position IDs must be nonnegative")
             end = pos + T
-            table = self.pe if D == self.d_model and end <= self.pe.size(1) else self._pe_cache.get(D)
+            table = self.pe if self.d_model == D and end <= self.pe.size(1) else self._pe_cache.get(D)
             if table is not None and end <= table.size(1) and end <= 2**24:
                 pe = table[:, pos:end].to(device=device)
             elif pos == 0 and end <= 2**24:
@@ -138,7 +138,7 @@ class PositionalEncoding(nn.Module):
             max_idx = int(pos.max().item()) if pos.numel() else -1
             ids = pos.to(device=device, dtype=torch.long)
             cached = self._pe_cache.get(D)
-            covered = (D == self.d_model and max_idx < self.pe.size(1)) or (
+            covered = (self.d_model == D and max_idx < self.pe.size(1)) or (
                 cached is not None and max_idx < cached.size(1)
             )
             # Beyond 2**24, consecutive integer positions can round to the same FP32 value.

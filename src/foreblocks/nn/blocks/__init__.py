@@ -26,12 +26,6 @@ from foreblocks.nn.blocks.attention import (
     AutoCorrelationPreprocessor,
     HierarchicalAttention,
 )
-from foreblocks.nn.blocks.recurrent import (
-    GRUDecoder,
-    GRUEncoder,
-    LSTMDecoder,
-    LSTMEncoder,
-)
 
 # Preprocessing blocks
 # from .famous import N_BEATS, TimesBlock
@@ -40,6 +34,12 @@ from foreblocks.nn.blocks.fourier import FNO1dLayer, FourierFeatures
 
 # ODE-based blocks
 from foreblocks.nn.blocks.ode import NeuralODE
+from foreblocks.nn.blocks.recurrent import (
+    GRUDecoder,
+    GRUEncoder,
+    LSTMDecoder,
+    LSTMEncoder,
+)
 
 # Multiscale processing blocks
 # from .multiscale import MultiScaleTemporalConv

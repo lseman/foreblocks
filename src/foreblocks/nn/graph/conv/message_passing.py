@@ -9,6 +9,11 @@ from __future__ import annotations
 import torch
 import torch.nn as nn
 
+from foreblocks.kernels.graph.message_passing import (
+    HAS_TRITON,
+    triton_message_passing as triton_message_passing_op,
+    triton_scatter_add as triton_scatter_add_op,
+)
 from foreblocks.nn.graph.common import (
     ActivationType,
     AggType,
@@ -19,11 +24,6 @@ from foreblocks.nn.graph.common import (
     xavier_zero_bias,
 )
 from foreblocks.nn.graph.norms import make_activation, make_norm_pair
-from foreblocks.kernels.graph.message_passing import (
-    HAS_TRITON,
-    triton_message_passing as triton_message_passing_op,
-    triton_scatter_add as triton_scatter_add_op,
-)
 
 try:
     from torch_scatter import (

@@ -9,7 +9,10 @@ from functools import cache
 import torch
 import torch.nn.functional as F
 
-from foreblocks.nn.attention.preparation.masking import build_attention_mask, to_additive_mask
+from foreblocks.nn.attention.preparation.masking import (
+    build_attention_mask,
+    to_additive_mask,
+)
 
 
 @dataclass(frozen=True)

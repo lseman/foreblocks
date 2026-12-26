@@ -18,9 +18,15 @@ from typing import Any
 import torch
 import torch.nn as nn
 
+from foreblocks.integrations.fla.raven import (
+    Attention,
+    Cache,
+    RavenMLP,
+    RMSNorm,
+    fused_attnres,
+)
 from foreblocks.nn.sequence.raven.blocks.raven import Raven
 from foreblocks.nn.sequence.raven.configuration import RavenConfig
-from foreblocks.integrations.fla.raven import Attention, Cache, RavenMLP, RMSNorm, fused_attnres
 
 
 class RavenBlock(nn.Module):

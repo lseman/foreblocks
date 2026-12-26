@@ -19,7 +19,10 @@ import math
 import torch
 import torch.nn.functional as F
 
-from foreblocks.nn.attention.preparation.masking import align_dense_cache_masks, query_positions
+from foreblocks.nn.attention.preparation.masking import (
+    align_dense_cache_masks,
+    query_positions,
+)
 from foreblocks.nn.attention.variants.base import AttentionOwner
 from foreblocks.nn.attention.variants.sliding_window import (
     SlidingWindowAttentionImpl,
