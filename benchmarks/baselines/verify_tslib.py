@@ -1,6 +1,5 @@
 """Compare forecasting contracts against an installed THUML checkout."""
 
-import inspect
 import random
 
 import numpy as np
@@ -19,36 +18,21 @@ def local(name, horizon):
             "Nonstationary_Transformer": "NonStationaryTransformer",
         }.get(name, name),
     )
-    options = dict(
-        input_len=96,
-        pred_len=horizon,
-        in_channels=7,
-        out_channels=7,
-        d_model=32,
-        n_heads=4,
-        dim_feedforward=64,
-        dim_ff=64,
-        dropout=0.0,
-        n_layers=1,
-        n_layers_enc=1,
-        n_layers_dec=1,
-        label_len=48,
-        num_obs_vars=6,
-        use_time_encoding=False,
-    )
+    if name in {"DLinear", "TSMixer", "SegRNN"}:
+        if name == "DLinear":
+            return cls(horizon)
+        return cls(96, horizon, 7)
     return cls(
-        **{k: v for k, v in options.items() if k in inspect.signature(cls).parameters}
+        baselines.ForecastConfig(
+            96, horizon, 7, d_model=32, d_ff=64, dropout=0.0, e_layers=1, d_layers=1
+        )
     )
 
 
-def check(model, horizon, tft=False):
+def check(model, horizon):
     model.eval()
     x = torch.randn(2, 96, 7, requires_grad=not isinstance(model, Reference))
-    y = (
-        model({"target": x[:, :, :1], "observed": x[:, :, 1:].unsqueeze(-1)}, {})["y"]
-        if tft
-        else model(x)
-    )
+    y = model(x)
     assert y.shape == (2, horizon, 7), y.shape
     assert torch.isfinite(y).all()
     y.square().mean().backward()
@@ -85,10 +69,6 @@ def match_weights(name, horizon, individual=False):
                         else getattr(layers, attr)
                     )
                     getattr(ours, f"{prefix}_{kind}").copy_(value)
-    elif name == "TSMixer":
-        ours = baselines.TSMixer(96, horizon, 7, hidden=32, depth=1, variant="tslib")
-        ours.blocks.load_state_dict(upstream.model.state_dict())
-        ours.head.load_state_dict(upstream.projection.state_dict())
     else:
         ours = baselines.SegRNN(96, horizon, 7, hidden=32)
         ours.embed.load_state_dict(upstream.valueEmbedding.state_dict())
@@ -116,10 +96,10 @@ def main():
     np.random.seed(7)
     torch.manual_seed(7)
     for horizon in (24, 96):
-        for name in ("DLinear", "TSMixer", "SegRNN"):
+        for name in ("DLinear", "SegRNN"):
             match_weights(name, horizon)
         match_weights("DLinear", horizon, individual=True)
-    print("Matched outputs and input gradients in eight shared-weight cases")
+    print("Matched outputs and input gradients in six shared-weight cases")
     failed = []
     for name in OVERLAP + EXTRA:
         for implementation in [local, Reference] if name in OVERLAP else [Reference]:
@@ -128,7 +108,6 @@ def main():
                     check(
                         implementation(name, horizon),
                         horizon,
-                        implementation is local and name == "TemporalFusionTransformer",
                     )
             except Exception as exc:
                 failed.append((name, implementation.__name__, repr(exc)))

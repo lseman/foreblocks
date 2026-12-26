@@ -5,7 +5,7 @@ import math
 import torch
 import torch.nn as nn
 
-from .base import TIME_FEATURES
+from ..base import TIME_FEATURES
 
 
 class PositionalEmbedding(nn.Module):

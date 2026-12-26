@@ -1,289 +1,82 @@
-"""PatchTST-style patch token transformer head.
-
-Patches input series into overlapping windows, embeds each patch, then encodes
-tokens with a custom transformer encoder stack. Supports pooled, flattened, linear, and
-attention-based output mixing with optional CLS token and channel-independent
-processing. Set output_mode="flatten" with input_len to retain patch order.
-Set instance_norm_time=True for reversible per-channel normalization.
-
-Based on: Nie et al., "A Time Series is Worth 64 Words: Long-term Forecasting with Transformers" (PatchTST),
-ICLR 2023.
-Paper: https://arxiv.org/abs/2211.14730
-
-Core API:
-- PatchTST: PatchTST-style head with patch embedding and multiple output modes
-- PatchTokenEncoder: encoder stack over patch tokens
-- _patchify_1d: 1D patchification helper
-
-"""
-
-from typing import Literal
+"""Forecasting components adapted from THUML models/PatchTST.py. See package license."""
 
 import torch
-import torch.nn as nn
-import torch.nn.functional as F
+from torch import nn
 
-from foreblocks.nn.attention.config import (
-    AttentionConfig,
-    AttentionShapeConfig,
-    AttentionVariantConfig,
-)
-from foreblocks.nn.attention.multihead import MultiAttention
-from foreblocks.nn.embeddings import PositionalEncoding
-
-from ._token_forecast import TokenEncoder, TokenForecastHead
-from ._window import standardize
+from ._layers.attention import AttentionLayer, FullAttention
+from ._layers.embedding import FlattenHead, PatchEmbedding
+from ._layers.transformer import Encoder, EncoderLayer
+from .base import Forecast
 
 
-def _patchify_1d(x: torch.Tensor, patch_len: int, stride: int) -> torch.Tensor:
-    B, L = x.shape
-    if patch_len > L:
-        x = F.pad(x, (patch_len - L, 0))  # left pad
-        L = x.size(1)
-    N = 1 + (L - patch_len) // stride
-    s0, s1 = x.stride()
-    return x.as_strided(size=(B, N, patch_len), stride=(s0, s1 * stride, s1))
-
-
-class PatchTokenEncoder(TokenEncoder):
-    """Encode temporal patches as a fixed-length token sequence."""
-
-
-class PatchTST(TokenForecastHead):
-    """Forecast each channel from a sequence of overlapping temporal patch tokens."""
-
-    def __init__(
-        self,
-        pred_len: int,
-        patch_len: int = 16,
-        stride: int = 8,
-        d_model: int = 256,
-        n_heads: int = 8,
-        n_layers: int = 2,
-        dim_feedforward: int = 512,
-        dropout: float = 0.1,
-        activation: str = "gelu",
-        att_type: str = "standard",
-        freq_modes: int = 32,
-        norm_strategy: str = "pre_norm",
-        custom_norm: str = "rms",
-        use_swiglu: bool = True,
-        use_moe: bool = False,
-        num_experts: int = 8,
-        top_k: int = 2,
-        layer_norm_eps: float = 1e-5,
-        use_final_norm: bool = True,
-        pooling: Literal["mean", "last", "cls"] = "mean",
-        use_cls_token: bool = False,
-        head_hidden: int = 0,
-        output_mode: Literal[
-            "pooled", "flatten", "nonpool_linear", "nonpool_attn"
-        ] = "pooled",
-        in_channels: int | None = None,
-        out_channels: int | None = None,
-        max_patches: int = 10_000,
-        instance_norm_time: bool = False,
-        input_len: int | None = None,
-    ):
+class Transpose(nn.Module):
+    def __init__(self, *dims, contiguous=False):
         super().__init__()
-        self.instance_norm_time = instance_norm_time
-        self.pred_len = pred_len
-        self.patch_len = patch_len
-        self.stride = stride
-        self.d_model = d_model
-        self.pooling = "cls" if use_cls_token else pooling
-        self.use_cls = use_cls_token
-        self.output_mode = output_mode
+        self.dims, self.contiguous = (dims, contiguous)
 
-        # Patch embedding
-        self.patch_embed = nn.Linear(patch_len, d_model)
-
-        # Optional [CLS] token
-        self.cls_token = (
-            nn.Parameter(torch.zeros(1, 1, d_model)) if self.use_cls else None
-        )
-
-        # Positional encoding for tokens
-        self.pos_enc = PositionalEncoding(
-            d_model=d_model, max_len=max_patches + (1 if self.use_cls else 0)
-        )
-
-        # Token encoder stack using your custom layers
-        self.encoder = PatchTokenEncoder(
-            d_model=d_model,
-            n_layers=n_layers,
-            n_heads=n_heads,
-            dim_feedforward=dim_feedforward,
-            dropout=dropout,
-            activation=activation,
-            att_type=att_type,
-            freq_modes=freq_modes,
-            norm_strategy=norm_strategy,
-            custom_norm=custom_norm,
-            use_swiglu=use_swiglu,
-            use_moe=use_moe,
-            num_experts=num_experts,
-            top_k=top_k,
-            layer_norm_eps=layer_norm_eps,
-            use_final_norm=use_final_norm,
-        )
-
-        # ---- Output mixing heads ----
-        if output_mode == "flatten":
-            if input_len is None or input_len < 1 or not 0 < stride <= patch_len:
-                raise ValueError(
-                    "flatten requires positive input_len and 0 < stride <= patch_len"
-                )
-            self.input_len = input_len
-            count = 1 + (max(0, input_len - patch_len) + stride - 1) // stride
-            self.left_pad = (count - 1) * stride + patch_len - input_len
-            self.horizon_proj = self._make_horizon_mlp(
-                count * d_model, pred_len, head_hidden, dropout
-            )
-        elif output_mode == "pooled":
-            self.horizon_proj = self._make_horizon_mlp(
-                d_model, pred_len, head_hidden, dropout
-            )
-            self.token_to_horizon = None
-            self.horizon_queries = None
-            self.horizon_attn = None
-            self.horizon_scalar = None
-
-        elif output_mode == "nonpool_linear":
-            # Will be lazily initialized on first forward pass
-            self.token_to_horizon = None
-            self._n_eff_cache = None
-            self.horizon_scalar = self._make_out_proj(d_model, head_hidden, dropout)
-            self.horizon_proj = None
-            self.horizon_queries = None
-            self.horizon_attn = None
-
-        elif output_mode == "nonpool_attn":
-            # Will be lazily initialized on first forward pass
-            self.horizon_queries = None
-            self.horizon_attn = MultiAttention(
-                AttentionConfig(
-                    shape=AttentionShapeConfig(
-                        d_model, n_heads, dropout=dropout, cross_attention=True
-                    ),
-                    variant=AttentionVariantConfig(
-                        name=att_type, frequency_modes=freq_modes
-                    ),
-                )
-            )
-            self.horizon_scalar = self._make_out_proj(d_model, head_hidden, dropout)
-            self.token_to_horizon = None
-            self.horizon_proj = None
+    def forward(self, x):
+        if self.contiguous:
+            return x.transpose(*self.dims).contiguous()
         else:
-            raise ValueError(f"Unknown output_mode={output_mode}")
+            return x.transpose(*self.dims)
 
-        # Optional channel mixer (C_in -> C_out)
-        self.channel_mixer = None
-        if (
-            in_channels is not None
-            and out_channels is not None
-            and out_channels != in_channels
-        ):
-            self.channel_mixer = nn.Linear(in_channels, out_channels, bias=True)
 
-        self.dropout = nn.Dropout(dropout)
-        self._reset_parameters()
+class PatchTST(Forecast):
+    def _build(self, configs):
+        if configs.stride > configs.patch_len or configs.seq_len < configs.patch_len:
+            raise ValueError("Expected stride <= patch_len <= seq_len")
+        patch_len, stride = (configs.patch_len, configs.stride)
+        self.seq_len = configs.seq_len
+        self.pred_len = configs.pred_len
+        padding = stride
+        self.patch_embedding = PatchEmbedding(
+            configs.d_model, patch_len, stride, padding, configs.dropout
+        )
+        self.encoder = Encoder(
+            [
+                EncoderLayer(
+                    AttentionLayer(
+                        FullAttention(
+                            False,
+                            configs.factor,
+                            attention_dropout=configs.dropout,
+                            output_attention=False,
+                        ),
+                        configs.d_model,
+                        configs.n_heads,
+                    ),
+                    configs.d_model,
+                    configs.d_ff,
+                    dropout=configs.dropout,
+                    activation=configs.activation,
+                )
+                for level in range(configs.e_layers)
+            ],
+            norm_layer=nn.Sequential(
+                Transpose(1, 2), nn.BatchNorm1d(configs.d_model), Transpose(1, 2)
+            ),
+        )
+        self.head_nf = configs.d_model * int((configs.seq_len - patch_len) / stride + 2)
+        self.head = FlattenHead(
+            configs.enc_in, self.head_nf, configs.pred_len, head_dropout=configs.dropout
+        )
 
-    def _init_token_to_horizon(
-        self, n_eff: int, device: torch.device, dtype: torch.dtype
-    ):
-        A = torch.empty(self.pred_len, n_eff, device=device, dtype=dtype)
-        nn.init.xavier_uniform_(A)
-        self.token_to_horizon = nn.Parameter(A)
-        self._n_eff_cache = n_eff
-
-    def _init_horizon_queries(self, device: torch.device, dtype: torch.dtype):
-        Q = torch.randn(self.pred_len, self.d_model, device=device, dtype=dtype)
-        Q = Q * (1.0 / self.d_model**0.5)
-        self.horizon_queries = nn.Parameter(Q)
-
-    # ---------- forward ----------
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        if x.dim() != 3:
-            raise ValueError(f"Expected x [B, L, C], got {tuple(x.shape)}")
-        B, L, C = x.shape
-
-        # Work in input dtype/device throughout
-        device = x.device
-        dtype = x.dtype
-
-        if self.instance_norm_time:
-            x, mean, scale = standardize(x)
-
-        # Channel-independent: (B*C, L)
-        x_bc = x.permute(0, 2, 1).contiguous().view(B * C, L)
-
-        # Patchify -> [B*C, N, P]
-        if self.output_mode == "flatten":
-            if self.input_len != L:
-                raise ValueError(f"Expected input_len={self.input_len}, got {L}")
-            # Align the last patch with the most recent observation.
-            if self.left_pad:
-                x_bc = F.pad(x_bc, (self.left_pad, 0), mode="replicate")
-        patches = _patchify_1d(x_bc, self.patch_len, self.stride)
-        N = patches.size(1)
-
-        # Patch embedding -> [B*C, N, D]
-        tok = self.patch_embed(patches)
-
-        # Optional CLS
-        if self.use_cls:
-            cls = self.cls_token.expand(tok.size(0), 1, -1)
-            tok = torch.cat([cls, tok], dim=1)
-            N_eff = N + 1
-        else:
-            N_eff = N
-
-        # Positional encoding + custom encoder stack
-        tok = self.pos_enc(tok)
-        tok = self.encoder(tok)  # [B*C, N_eff, D]
-
-        if self.output_mode == "flatten":
-            flat = tok[:, -N:].flatten(1)
-            y_bc = self.horizon_proj(self.dropout(flat))
-            y = y_bc.reshape(B, C, self.pred_len).transpose(1, 2)
-        elif self.output_mode == "pooled":
-            if self.use_cls or self.pooling == "cls":
-                pooled = tok[:, 0, :]
-            elif self.pooling == "last":
-                pooled = tok[:, -1, :]
-            else:
-                pooled = tok.mean(dim=1)
-            pooled = self.dropout(pooled)
-            y_bc = self.horizon_proj(pooled)  # [B*C, T]
-            y = y_bc.view(B, C, self.pred_len).permute(0, 2, 1).contiguous()
-
-        elif self.output_mode == "nonpool_linear":
-            # Lazy initialization of token_to_horizon if needed
-            if self.token_to_horizon is None or self._n_eff_cache != N_eff:
-                self._init_token_to_horizon(N_eff, device, dtype)
-
-            H = torch.einsum("tn,bnd->btd", self.token_to_horizon, tok)  # [B*C, T, D]
-            H = self.dropout(H)
-            y_bc = self.horizon_scalar(H).squeeze(-1)  # [B*C, T]
-            y = y_bc.view(B, C, self.pred_len).permute(0, 2, 1).contiguous()
-
-        else:  # "nonpool_attn"
-            # Lazy initialization of horizon_queries if needed
-            if self.horizon_queries is None:
-                self._init_horizon_queries(device, dtype)
-
-            Q = self.horizon_queries.unsqueeze(0).expand(
-                tok.size(0), -1, -1
-            )  # [B*C, T, D]
-            H, _, _ = self.horizon_attn(Q, tok, tok)  # [B*C, T, D]
-            H = self.dropout(H)
-            y_bc = self.horizon_scalar(H).squeeze(-1)  # [B*C, T]
-            y = y_bc.view(B, C, self.pred_len).permute(0, 2, 1).contiguous()
-
-        if self.instance_norm_time:
-            y = y * scale + mean
-        if self.channel_mixer is not None:
-            y = self.channel_mixer(y)  # [B, T, C_out]
-
-        return y
+    def forecast(self, x_enc, x_mark_enc, x_dec, x_mark_dec):
+        means = x_enc.mean(1, keepdim=True).detach()
+        x_enc = x_enc - means
+        stdev = torch.sqrt(
+            torch.var(x_enc, dim=1, keepdim=True, unbiased=False) + 1e-05
+        )
+        x_enc = x_enc / stdev
+        x_enc = x_enc.permute(0, 2, 1)
+        enc_out, n_vars = self.patch_embedding(x_enc)
+        enc_out, attns = self.encoder(enc_out)
+        enc_out = torch.reshape(
+            enc_out, (-1, n_vars, enc_out.shape[-2], enc_out.shape[-1])
+        )
+        enc_out = enc_out.permute(0, 1, 3, 2)
+        dec_out = self.head(enc_out)
+        dec_out = dec_out.permute(0, 2, 1)
+        dec_out = dec_out * stdev
+        dec_out = dec_out + means
+        return dec_out

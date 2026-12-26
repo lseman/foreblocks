@@ -68,13 +68,10 @@ class NHiTSBlock(nn.Module):
         self.n_pool_kernel = max(1, int(n_pool_kernel))
         self.interpolation_mode = interpolation_mode
 
-        # number of interpolation knots for backcast / forecast
-        self.n_theta_forecast = max(
-            1, (horizon + n_freq_downsample - 1) // n_freq_downsample
-        )
-        self.n_theta_backcast = max(
-            1, (input_size + n_freq_downsample - 1) // n_freq_downsample
-        )
+        if n_freq_downsample < 1:
+            raise ValueError("n_freq_downsample must be positive")
+        self.n_theta_forecast = max(1, horizon // n_freq_downsample)
+        self.n_theta_backcast = input_size
 
         self.pool = (
             nn.Identity()
@@ -105,7 +102,7 @@ class NHiTSBlock(nn.Module):
         theta = self.theta(self.mlp(pooled))  # [N, Kb + Kf]
         theta_b = theta[:, : self.n_theta_backcast]
         theta_f = theta[:, self.n_theta_backcast :]
-        backcast = _interpolate(theta_b, self.input_size, self.interpolation_mode)
+        backcast = theta_b
         forecast = _interpolate(theta_f, self.horizon, self.interpolation_mode)
         return backcast, forecast
 
@@ -167,7 +164,8 @@ class NHiTS(nn.Module):
 
         # share weights across channels: fold C into the batch → [B*C, L]
         residual = x.permute(0, 2, 1).reshape(B * C, L)
-        forecast = residual.new_zeros(B * C, self.pred_len)
+        forecast = residual[:, -1:]
+        residual = residual.flip(-1)
 
         for index, block in enumerate(self.blocks):
             backcast, block_forecast = block(residual)

@@ -1,274 +1,188 @@
-"""foreblocks.models.baselines.timexer.
-
-TimeXer-style forecasting with endogenous/exogenous variable handling via global tokens.
-
-Based on: Wang et al., "TimeXer: Empowering Transformers for Time Series
-Forecasting with Exogenous Variables".
-Paper: https://arxiv.org/abs/2402.19072
-
-Patches input into tokens, learns global endogenous tokens, runs patch-wise
-self-attention, then uses variate-wise cross-attention from globals into exogenous
-tokens for endogenous-exogenous interaction.
-
-Core API:
-- TimeXer: full TimeXer model with endogenous/exogenous patching and global-token cross-attention
-- TimeXerBlock: self-attention plus exogenous cross-attention through global tokens
-- _patchify: convert time series into patch tokens
-
-"""
-
-from __future__ import annotations
+"""Forecasting components adapted from THUML models/TimeXer.py. See package license."""
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from foreblocks.nn.normalization import create_norm_layer
-
-from ._window import restore_channels, standardize
-
-
-def _num_patches(length: int, patch_len: int, stride: int) -> int:
-    if length <= patch_len:
-        return 1
-    return 1 + (length - patch_len + stride - 1) // stride
+from ._layers.attention import AttentionLayer, FullAttention
+from ._layers.embedding import DataEmbedding_inverted, FlattenHead, PositionalEmbedding
+from .base import Forecast
 
 
-def _patchify(x: torch.Tensor, patch_len: int, stride: int) -> torch.Tensor:
-    B, L, C = x.shape
-    n_patches = _num_patches(L, patch_len, stride)
-    target_len = (n_patches - 1) * stride + patch_len
-    if target_len > L:
-        x = F.pad(x, (0, 0, 0, target_len - L))
-    return x.unfold(dimension=1, size=patch_len, step=stride).permute(0, 2, 1, 3)
-
-
-class TimeXerBlock(nn.Module):
-    def __init__(
-        self,
-        d_model: int,
-        n_heads: int,
-        dim_feedforward: int,
-        dropout: float,
-        norm_type: str,
-        eps: float,
-    ):
+class EnEmbedding(nn.Module):
+    def __init__(self, n_vars, d_model, patch_len, dropout):
         super().__init__()
-        self.self_norm = create_norm_layer(norm_type, d_model, eps=eps)
-        self.self_attn = nn.MultiheadAttention(
-            d_model,
-            n_heads,
-            dropout=dropout,
-            batch_first=True,
-        )
-        self.cross_q_norm = create_norm_layer(norm_type, d_model, eps=eps)
-        self.cross_kv_norm = create_norm_layer(norm_type, d_model, eps=eps)
-        self.cross_attn = nn.MultiheadAttention(
-            d_model,
-            n_heads,
-            dropout=dropout,
-            batch_first=True,
-        )
-        self.global_to_patch = nn.Linear(d_model, d_model)
-        self.ff_norm = create_norm_layer(norm_type, d_model, eps=eps)
-        self.ff = nn.Sequential(
-            nn.Linear(d_model, dim_feedforward),
-            nn.GELU(),
-            nn.Dropout(dropout),
-            nn.Linear(dim_feedforward, d_model),
-            nn.Dropout(dropout),
-        )
-
-    def forward(
-        self,
-        tokens: torch.Tensor,
-        n_vars: int,
-        n_patches: int,
-        exog_tokens: torch.Tensor | None,
-    ) -> torch.Tensor:
-        residual = tokens
-        h = self.self_norm(tokens)
-        h, _ = self.self_attn(h, h, h, need_weights=False)
-        tokens = residual + h
-
-        globals_ = tokens[:, :n_vars, :]
-        patch_tokens = tokens[:, n_vars:, :].reshape(
-            tokens.size(0), n_vars, n_patches, tokens.size(-1)
-        )
-
-        if exog_tokens is not None and exog_tokens.numel() > 0:
-            q = self.cross_q_norm(globals_)
-            kv = self.cross_kv_norm(exog_tokens)
-            cross, _ = self.cross_attn(q, kv, kv, need_weights=False)
-            globals_ = globals_ + cross
-            patch_tokens = patch_tokens + self.global_to_patch(globals_).unsqueeze(2)
-
-        tokens = torch.cat([globals_, patch_tokens.flatten(1, 2)], dim=1)
-        return tokens + self.ff(self.ff_norm(tokens))
-
-
-class TimeXer(nn.Module):
-    def __init__(
-        self,
-        pred_len: int,
-        in_channels: int = 1,
-        out_channels: int = 1,
-        exog_channels: int = 0,
-        d_model: int = 256,
-        n_heads: int = 8,
-        n_layers: int = 2,
-        dim_feedforward: int = 512,
-        patch_len: int = 16,
-        stride: int = 8,
-        dropout: float = 0.1,
-        norm_type: str = "rms",
-        eps: float = 1e-5,
-        max_patches: int = 1024,
-        quantiles: tuple[float, ...] | None = None,
-        instance_norm_time: bool = False,
-    ):
-        super().__init__()
-        if patch_len <= 0 or stride <= 0:
-            raise ValueError("patch_len and stride must be positive")
-        if d_model % n_heads != 0:
-            raise ValueError("d_model must be divisible by n_heads")
-
-        self.pred_len = int(pred_len)
-        self.in_channels = int(in_channels)
-        self.out_channels = int(out_channels)
-        self.exog_channels = int(exog_channels)
-        self.patch_len = int(patch_len)
-        self.stride = int(stride)
-        self.d_model = int(d_model)
-        self.quantiles = quantiles
-        if instance_norm_time and in_channels != out_channels:
-            raise ValueError(
-                "instance_norm_time requires matching input and output channels"
-            )
-        self.instance_norm_time = instance_norm_time
-
-        d_out = (
-            self.out_channels
-            if quantiles is None
-            else self.out_channels * len(quantiles)
-        )
-
-        self.endog_patch = nn.Linear(self.patch_len, d_model)
-        self.exog_patch = nn.Linear(self.patch_len, d_model)
-        self.endog_var_emb = nn.Parameter(
-            torch.randn(1, self.in_channels, 1, d_model) * 0.02
-        )
-        self.exog_var_emb = nn.Parameter(
-            torch.randn(1, max(self.exog_channels, 1), 1, d_model) * 0.02
-        )
-        self.patch_pos_emb = nn.Parameter(
-            torch.randn(1, 1, max_patches, d_model) * 0.02
-        )
-        self.global_tokens = nn.Parameter(
-            torch.randn(1, self.in_channels, d_model) * 0.02
-        )
+        self.patch_len = patch_len
+        self.value_embedding = nn.Linear(patch_len, d_model, bias=False)
+        self.glb_token = nn.Parameter(torch.randn(1, n_vars, 1, d_model))
+        self.position_embedding = PositionalEmbedding(d_model)
         self.dropout = nn.Dropout(dropout)
 
-        self.blocks = nn.ModuleList(
-            [
-                TimeXerBlock(
-                    d_model=d_model,
-                    n_heads=n_heads,
-                    dim_feedforward=dim_feedforward,
-                    dropout=dropout,
-                    norm_type=norm_type,
-                    eps=eps,
-                )
-                for _ in range(n_layers)
-            ]
+    def forward(self, x):
+        n_vars = x.shape[1]
+        glb = self.glb_token.repeat((x.shape[0], 1, 1, 1))
+        x = x[..., -(x.size(-1) // self.patch_len) * self.patch_len :].unfold(
+            dimension=-1, size=self.patch_len, step=self.patch_len
         )
-        self.final_norm = create_norm_layer(norm_type, d_model, eps=eps)
-        self.horizon_proj = nn.Linear(d_model, self.pred_len)
-        self.channel_mixer = nn.Linear(self.in_channels, d_out)
+        x = torch.reshape(x, (x.shape[0] * x.shape[1], x.shape[2], x.shape[3]))
+        x = self.value_embedding(x) + self.position_embedding(x)
+        x = torch.reshape(x, (-1, n_vars, x.shape[-2], x.shape[-1]))
+        x = torch.cat([x, glb], dim=2)
+        x = torch.reshape(x, (x.shape[0] * x.shape[1], x.shape[2], x.shape[3]))
+        return (self.dropout(x), n_vars)
 
-        self._reset_parameters()
 
-    def _reset_parameters(self) -> None:
-        for m in self.modules():
-            if isinstance(m, nn.Linear):
-                nn.init.xavier_uniform_(m.weight)
-                if m.bias is not None:
-                    nn.init.zeros_(m.bias)
+class Encoder(nn.Module):
+    def __init__(self, layers, norm_layer=None, projection=None):
+        super().__init__()
+        self.layers = nn.ModuleList(layers)
+        self.norm = norm_layer
+        self.projection = projection
 
-    def _embed_endogenous(self, x: torch.Tensor) -> tuple[torch.Tensor, int]:
-        patches = _patchify(x, self.patch_len, self.stride)
-        n_patches = patches.size(2)
-        if n_patches > self.patch_pos_emb.size(2):
-            raise ValueError(
-                f"input creates {n_patches} patches, above max_patches={self.patch_pos_emb.size(2)}"
+    def forward(self, x, cross, x_mask=None, cross_mask=None, tau=None, delta=None):
+        for layer in self.layers:
+            x = layer(
+                x, cross, x_mask=x_mask, cross_mask=cross_mask, tau=tau, delta=delta
             )
-        h = self.endog_patch(patches)
-        h = h + self.endog_var_emb + self.patch_pos_emb[:, :, :n_patches, :]
-        h = self.dropout(h)
-        globals_ = self.global_tokens.expand(x.size(0), -1, -1)
-        return torch.cat([globals_, h.flatten(1, 2)], dim=1), n_patches
+        if self.norm is not None:
+            x = self.norm(x)
+        if self.projection is not None:
+            x = self.projection(x)
+        return x
 
-    def _embed_exogenous(self, exog: torch.Tensor | None) -> torch.Tensor | None:
-        if exog is None:
-            return None
-        if exog.dim() != 3:
-            raise ValueError(f"Expected exog [B, L, E], got {tuple(exog.shape)}")
-        if self.exog_channels and exog.size(-1) != self.exog_channels:
-            raise ValueError(
-                f"Expected exog_channels={self.exog_channels}, got {exog.size(-1)}"
-            )
-        if exog.size(-1) > self.exog_var_emb.size(1):
-            raise ValueError(
-                "exog has more channels than configured; set exog_channels at init"
-            )
-        patches = _patchify(exog, self.patch_len, self.stride)
-        n_patches = patches.size(2)
-        if n_patches > self.patch_pos_emb.size(2):
-            raise ValueError(
-                f"exog creates {n_patches} patches, above max_patches={self.patch_pos_emb.size(2)}"
-            )
-        h = self.exog_patch(patches)
-        h = (
-            h
-            + self.exog_var_emb[:, : exog.size(-1), :, :]
-            + self.patch_pos_emb[:, :, :n_patches, :]
-        )
-        return self.dropout(h.flatten(1, 2))
 
-    def forward(
+class EncoderLayer(nn.Module):
+    def __init__(
         self,
-        x: torch.Tensor,
-        exog: torch.Tensor | None = None,
-        x_exog: torch.Tensor | None = None,
-    ) -> torch.Tensor:
-        if x.dim() != 3 or x.size(-1) != self.in_channels:
-            raise ValueError(
-                f"Expected x [B, L, C_in={self.in_channels}], got {tuple(x.shape)}"
-            )
-        if exog is not None and x_exog is not None:
-            raise ValueError("Pass only one of exog or x_exog")
+        self_attention,
+        cross_attention,
+        d_model,
+        d_ff=None,
+        dropout=0.1,
+        activation="relu",
+    ):
+        super().__init__()
+        d_ff = d_ff or 4 * d_model
+        self.self_attention = self_attention
+        self.cross_attention = cross_attention
+        self.conv1 = nn.Conv1d(in_channels=d_model, out_channels=d_ff, kernel_size=1)
+        self.conv2 = nn.Conv1d(in_channels=d_ff, out_channels=d_model, kernel_size=1)
+        self.norm1 = nn.LayerNorm(d_model)
+        self.norm2 = nn.LayerNorm(d_model)
+        self.norm3 = nn.LayerNorm(d_model)
+        self.dropout = nn.Dropout(dropout)
+        self.activation = F.relu if activation == "relu" else F.gelu
 
-        if self.instance_norm_time:
-            x, mean, scale = standardize(x)
-        exog_tokens = self._embed_exogenous(exog if exog is not None else x_exog)
-        tokens, n_patches = self._embed_endogenous(x)
-        for block in self.blocks:
-            tokens = block(tokens, self.in_channels, n_patches, exog_tokens)
-
-        tokens = self.final_norm(tokens)
-        globals_ = tokens[:, : self.in_channels, :]
-        patches = tokens[:, self.in_channels :, :].reshape(
-            x.size(0), self.in_channels, n_patches, self.d_model
+    def forward(self, x, cross, x_mask=None, cross_mask=None, tau=None, delta=None):
+        B, L, D = cross.shape
+        x = x + self.dropout(
+            self.self_attention(x, x, x, attn_mask=x_mask, tau=tau, delta=None)[0]
         )
-        pooled = patches.mean(dim=2) + globals_
-        per_var = self.horizon_proj(pooled).transpose(1, 2)
-        y = self.channel_mixer(per_var)
-        return restore_channels(y, mean, scale) if self.instance_norm_time else y
+        x = self.norm1(x)
+        x_glb_ori = x[:, -1, :].unsqueeze(1)
+        x_glb = torch.reshape(x_glb_ori, (B, -1, D))
+        x_glb_attn = self.dropout(
+            self.cross_attention(
+                x_glb, cross, cross, attn_mask=cross_mask, tau=tau, delta=delta
+            )[0]
+        )
+        x_glb_attn = torch.reshape(
+            x_glb_attn, (x_glb_attn.shape[0] * x_glb_attn.shape[1], x_glb_attn.shape[2])
+        ).unsqueeze(1)
+        x_glb = x_glb_ori + x_glb_attn
+        x_glb = self.norm2(x_glb)
+        y = x = torch.cat([x[:, :-1, :], x_glb], dim=1)
+        y = self.dropout(self.activation(self.conv1(y.transpose(-1, 1))))
+        y = self.dropout(self.conv2(y).transpose(-1, 1))
+        return self.norm3(x + y)
 
-    def split_quantiles(self, y: torch.Tensor) -> dict[float, torch.Tensor]:
-        if self.quantiles is None:
-            raise ValueError("No quantiles configured")
-        Q = len(self.quantiles)
-        B, H, _ = y.shape
-        yq = y.view(B, H, self.out_channels, Q)
-        return {q: yq[..., i] for i, q in enumerate(self.quantiles)}
+
+class TimeXer(Forecast):
+    variable_features = True
+    accepts_past = True
+    single_target = True
+
+    def _build(self, configs):
+        if configs.seq_len < configs.patch_len or (
+            configs.features == "MS" and configs.enc_in < 2
+        ):
+            raise ValueError(
+                "TimeXer requires at least one patch and MS needs an exogenous series"
+            )
+        self.features = configs.features
+        self.seq_len = configs.seq_len
+        self.pred_len = configs.pred_len
+        self.use_norm = configs.use_norm
+        self.patch_len = configs.patch_len
+        self.patch_num = int(configs.seq_len // configs.patch_len)
+        self.n_vars = 1 if configs.features == "MS" else configs.enc_in
+        self.en_embedding = EnEmbedding(
+            self.n_vars, configs.d_model, self.patch_len, configs.dropout
+        )
+        self.ex_embedding = DataEmbedding_inverted(
+            configs.seq_len,
+            configs.d_model,
+            configs.embed,
+            configs.freq,
+            configs.dropout,
+        )
+        self.encoder = Encoder(
+            [
+                EncoderLayer(
+                    AttentionLayer(
+                        FullAttention(
+                            False,
+                            configs.factor,
+                            attention_dropout=configs.dropout,
+                            output_attention=False,
+                        ),
+                        configs.d_model,
+                        configs.n_heads,
+                    ),
+                    AttentionLayer(
+                        FullAttention(
+                            False,
+                            configs.factor,
+                            attention_dropout=configs.dropout,
+                            output_attention=False,
+                        ),
+                        configs.d_model,
+                        configs.n_heads,
+                    ),
+                    configs.d_model,
+                    configs.d_ff,
+                    dropout=configs.dropout,
+                    activation=configs.activation,
+                )
+                for level in range(configs.e_layers)
+            ],
+            norm_layer=torch.nn.LayerNorm(configs.d_model),
+        )
+        self.head_nf = configs.d_model * (self.patch_num + 1)
+        self.head = FlattenHead(
+            configs.enc_in, self.head_nf, configs.pred_len, head_dropout=configs.dropout
+        )
+
+    def forecast(self, x_enc, x_mark_enc, x_dec, x_mark_dec):
+        if self.use_norm:
+            means = x_enc.mean(1, keepdim=True).detach()
+            x_enc = x_enc - means
+            stdev = torch.sqrt(
+                torch.var(x_enc, dim=1, keepdim=True, unbiased=False) + 1e-05
+            )
+            x_enc = x_enc / stdev
+        targets = x_enc[:, :, -1:] if self.features == "MS" else x_enc
+        context = x_enc[:, :, :-1] if self.features == "MS" else x_enc
+        en_embed, n_vars = self.en_embedding(targets.permute(0, 2, 1))
+        ex_embed = self.ex_embedding(context, x_mark_enc)
+        enc_out = self.encoder(en_embed, ex_embed)
+        enc_out = torch.reshape(
+            enc_out, (-1, n_vars, enc_out.shape[-2], enc_out.shape[-1])
+        )
+        enc_out = enc_out.permute(0, 1, 3, 2)
+        dec_out = self.head(enc_out)
+        dec_out = dec_out.permute(0, 2, 1)
+        if self.use_norm:
+            dec_out = dec_out * stdev[:, :, -n_vars:]
+            dec_out = dec_out + means[:, :, -n_vars:]
+        return dec_out

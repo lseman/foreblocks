@@ -25,7 +25,6 @@ class ForecastConfig:
     activation: Literal["relu", "gelu"] = "gelu"
     factor: int = 3
     distil: bool = True
-    tslib_compat: bool = False
     label_len: int | None = None
     patch_len: int = 16
     stride: int = 8

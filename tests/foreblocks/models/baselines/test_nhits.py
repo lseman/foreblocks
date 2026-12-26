@@ -23,10 +23,11 @@ def test_uneven_windows_match_independent_channels(mode):
 
 def test_coarse_to_fine_residuals():
     model = NHiTS(input_size=17, pred_len=7, mlp_units=[16])
-    assert [block.n_theta_forecast for block in model.blocks] == [2, 4, 7]
+    assert [block.n_theta_forecast for block in model.blocks] == [1, 3, 7]
+    assert all(block.n_theta_backcast == 17 for block in model.blocks)
     x = torch.randn(2, 17, 1)
-    residual = x.squeeze(-1)
-    forecasts = []
+    residual = x.squeeze(-1).flip(-1)
+    forecasts = [x[:, -1, :]]
     for block in model.blocks:
         backcast, forecast = block(residual)
         forecasts.append(forecast)

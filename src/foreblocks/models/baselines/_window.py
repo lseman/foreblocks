@@ -10,13 +10,6 @@ def standardize(x):
     return (x - mean) / scale, mean, scale
 
 
-def restore_channels(y, mean, scale):
-    """Restore levels for both point and channel-major quantile projections."""
-    shape = y.shape
-    grouped = y.unflatten(-1, (mean.size(-1), -1))
-    return (grouped * scale.unsqueeze(-1) + mean.unsqueeze(-1)).reshape(shape)
-
-
 class WindowModel(nn.Module):
     def __init__(self, input_len: int, pred_len: int, in_channels: int):
         super().__init__()

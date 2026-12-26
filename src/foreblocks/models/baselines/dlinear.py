@@ -14,10 +14,9 @@ Core API:
 
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 from torch.nn.modules.lazy import LazyModuleMixin
 from torch.nn.parameter import UninitializedParameter, is_lazy
-
-from ._smoothing import moving_average
 
 
 class DLinear(LazyModuleMixin, nn.Module):
@@ -26,11 +25,11 @@ class DLinear(LazyModuleMixin, nn.Module):
         pred_len: int,
         in_channels: int | None = None,
         out_channels: int | None = None,
-        individual: bool = True,
+        individual: bool = False,
         use_decomposition: bool = True,
         ma_kernel: int = 25,
         bias: bool = True,
-        padding_mode: str = "reflect",
+        padding_mode: str = "replicate",
     ):
         super().__init__()
         self.pred_len = pred_len
@@ -55,7 +54,23 @@ class DLinear(LazyModuleMixin, nn.Module):
         self.W_trend = UninitializedParameter() if use_decomposition else None
         self.b_trend = UninitializedParameter() if use_decomposition and bias else None
 
-    _moving_average = staticmethod(moving_average)
+    @staticmethod
+    def _moving_average(
+        x: torch.Tensor, k: int, padding_mode: str = "replicate"
+    ) -> torch.Tensor:
+        """Smooth each channel of a batch of sequences while preserving length."""
+        if k <= 1:
+            return x
+        channels = x.size(2)
+        padding = (k - 1) // 2
+        right = k - 1 - padding
+        # Reflection requires each pad to be shorter than the window.
+        if padding_mode == "reflect" and right >= x.size(1):
+            padding_mode = "replicate"
+        padded = F.pad(x.transpose(1, 2), (padding, right), mode=padding_mode)
+        weights = x.new_ones(1, 1, k) / k
+        trend = F.conv1d(padded, weights.expand(channels, -1, -1), groups=channels)
+        return trend.transpose(1, 2)
 
     @torch.no_grad()
     def initialize_parameters(self, x: torch.Tensor) -> None:
@@ -73,10 +88,11 @@ class DLinear(LazyModuleMixin, nn.Module):
                 weight.materialize(
                     (*output_shape, length), device=x.device, dtype=x.dtype
                 )
-                nn.init.xavier_uniform_(weight)
+                nn.init.constant_(weight, 1 / length)
             if is_lazy(bias):
                 bias.materialize(output_shape, device=x.device, dtype=x.dtype)
-                nn.init.zeros_(bias)
+                bound = length**-0.5
+                nn.init.uniform_(bias, -bound, bound)
 
     def _proj(
         self, x: torch.Tensor, W: torch.Tensor, b: torch.Tensor | None, individual: bool

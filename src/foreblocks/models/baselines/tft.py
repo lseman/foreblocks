@@ -1,454 +1,331 @@
-"""Temporal Fusion Transformer components.
-
-TFT variant with variable selection networks, Gated Residual Networks
-for static enrichment, and a transformer encoder-decoder backbone. Supports
-observed covariates, known past/future covariates, static features, and
-quantile forecasting with time encoding.
-
-Based on: Lim et al., "Temporal Fusion Transformers for Interpretable Multi-horizon
-Time Series Forecasting", IJF 2021.
-Paper: https://arxiv.org/abs/1912.09363
-
-Core API:
-- TemporalFusionTransformer: TFT forecasting head with variable selection and static enrichment
-- VariableSelectionNetwork: per-time-step variable selection with learned embeddings
-- GRN: Gated Residual Network (TFT core building block)
-- GateAddNorm: gated residual connection + normalization
-
-"""
+"""Forecasting components adapted from THUML models/TemporalFusionTransformer.py. See package license."""
 
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
+from torch import Tensor
 
-from foreblocks.nn.embeddings import PositionalEncoding
-from foreblocks.nn.normalization import create_norm_layer
-from foreblocks.nn.transformer.decoder import TransformerDecoder
-from foreblocks.nn.transformer.encoder import TransformerEncoder
-
-# ---------------------------
-# Core TFT building blocks
-# ---------------------------
+from ._layers.embedding import DataEmbedding
+from .base import TIME_FEATURES, Forecast, ForecastConfig
 
 
-def _stack_variables(groups: list[torch.Tensor], width: int) -> torch.Tensor:
-    """Pad feature vectors to the shared width used by the variable selectors."""
-    if any(group.size(-1) > width for group in groups):
-        raise ValueError("Variable feature width exceeds the configured width")
-    return torch.cat(
-        [nn.functional.pad(group, (0, width - group.size(-1))) for group in groups],
-        dim=2,
-    )
+class TFTTimeFeatureEmbedding(nn.Module):
+    def __init__(self, d_model, embed_type="timeF", freq="h"):
+        super().__init__()
+        d_inp = TIME_FEATURES[freq]
+        self.embed = nn.ModuleList(
+            [nn.Linear(1, d_model, bias=False) for _ in range(d_inp)]
+        )
+
+    def forward(self, x):
+        return torch.stack(
+            [embed(x[:, :, i].unsqueeze(-1)) for i, embed in enumerate(self.embed)],
+            dim=-2,
+        )
+
+
+class _ValueEmbedding(DataEmbedding):
+    """Calendar features enter via the known-variable selector only."""
+
+    def __init__(self, config):
+        super().__init__(1, config.d_model, dropout=config.dropout)
+        self.temporal_embedding = None
+
+
+class TFTEmbedding(nn.Module):
+    def __init__(self, configs):
+        super().__init__()
+        self.pred_len = configs.pred_len
+        self.static_pos = configs.static_indices
+        self.observed_pos = range(configs.enc_in)
+        self.static_len = len(self.static_pos)
+        self.observed_len = len(self.observed_pos)
+        self.static_embedding = (
+            nn.ModuleList([_ValueEmbedding(configs) for _ in range(self.static_len)])
+            if self.static_len
+            else None
+        )
+        self.observed_embedding = nn.ModuleList(
+            [_ValueEmbedding(configs) for _ in range(self.observed_len)]
+        )
+        self.known_embedding = TFTTimeFeatureEmbedding(
+            configs.d_model, configs.embed, configs.freq
+        )
+
+    def forward(self, x_enc, x_mark_enc, raw, x_mark_dec):
+        if self.static_len:
+            static_input = torch.stack(
+                [
+                    embed(raw[:, :1, self.static_pos[i]].unsqueeze(-1), None).squeeze(1)
+                    for i, embed in enumerate(self.static_embedding)
+                ],
+                dim=-2,
+            )
+        else:
+            static_input = None
+        observed_input = torch.stack(
+            [
+                embed(x_enc[:, :, self.observed_pos[i]].unsqueeze(-1), None)
+                for i, embed in enumerate(self.observed_embedding)
+            ],
+            dim=-2,
+        )
+        x_mark = torch.cat([x_mark_enc, x_mark_dec[:, -self.pred_len :, :]], dim=-2)
+        known_input = self.known_embedding(x_mark)
+        return (static_input, observed_input, known_input)
 
 
 class GLU(nn.Module):
-    def __init__(self, d: int, dropout: float = 0.0):
+    def __init__(self, input_size, output_size):
         super().__init__()
-        self.proj = nn.Linear(d, 2 * d)
-        self.dropout = nn.Dropout(dropout)
+        self.fc1 = nn.Linear(input_size, output_size)
+        self.fc2 = nn.Linear(input_size, output_size)
+        self.glu = nn.GLU()
 
     def forward(self, x):
-        h, g = self.proj(x).chunk(2, dim=-1)
-        return self.dropout(torch.sigmoid(g) * h)
+        a = self.fc1(x)
+        b = self.fc2(x)
+        return self.glu(torch.cat([a, b], dim=-1))
+
+
+class GateAddNorm(nn.Module):
+    def __init__(self, input_size, output_size):
+        super().__init__()
+        self.glu = GLU(input_size, input_size)
+        self.projection = (
+            nn.Linear(input_size, output_size)
+            if input_size != output_size
+            else nn.Identity()
+        )
+        self.layer_norm = nn.LayerNorm(output_size)
+
+    def forward(self, x, skip_a):
+        x = self.glu(x)
+        x = x + skip_a
+        return self.layer_norm(self.projection(x))
 
 
 class GRN(nn.Module):
     def __init__(
-        self,
-        d_in: int,
-        d_hidden: int,
-        d_out: int,
-        dropout: float = 0.0,
-        custom_norm: str = "rms",
-        eps: float = 1e-5,
-        d_context: int | None = None,
+        self, input_size, output_size, hidden_size=None, context_size=None, dropout=0.0
     ):
         super().__init__()
-        self.fc1 = nn.Linear(d_in, d_hidden)
-        self.fc2 = nn.Linear(d_hidden, d_out)
-        # Context enters through its own projection (no bias), summed before ELU.
-        self.ctx_proj = (
-            nn.Linear(d_context, d_hidden, bias=False) if d_context else None
+        hidden_size = input_size if hidden_size is None else hidden_size
+        self.lin_a = nn.Linear(input_size, hidden_size)
+        self.lin_c = (
+            nn.Linear(context_size, hidden_size) if context_size is not None else None
         )
-        self.elu = nn.ELU()
-        self.glu = GLU(d_out, dropout=dropout)
-        self.skip = nn.Linear(d_in, d_out) if d_in != d_out else nn.Identity()
-        self.norm = create_norm_layer(custom_norm, d_out, eps)
+        self.lin_i = nn.Linear(hidden_size, hidden_size)
+        self.dropout = nn.Dropout(dropout)
+        self.project_a = (
+            nn.Linear(input_size, hidden_size)
+            if hidden_size != input_size
+            else nn.Identity()
+        )
+        self.gate = GateAddNorm(hidden_size, output_size)
 
-    def forward(self, x: torch.Tensor, context: torch.Tensor | None = None):
-        a = self.fc1(x)
-        if context is not None:
-            if self.ctx_proj is None:
-                raise ValueError("GRN received context but was built without d_context")
-            a = a + self.ctx_proj(context)
-        h = self.fc2(self.elu(a))
-        z = self.glu(h)
-        return self.norm(self.skip(x) + z)
+    def forward(self, a: Tensor, c: Tensor | None = None):
+        x = self.lin_a(a)
+        if c is not None:
+            x = x + self.lin_c(c).unsqueeze(1)
+        x = F.elu(x)
+        x = self.lin_i(x)
+        x = self.dropout(x)
+        return self.gate(x, self.project_a(a))
 
 
 class VariableSelectionNetwork(nn.Module):
-    def __init__(
-        self,
-        num_vars: int,
-        d_in_per_var: int,
-        d_model: int,
-        d_hidden: int,
-        dropout: float = 0.0,
-        custom_norm: str = "rms",
-        eps: float = 1e-5,
-        name: str = "VSN",
-    ):
+    def __init__(self, d_model, variable_num, dropout=0.0):
         super().__init__()
-        self.num_vars = num_vars
-        self.name = name
-
-        # Per-variable encoders map each var feature to d_model
-        self.var_encoders = nn.ModuleList(
-            [nn.Linear(d_in_per_var, d_model) for _ in range(num_vars)]
-        )
-
-        # Gating: compute weights over variables
-        # Aggregator input is concatenated encodings [B, T, num_vars * d_model]
-        self.grn_gates = GRN(
-            d_in=num_vars * d_model,
-            d_hidden=d_hidden,
-            d_out=num_vars,
+        self.joint_grn = GRN(
+            d_model * variable_num,
+            variable_num,
+            hidden_size=d_model,
+            context_size=d_model,
             dropout=dropout,
-            custom_norm=custom_norm,
-            eps=eps,
+        )
+        self.variable_grns = nn.ModuleList(
+            [GRN(d_model, d_model, dropout=dropout) for _ in range(variable_num)]
         )
 
-        # Post-selection transformation of each variable to d_model (shared GRN)
-        self.grn_feat = GRN(
-            d_in=d_model,
-            d_hidden=d_hidden,
-            d_out=d_model,
-            dropout=dropout,
-            custom_norm=custom_norm,
-            eps=eps,
+    def forward(self, x: Tensor, context: Tensor | None = None):
+        x_flattened = torch.flatten(x, start_dim=-2)
+        selection_weights = self.joint_grn(x_flattened, context)
+        selection_weights = F.softmax(selection_weights, dim=-1)
+        x_processed = torch.stack(
+            [grn(x[..., i, :]) for i, grn in enumerate(self.variable_grns)], dim=-1
         )
-
-    def forward(self, x_vars: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-        B, T, V, Dv = x_vars.shape
-        if self.num_vars != V:
-            raise ValueError(f"{self.name} expected {self.num_vars} variables, got {V}")
-
-        # Encode per variable to d_model
-        encs = []
-        for i in range(V):
-            e = self.var_encoders[i](x_vars[:, :, i, :])  # [B, T, d_model]
-            encs.append(e)
-        E = torch.stack(encs, dim=2)  # [B, T, V, d_model]
-
-        # Compute selection weights
-        gates_in = E.reshape(B, T, V * E.size(-1))  # [B, T, V*d_model]
-        logits = self.grn_gates(gates_in)  # [B, T, V]
-        attn_w = torch.softmax(logits, dim=-1)  # [B, T, V]
-
-        # Weighted sum of transformed features
-        E_tr = self.grn_feat(E)  # [B, T, V, d_model]
-        z = torch.einsum("btv,btvd->btd", attn_w, E_tr)  # [B, T, d_model]
-        return z, attn_w
+        selection_result = torch.matmul(
+            x_processed, selection_weights.unsqueeze(-1)
+        ).squeeze(-1)
+        return selection_result
 
 
-class GateAddNorm(nn.Module):
-    def __init__(
-        self,
-        d_model: int,
-        dropout: float = 0.0,
-        custom_norm: str = "rms",
-        eps: float = 1e-5,
-    ):
+class StaticCovariateEncoder(nn.Module):
+    def __init__(self, d_model, static_len, dropout=0.0):
         super().__init__()
-        self.dropout = nn.Dropout(dropout)
-        self.glu = GLU(d_model, dropout=0.0)
-        self.norm = create_norm_layer(custom_norm, d_model, eps)
-
-    def forward(self, x, sub_out):
-        return self.norm(x + self.glu(self.dropout(sub_out)))
-
-
-# ---------------------------
-# Temporal Fusion Transformer
-# ---------------------------
-
-
-class TemporalFusionTransformer(nn.Module):
-    def __init__(
-        self,
-        pred_len: int,
-        d_model: int = 256,
-        n_heads: int = 8,
-        n_layers_enc: int = 2,
-        n_layers_dec: int = 2,
-        dim_ff: int = 512,
-        dropout: float = 0.1,
-        activation: str = "gelu",
-        att_type: str = "standard",
-        freq_modes: int = 32,
-        norm_strategy: str = "pre_norm",
-        custom_norm: str = "rms",
-        layer_norm_eps: float = 1e-5,
-        use_swiglu: bool = True,
-        use_moe: bool = False,
-        num_experts: int = 8,
-        top_k: int = 2,
-        # Variable groups
-        num_obs_vars: int = 0,
-        d_obs_per_var: int = 1,
-        num_known_in_vars: int = 0,
-        num_known_out_vars: int = 0,
-        d_known_per_var: int = 1,
-        num_static_vars: int = 0,
-        d_static_per_var: int = 1,
-        # Heads
-        out_channels: int = 1,
-        # Options
-        use_time_encoding: bool = True,
-        use_positional_encoding: bool = True,
-        quantiles: tuple[float, ...] | None = None,  # e.g., (0.1, 0.5, 0.9)
-    ):
-        super().__init__()
-
-        self.pred_len = pred_len
-        self.out_channels = out_channels
-        self.quantiles = quantiles
-
-        # -------- Variable Selection Networks --------
-        # Encoder variables: target (1 var, D=1) + observed + known_in
-        self.has_target = True
-        enc_vars = int(self.has_target) + num_obs_vars + num_known_in_vars
-        self.vsn_enc = VariableSelectionNetwork(
-            num_vars=enc_vars,
-            d_in_per_var=(
-                1 if enc_vars == 1 else max(1, max(d_obs_per_var, d_known_per_var, 1))
-            ),
-            d_model=d_model,
-            d_hidden=dim_ff,
-            dropout=dropout,
-            custom_norm=custom_norm,
-            eps=layer_norm_eps,
-            name="VSN_Enc",
+        self.static_vsn = (
+            VariableSelectionNetwork(d_model, static_len) if static_len else None
+        )
+        self.grns = nn.ModuleList(
+            [GRN(d_model, d_model, dropout=dropout) for _ in range(4)]
         )
 
-        # Decoder variables: previous target (teacher forcing at train) + known_out
-        dec_vars = int(self.has_target) + num_known_out_vars
-        self.vsn_dec = VariableSelectionNetwork(
-            num_vars=dec_vars,
-            d_in_per_var=1 if dec_vars == 1 else max(1, d_known_per_var),
-            d_model=d_model,
-            d_hidden=dim_ff,
-            dropout=dropout,
-            custom_norm=custom_norm,
-            eps=layer_norm_eps,
-            name="VSN_Dec",
-        )
-
-        # -------- Static encoders and enrichment --------
-        self.num_static_vars = num_static_vars
-        if num_static_vars > 0:
-            self.static_proj = nn.Linear(d_static_per_var, d_model)
-            self.static_grn_c = GRN(
-                d_in=d_model,
-                d_hidden=dim_ff,
-                d_out=d_model,
-                dropout=dropout,
-                custom_norm=custom_norm,
-                eps=layer_norm_eps,
-            )
+    def forward(self, static_input):
+        if static_input is not None:
+            static_features = self.static_vsn(static_input)
+            return [grn(static_features) for grn in self.grns]
         else:
-            self.static_proj = None
-            self.static_grn_c = None
+            return [None] * 4
 
-        # -------- Encoder/Decoder backbones (your custom ones) --------
-        # We pass input_size=d_model because VSNs output fused d_model features per step
-        self.encoder = TransformerEncoder(
-            input_size=d_model,
-            d_model=d_model,
-            n_heads=n_heads,
-            num_layers=n_layers_enc,
-            ff_dim=dim_ff,
-            dropout=dropout,
-            activation=activation,
-            attention=att_type,
-            norm_eps=layer_norm_eps,
-            norm_placement=norm_strategy.removesuffix("_norm"),
-            norm=custom_norm,
-            max_seq_len=10_000,
-            pos_encoder=(
-                PositionalEncoding(d_model, max_len=10_000)
-                if use_positional_encoding
-                else nn.Identity()
-            ),
-            final_norm=True,
-            swiglu=use_swiglu,
-            frequency_modes=freq_modes,
-            moe_experts=num_experts if use_moe else 0,
-            moe_top_k=top_k,
+
+class InterpretableMultiHeadAttention(nn.Module):
+    def __init__(self, configs):
+        super().__init__()
+        self.n_heads = configs.n_heads
+        assert configs.d_model % configs.n_heads == 0
+        self.d_head = configs.d_model // configs.n_heads
+        self.qkv_linears = nn.Linear(
+            configs.d_model, (2 * self.n_heads + 1) * self.d_head, bias=False
+        )
+        self.out_projection = nn.Linear(self.d_head, configs.d_model, bias=False)
+        self.out_dropout = nn.Dropout(configs.dropout)
+        self.scale = self.d_head ** (-0.5)
+        example_len = configs.seq_len + configs.pred_len
+        self.register_buffer(
+            "mask", torch.triu(torch.full((example_len, example_len), float("-inf")), 1)
         )
 
-        self.decoder = TransformerDecoder(
-            input_size=d_model,
-            output_size=d_model,
-            d_model=d_model,
-            n_heads=n_heads,
-            num_layers=n_layers_dec,
-            ff_dim=dim_ff,
-            dropout=dropout,
-            activation=activation,
-            attention=att_type,
-            norm_eps=layer_norm_eps,
-            norm_placement=norm_strategy.removesuffix("_norm"),
-            norm=custom_norm,
-            max_seq_len=10_000,
-            pos_encoder=(
-                PositionalEncoding(d_model, max_len=10_000)
-                if use_positional_encoding
-                else nn.Identity()
-            ),
-            final_norm=True,
-            swiglu=use_swiglu,
-            frequency_modes=freq_modes,
-            moe_experts=num_experts if use_moe else 0,
-            moe_top_k=top_k,
-            informer=False,
-            time_encoding=use_time_encoding,
+    def forward(self, x):
+        B, T, d_model = x.shape
+        qkv = self.qkv_linears(x)
+        q, k, v = qkv.split(
+            (self.n_heads * self.d_head, self.n_heads * self.d_head, self.d_head),
+            dim=-1,
         )
-
-        # -------- Fusion & output --------
-        self.enrich_enc = GRN(
-            d_in=d_model,
-            d_hidden=dim_ff,
-            d_out=d_model,
-            dropout=dropout,
-            custom_norm=custom_norm,
-            eps=layer_norm_eps,
-            d_context=d_model,  # static enrichment context
-        )
-        self.enrich_dec = GRN(
-            d_in=d_model,
-            d_hidden=dim_ff,
-            d_out=d_model,
-            dropout=dropout,
-            custom_norm=custom_norm,
-            eps=layer_norm_eps,
-            d_context=d_model,
-        )
-
-        d_out = out_channels if quantiles is None else out_channels * len(quantiles)
-        self.head = nn.Linear(d_model, d_out)
-
-    # ---------- helpers ----------
-
-    def _build_encoder_input(
-        self, x_hist_vars: dict[str, torch.Tensor]
-    ) -> tuple[torch.Tensor, torch.Tensor]:
-        x_target = x_hist_vars["target"]  # [B, L_in, 1]
-
-        xs = []
-        # target as one "variable" of (D=1)
-        xs.append(x_target.unsqueeze(2))  # -> [B, L_in, 1, 1]
-
-        if "observed" in x_hist_vars and x_hist_vars["observed"] is not None:
-            xs.append(x_hist_vars["observed"])  # [B, L_in, V_obs, D_obs]
-        if "known" in x_hist_vars and x_hist_vars["known"] is not None:
-            xs.append(x_hist_vars["known"])  # [B, L_in, V_known_in, D_k]
-
-        X = _stack_variables(
-            xs, self.vsn_enc.var_encoders[0].in_features
-        )  # [B, L_in, V_enc, D_enc]
-        z_enc, w_enc = self.vsn_enc(X)  # [B, L_in, d_model], [B, L_in, V_enc]
-        return z_enc, w_enc
-
-    def _build_decoder_input(
-        self, x_fut_vars: dict[str, torch.Tensor], prev_target: torch.Tensor
-    ) -> tuple[torch.Tensor, torch.Tensor]:
-        xs = [prev_target.unsqueeze(2)]  # [B, L_out, 1, 1]
-        if "known" in x_fut_vars and x_fut_vars["known"] is not None:
-            xs.append(x_fut_vars["known"])  # [B, L_out, V_known_out, D_k]
-        X = _stack_variables(
-            xs, self.vsn_dec.var_encoders[0].in_features
-        )  # [B, L_out, V_dec, D_dec]
-        z_dec, w_dec = self.vsn_dec(X)  # [B, L_out, d_model], [B, L_out, V_dec]
-        return z_dec, w_dec
-
-    def _static_context(self, x_static: torch.Tensor | None) -> torch.Tensor | None:
-        if x_static is None or self.num_static_vars == 0:
-            return None
-        # Mean over static vars -> project -> GRN
-        c = self.static_proj(x_static).mean(dim=1, keepdim=True)  # [B, 1, d_model]
-        return self.static_grn_c(c)  # [B, 1, d_model]
-
-    # ---------- forward ----------
-
-    def forward(
-        self,
-        x_hist_vars: dict[str, torch.Tensor],
-        x_fut_vars: dict[str, torch.Tensor],
-        x_static: torch.Tensor | None = None,
-        time_hist: torch.Tensor | None = None,
-        time_fut: torch.Tensor | None = None,
-        teacher_forcing_target: torch.Tensor | None = None,
-        return_selection: bool = False,
-    ) -> dict[str, torch.Tensor]:
-        # 1) VSN encoder (past)
-        z_enc, w_enc = self._build_encoder_input(
-            x_hist_vars
-        )  # [B, L_in, d_model], [B, L_in, V_enc]
-
-        # 2) Static enrichment (context)
-        c = self._static_context(x_static)  # [B, 1, d_model] or None
-        if c is not None:
-            z_enc = self.enrich_enc(
-                z_enc, context=c.expand(-1, z_enc.size(1), -1)
-            )  # GRN(x || c)
-
-        # 3) Encode with custom TransformerEncoder (pos/time enc handled internally)
-        mem = self.encoder(z_enc, time_features=time_hist).last_hidden_state
-
-        # 4) Prepare decoder inputs
-        B = z_enc.size(0)
-        Lout = self.pred_len
-        # Decoder step t may only observe targets strictly before t.
-        history = x_hist_vars["target"][:, -1:]
-        if teacher_forcing_target is not None:
-            if teacher_forcing_target.shape != (B, Lout, 1):
-                raise ValueError(
-                    f"Expected teacher_forcing_target shape {(B, Lout, 1)}"
-                )
-            previous = teacher_forcing_target[:, :-1]
-        else:
-            previous = history.new_zeros(B, Lout - 1, 1)
-        prev_tgt = torch.cat((history, previous), dim=1)
-
-        z_dec_in, w_dec = self._build_decoder_input(
-            x_fut_vars, prev_tgt
-        )  # [B, L_out, d_model], [B, L_out, V_dec]
-        if c is not None:
-            z_dec_in = self.enrich_dec(
-                z_dec_in, context=c.expand(-1, z_dec_in.size(1), -1)
-            )
-
-        # 5) Decode with custom TransformerDecoder
-        dec = self.decoder(
-            z_dec_in,
-            mem,
-            time_features=time_fut,
-        ).last_hidden_state
-
-        # 6) Project to outputs
-        y = self.head(dec)  # [B, L_out, C_out] or [B, L_out, C_out*Q]
-
-        out = {"y": y}
-        if return_selection:
-            out.update({"w_enc": w_enc, "w_dec": w_dec})
-        if c is not None:
-            out["context"] = c
+        q = q.view(B, T, self.n_heads, self.d_head)
+        k = k.view(B, T, self.n_heads, self.d_head)
+        v = v.view(B, T, self.d_head)
+        attention_score = torch.matmul(q.permute((0, 2, 1, 3)), k.permute((0, 2, 3, 1)))
+        attention_score.mul_(self.scale)
+        attention_score = attention_score + self.mask
+        attention_prob = F.softmax(attention_score, dim=3)
+        attention_out = torch.matmul(attention_prob, v.unsqueeze(1))
+        attention_out = torch.mean(attention_out, dim=1)
+        out = self.out_projection(attention_out)
+        out = self.out_dropout(out)
         return out
 
-    # Optional convenience for quantile split at caller side
-    def split_quantiles(self, y: torch.Tensor) -> dict[float, torch.Tensor]:
-        assert self.quantiles is not None, "No quantiles configured."
-        Q = len(self.quantiles)
-        B, T, _ = y.shape
-        y = y.view(B, T, self.out_channels, Q)
-        return {q: y[..., i] for i, q in enumerate(self.quantiles)}
+
+class TemporalFusionDecoder(nn.Module):
+    def __init__(self, configs):
+        super().__init__()
+        self.pred_len = configs.pred_len
+        self.history_encoder = nn.LSTM(
+            configs.d_model, configs.d_model, batch_first=True
+        )
+        self.future_encoder = nn.LSTM(
+            configs.d_model, configs.d_model, batch_first=True
+        )
+        self.gate_after_lstm = GateAddNorm(configs.d_model, configs.d_model)
+        self.enrichment_grn = GRN(
+            configs.d_model,
+            configs.d_model,
+            context_size=configs.d_model,
+            dropout=configs.dropout,
+        )
+        self.attention = InterpretableMultiHeadAttention(configs)
+        self.gate_after_attention = GateAddNorm(configs.d_model, configs.d_model)
+        self.position_wise_grn = GRN(
+            configs.d_model, configs.d_model, dropout=configs.dropout
+        )
+        self.gate_final = GateAddNorm(configs.d_model, configs.d_model)
+        self.out_projection = nn.Linear(configs.d_model, configs.c_out)
+
+    def forward(self, history_input, future_input, c_c, c_h, c_e):
+        c = (
+            (c_c.unsqueeze(0), c_h.unsqueeze(0))
+            if c_c is not None and c_h is not None
+            else None
+        )
+        historical_features, state = self.history_encoder(history_input, c)
+        future_features, _ = self.future_encoder(future_input, state)
+        temporal_input = torch.cat([history_input, future_input], dim=1)
+        temporal_features = torch.cat([historical_features, future_features], dim=1)
+        temporal_features = self.gate_after_lstm(temporal_features, temporal_input)
+        enriched_features = self.enrichment_grn(temporal_features, c_e)
+        attention_out = self.attention(enriched_features)
+        attention_out = self.gate_after_attention(
+            attention_out[:, -self.pred_len :], enriched_features[:, -self.pred_len :]
+        )
+        out = self.position_wise_grn(attention_out)
+        out = self.gate_final(out, temporal_features[:, -self.pred_len :])
+        return self.out_projection(out)
+
+
+class TemporalFusionTransformer(Forecast):
+    """Recurrent TFT with optional direct quantiles in [B, horizon, channel, quantile] order."""
+
+    def __init__(
+        self, config: ForecastConfig, *, quantiles: tuple[float, ...] | None = None
+    ):
+        super().__init__(config)
+        self.quantiles = quantiles
+        if quantiles is not None:
+            if (
+                not quantiles
+                or sorted(set(quantiles)) != list(quantiles)
+                or not all(0 < q < 1 for q in quantiles)
+            ):
+                raise ValueError("Specify strictly increasing quantiles in (0, 1)")
+            self.temporal_fusion_decoder.out_projection = nn.Linear(
+                config.d_model, config.enc_in * len(quantiles)
+            )
+
+    accepts_past = accepts_future = True
+    decoder_input = True
+
+    def _build(self, configs):
+        self.configs = configs
+        self.seq_len = configs.seq_len
+        self.label_len = configs.label_len
+        self.pred_len = configs.pred_len
+        self.static_len = len(configs.static_indices)
+        self.observed_len = configs.enc_in
+        self.known_len = TIME_FEATURES[configs.freq]
+        self.embedding = TFTEmbedding(configs)
+        self.static_encoder = StaticCovariateEncoder(configs.d_model, self.static_len)
+        self.history_vsn = VariableSelectionNetwork(
+            configs.d_model, self.observed_len + self.known_len
+        )
+        self.future_vsn = VariableSelectionNetwork(configs.d_model, self.known_len)
+        self.temporal_fusion_decoder = TemporalFusionDecoder(configs)
+
+    def forecast(self, x_enc, x_mark_enc, x_dec, x_mark_dec):
+        raw = x_enc
+        if x_mark_enc is None:
+            x_mark_enc = x_enc.new_zeros(len(x_enc), self.seq_len, self.known_len)
+            x_mark_dec = x_enc.new_zeros(len(x_enc), self.pred_len, self.known_len)
+        means = x_enc.mean(1, keepdim=True).detach()
+        x_enc = x_enc - means
+        stdev = torch.sqrt(
+            torch.var(x_enc, dim=1, keepdim=True, unbiased=False) + 1e-05
+        )
+        x_enc = x_enc / stdev
+        static_input, observed_input, known_input = self.embedding(
+            x_enc, x_mark_enc, raw, x_mark_dec
+        )
+        c_s, c_c, c_h, c_e = self.static_encoder(static_input)
+        history_input = torch.cat(
+            [observed_input, known_input[:, : self.seq_len]], dim=-2
+        )
+        future_input = known_input[:, self.seq_len :]
+        history_input = self.history_vsn(history_input, c_s)
+        future_input = self.future_vsn(future_input, c_s)
+        dec_out = self.temporal_fusion_decoder(
+            history_input, future_input, c_c, c_h, c_e
+        )
+        if self.quantiles is not None:
+            dec_out = dec_out.unflatten(-1, (self.config.enc_in, len(self.quantiles)))
+            return dec_out * stdev.unsqueeze(-1) + means.unsqueeze(-1)
+        return dec_out * stdev + means

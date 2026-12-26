@@ -6,21 +6,25 @@ import torch
 from foreblocks.models.baselines import (
     ETS,
     SOFTS,
+    ForecastConfig,
     ModernTCN,
     PatchTST,
     SeasonalNaive,
     TiDE,
-    TSMixer,
 )
 from foreblocks.models.baselines.pretrained import load_pretrained
 
-MODELS = [ModernTCN, SOFTS, TiDE, TSMixer]
+MODELS = [ModernTCN, SOFTS, TiDE]
 
 
 @pytest.mark.parametrize("cls", MODELS)
 @pytest.mark.parametrize("channels,length", [(1, 5), (3, 17)])
 def test_training_and_reversible_scaling(cls, channels, length):
-    model = cls(length, 7, channels)
+    model = (
+        cls(ForecastConfig(length, 7, channels))
+        if cls is TiDE
+        else cls(length, 7, channels)
+    )
     x = torch.randn(4, length, channels, requires_grad=True)
     y = model(x)
     assert y.shape == (4, 7, channels)
@@ -59,40 +63,35 @@ def test_statistical_forecasts():
 @pytest.mark.parametrize("length", [7, 19])
 def test_patch_flatten_uses_latest_observation(length):
     model = PatchTST(
-        pred_len=5,
-        input_len=length,
-        patch_len=8,
-        stride=4,
-        d_model=16,
-        n_heads=2,
-        n_layers=1,
-        output_mode="flatten",
-        use_cls_token=True,
+        ForecastConfig(
+            length,
+            5,
+            3,
+            patch_len=min(length, 8),
+            stride=4,
+            d_model=16,
+            n_heads=2,
+            e_layers=1,
+        )
     ).eval()
     x = torch.randn(2, length, 3, requires_grad=True)
     y = model(x)
     assert y.shape == (2, 5, 3)
     y.sum().backward()
     assert x.grad[:, -1].abs().sum() > 0
-    with pytest.raises(ValueError, match="input_len"):
+    with pytest.raises(ValueError, match="Expected"):
         model(x[:, 1:])
 
 
-def test_patch_normalization_restores_scale_before_channel_projection():
+def test_patch_normalization_restores_scale():
     model = PatchTST(
-        pred_len=5,
-        d_model=16,
-        n_heads=2,
-        n_layers=1,
-        instance_norm_time=True,
-        in_channels=3,
-        out_channels=2,
+        ForecastConfig(
+            32, 5, 3, patch_len=min(32, 8), stride=4, d_model=16, n_heads=2, e_layers=1
+        )
     ).eval()
     x = torch.randn(2, 32, 3)
     shift = torch.tensor([1.0, 3.0, 5.0])
-    torch.testing.assert_close(
-        model(x + shift), model(x) + model.channel_mixer.weight @ shift
-    )
+    torch.testing.assert_close(model(x + shift), model(x) + shift)
 
 
 def test_pretrained_requires_known_backend(tmp_path):

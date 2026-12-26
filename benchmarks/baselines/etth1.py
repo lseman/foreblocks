@@ -10,6 +10,7 @@ import numpy as np
 import torch
 from torch.nn.functional import mse_loss
 
+from foreblocks.models import baselines
 from foreblocks.models.baselines import (
     ETS,
     NBEATS,
@@ -21,11 +22,7 @@ from foreblocks.models.baselines import (
     PatchTST,
     SeasonalNaive,
     SegRNN,
-    TiDE,
-    TimeMixer,
-    TimeXer,
     TSMixer,
-    paper,
 )
 
 WINDOW = 96
@@ -101,39 +98,33 @@ def main():
         nargs="+",
         help="Run only these upstream model names from a trusted Time-Series-Library on PYTHONPATH",
     )
-    parser.add_argument(
-        "--audit",
-        action="store_true",
-        help="Compare normalized variants and SegRNN with the extended runs",
-    )
-    paper_models = {
+    configured_models = {
         cls.__name__: cls
         for cls in (
-            paper.Autoformer,
-            paper.FEDformer,
-            paper.TemporalFusionTransformer,
-            paper.NonStationaryTransformer,
-            paper.TimeXer,
-            paper.CrossFormer,
-            paper.Informer,
-            paper.ETSformer,
-            paper.PatchTST,
-            paper.ITransformer,
-            paper.TiDE,
-            paper.TimeMixer,
-            paper.TimesNet,
+            baselines.Autoformer,
+            baselines.FEDformer,
+            baselines.TemporalFusionTransformer,
+            baselines.NonStationaryTransformer,
+            baselines.TimeXer,
+            baselines.CrossFormer,
+            baselines.Informer,
+            baselines.ETSformer,
+            baselines.PatchTST,
+            baselines.ITransformer,
+            baselines.TiDE,
+            baselines.TimeMixer,
+            baselines.TimesNet,
         )
     }
     parser.add_argument(
-        "--paper",
+        "--models",
         nargs="+",
-        choices=paper_models,
-        help="Run built-in paper architectures with THUML dimensions",
+        help="Select built-in models by class name",
     )
     args = parser.parse_args()
-    if sum(map(bool, (args.audit, args.tslib, args.paper))) > 1:
-        parser.error("Choose one of --paper, --audit and --tslib")
-    if args.audit or args.paper or args.tslib:
+    if args.models and args.tslib:
+        parser.error("Choose one of --models and --tslib")
+    if args.models or args.tslib:
         args.extended = True
     if min(args.steps, args.seeds) < 1:
         parser.error("steps and seeds must be positive")
@@ -144,14 +135,16 @@ def main():
         dataset != "ETTh1" or horizon != 96 or args.steps != 300 or args.seeds != 3
     ):
         parser.error("Use --extended to label non-pilot runs")
-    attention = dict(
-        pred_len=horizon,
-        in_channels=7,
-        out_channels=7,
+    cfg = baselines.ForecastConfig(
+        WINDOW,
+        horizon,
+        7,
         d_model=32,
-        n_heads=4,
-        n_layers=1,
-        dim_feedforward=64,
+        d_ff=64,
+        e_layers=1,
+        d_layers=1,
+        dropout=0.0,
+        distil=False,
     )
     models = {
         "DLinear": lambda: DLinear(pred_len=horizon, in_channels=7, out_channels=7),
@@ -159,63 +152,22 @@ def main():
         "NBEATS": lambda: ChannelNBEATS(
             input_size=WINDOW, horizon=horizon, hidden_size=64, n_blocks=3
         ),
-        "PatchTST": lambda: PatchTST(**attention),
-        "ITransformer": lambda: ITransformer(input_len=WINDOW, **attention),
-        "PerVariable": lambda: ITransformer(
-            input_len=WINDOW, output_mode="per_variable", **attention
-        ),
-        "PerVariableNorm": lambda: ITransformer(
-            input_len=WINDOW,
-            output_mode="per_variable",
-            instance_norm_time=True,
-            **attention,
-        ),
+        "PatchTST": lambda: PatchTST(cfg),
+        "ITransformer": lambda: ITransformer(cfg),
     }
     if args.extended:
-        models["TimeMixer"] = lambda: TimeMixer(
-            pred_len=horizon, in_channels=7, out_channels=7, d_model=32
-        )
-        models["TimeXer"] = lambda: TimeXer(**attention)
-        models.update(PatchNorm=lambda: PatchTST(**attention, instance_norm_time=True))
-        models["PatchFlat"] = lambda: PatchTST(
-            **attention, input_len=WINDOW, output_mode="flatten"
-        )
-        models["PatchFlatNorm"] = lambda: PatchTST(
-            **attention,
-            input_len=WINDOW,
-            output_mode="flatten",
-            instance_norm_time=True,
-        )
-        for cls in (TSMixer, TiDE, SOFTS, ModernTCN):
+        for name, cls in configured_models.items():
+            models[name] = lambda cls=cls: cls(cfg)
+        for cls in (TSMixer, SOFTS, ModernTCN):
             models[cls.__name__] = lambda cls=cls: cls(WINDOW, horizon, 7)
-    if args.audit:
-        models = {
-            "TimeMixerNorm": lambda: TimeMixer(
-                pred_len=horizon,
-                in_channels=7,
-                out_channels=7,
-                d_model=32,
-                instance_norm_time=True,
-            ),
-            "TimeXerNorm": lambda: TimeXer(**attention, instance_norm_time=True),
-            "SegRNN": lambda: SegRNN(WINDOW, horizon, 7, hidden=32, dropout=0.0),
-        }
-    if args.paper:
-        cfg = paper.ForecastConfig(
-            WINDOW,
-            horizon,
-            7,
-            d_model=32,
-            d_ff=64,
-            e_layers=1,
-            d_layers=1,
-            dropout=0.0,
-            distil=False,
-        )
-        models = {
-            f"Paper-{name}": lambda name=name: paper_models[name](cfg)
-            for name in args.paper
-        }
+        models["SegRNN"] = lambda: SegRNN(WINDOW, horizon, 7, hidden=32, dropout=0.0)
+    if args.models:
+        unknown = set(args.models) - models.keys()
+        if unknown:
+            parser.error(
+                f"Unknown models {sorted(unknown)}. Available models {sorted(models)}"
+            )
+        models = {name: models[name] for name in args.models}
     if args.tslib:
         from tslib import Reference
 

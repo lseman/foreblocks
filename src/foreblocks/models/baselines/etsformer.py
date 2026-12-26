@@ -1,123 +1,74 @@
-"""ETSformer-style time series forecasting head.
-
-Combines moving-average decomposition with a transformer encoder to
-model seasonal and trend components separately. Decomposes input into trend and
-seasonal parts, encodes seasonal via transformer, then projects both to forecast.
-
-Based on: Woo et al., "ETSformer: Exponential Smoothing Transformers for Time-series Forecasting".
-Paper: https://arxiv.org/abs/2202.01381
-
-Core API:
-- ETSformer: transformer variant with seasonal-trend decomposition
-
-"""
-
-from __future__ import annotations
+"""Forecasting components adapted from THUML models/ETSformer.py. See package license."""
 
 import torch
-import torch.nn as nn
 
-from foreblocks.nn.embeddings import PositionalEncoding
-from foreblocks.nn.normalization import create_norm_layer
-from foreblocks.nn.transformer.encoder import TransformerEncoderLayer
-
-from ._smoothing import moving_average
+from ._layers.smoothing import Decoder, DecoderLayer, Encoder, EncoderLayer, Transform
+from .base import Forecast
 
 
-class ETSformer(nn.Module):
-    def __init__(
-        self,
-        pred_len: int,
-        in_channels: int,
-        out_channels: int | None = None,
-        d_model: int = 256,
-        n_heads: int = 8,
-        n_layers: int = 2,
-        dim_feedforward: int = 512,
-        dropout: float = 0.1,
-        activation: str = "gelu",
-        att_type: str = "standard",
-        freq_modes: int = 32,
-        use_swiglu: bool = True,
-        use_moe: bool = False,
-        num_experts: int = 8,
-        top_k: int = 2,
-        layer_norm_eps: float = 1e-5,
-        max_seq_len: int = 10000,
-        ma_kernel: int = 25,
-    ):
+class _CausalEmbedding(torch.nn.Module):
+    """A width-three filter with no dependence on later observations."""
+
+    def __init__(self, cfg):
         super().__init__()
-        self.pred_len = int(pred_len)
-        self.in_channels = int(in_channels)
-        self.out_channels = (
-            int(out_channels) if out_channels is not None else self.in_channels
-        )
-        self.ma_kernel = max(int(ma_kernel), 1)
+        self.conv = torch.nn.Conv1d(cfg.enc_in, cfg.d_model, 3, bias=False)
+        torch.nn.init.kaiming_normal_(self.conv.weight)
+        self.dropout = torch.nn.Dropout(cfg.dropout)
 
-        self.seasonal_in = nn.Linear(self.in_channels, d_model)
-        self.pos_enc = PositionalEncoding(d_model=d_model, max_len=max_seq_len)
-        self.layers = nn.ModuleList(
+    def forward(self, x, markers):
+        padded = torch.nn.functional.pad(x.transpose(1, 2), (2, 0))
+        return self.dropout(self.conv(padded).transpose(1, 2))
+
+
+class ETSformer(Forecast):
+    def _build(self, configs):
+        if (
+            configs.e_layers != configs.d_layers
+            or configs.top_k > (configs.seq_len - 1) // 2
+        ):
+            raise ValueError(
+                "ETSformer needs equal depths and enough non-DC frequencies for top_k"
+            )
+        self.seq_len = configs.seq_len
+        self.label_len = configs.label_len
+        self.pred_len = configs.pred_len
+        self.enc_embedding = _CausalEmbedding(configs)
+        self.encoder = Encoder(
             [
-                TransformerEncoderLayer(
-                    d_model=d_model,
-                    n_heads=n_heads,
-                    ff_dim=dim_feedforward,
-                    dropout=dropout,
-                    activation=activation,
-                    attention=att_type,
-                    frequency_modes=freq_modes,
-                    swiglu=use_swiglu,
-                    norm_placement="pre",
-                    norm="rms",
-                    norm_eps=layer_norm_eps,
-                    moe_experts=num_experts if use_moe else 0,
-                    moe_top_k=top_k,
+                EncoderLayer(
+                    configs.d_model,
+                    configs.n_heads,
+                    configs.enc_in,
+                    configs.seq_len,
+                    self.pred_len,
+                    configs.top_k,
+                    dim_feedforward=configs.d_ff,
+                    dropout=configs.dropout,
+                    activation=configs.activation,
                 )
-                for _ in range(n_layers)
+                for _ in range(configs.e_layers)
             ]
         )
-        self.final_norm = create_norm_layer("rms", d_model, layer_norm_eps)
-
-        self.seasonal_proj = nn.Sequential(
-            nn.Linear(d_model, d_model),
-            nn.GELU(),
-            nn.Dropout(dropout),
-            nn.Linear(d_model, self.pred_len * self.out_channels),
+        self.decoder = Decoder(
+            [
+                DecoderLayer(
+                    configs.d_model,
+                    configs.n_heads,
+                    configs.c_out,
+                    self.pred_len,
+                    dropout=configs.dropout,
+                )
+                for _ in range(configs.d_layers)
+            ]
         )
+        self.transform = Transform(sigma=0.2)
 
-        self.trend_proj = nn.Sequential(
-            nn.Linear(self.in_channels, d_model),
-            nn.GELU(),
-            nn.Dropout(dropout),
-            nn.Linear(d_model, self.pred_len * self.out_channels),
-        )
-
-    _moving_average = staticmethod(moving_average)
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        if x.dim() != 3:
-            raise ValueError(f"Expected x [B,L,C], got {tuple(x.shape)}")
-        B, L, C = x.shape
-        if self.in_channels != C:
-            raise ValueError(f"Expected {self.in_channels} channels, got {C}")
-
-        trend = self._moving_average(x, self.ma_kernel)
-        seasonal = x - trend
-
-        seasonal_tokens = self.seasonal_in(seasonal)
-        seasonal_tokens = self.pos_enc(seasonal_tokens)
-        h = seasonal_tokens
-        for layer in self.layers:
-            h, _ = layer(h, src_mask=None, src_key_padding_mask=None)
-        h = self.final_norm(h)
-        seasonal_pooled = h.mean(dim=1)
-        seasonal_out = self.seasonal_proj(seasonal_pooled).view(
-            B, self.pred_len, self.out_channels
-        )
-
-        trend_pooled = trend.mean(dim=1)
-        trend_out = self.trend_proj(trend_pooled).view(
-            B, self.pred_len, self.out_channels
-        )
-
-        return seasonal_out + trend_out
+    def forecast(self, x_enc, x_mark_enc, x_dec, x_mark_dec):
+        with torch.no_grad():
+            if self.training:
+                x_enc = self.transform.transform(x_enc)
+        res = self.enc_embedding(x_enc, x_mark_enc)
+        level, growths, seasons = self.encoder(res, x_enc, attn_mask=None)
+        growth, season = self.decoder(growths, seasons)
+        preds = level[:, -1:] + growth + season
+        return preds

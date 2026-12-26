@@ -1,104 +1,114 @@
-"""CrossFormer-style time series forecasting head.
+"""Forecasting components adapted from THUML models/Crossformer.py. See package license."""
 
-Cross-scale attention architecture that processes temporal and channel dimensions
-with separate multi-head attention streams, enabling fine-grained feature learning
-for multi-variate time series forecasting.
-
-Based on: CrossFormer, a cross-scale attention architecture for time series.
-Paper: https://openreview.net/pdf?id=vSVLM2j9eie
-
-Core API:
-- CrossFormer: lightweight cross-scale transformer head with temporal and channel attention
-
-"""
-
-from __future__ import annotations
+from math import ceil
 
 import torch
 import torch.nn as nn
+from einops import repeat
 
-from foreblocks.nn.attention.config import (
-    AttentionConfig,
-    AttentionShapeConfig,
-    AttentionVariantConfig,
-)
-from foreblocks.nn.attention.multihead import MultiAttention
+from ._layers.attention import AttentionLayer, FullAttention, TwoStageAttentionLayer
+from ._layers.cross_scale import Decoder, DecoderLayer, Encoder, scale_block
+from .base import Forecast
 
 
-class CrossFormer(nn.Module):
-    def __init__(
-        self,
-        pred_len: int,
-        in_channels: int,
-        out_channels: int | None = None,
-        d_model: int = 256,
-        n_heads: int = 8,
-        hidden: int = 512,
-        dropout: float = 0.1,
-        att_type: str = "standard",
-        freq_modes: int = 32,
-        use_swiglu: bool = True,
-    ):
+class _SegmentEmbedding(nn.Module):
+    """Project each variable's non-overlapping segments separately."""
+
+    def __init__(self, length, width):
         super().__init__()
-        self.pred_len = int(pred_len)
-        self.in_channels = int(in_channels)
-        self.out_channels = (
-            int(out_channels) if out_channels is not None else self.in_channels
+        self.linear = nn.Linear(length, width)
+
+    def forward(self, x):
+        return self.linear(
+            x.transpose(1, 2).unflatten(-1, (-1, self.linear.in_features))
         )
 
-        self.temporal_proj = nn.Linear(self.in_channels, d_model)
-        self.channel_proj = nn.Conv1d(1, d_model, kernel_size=1)
 
-        attention = AttentionConfig(
-            shape=AttentionShapeConfig(
-                d_model, n_heads, dropout=dropout, cross_attention=True
-            ),
-            variant=AttentionVariantConfig(
-                name=att_type, frequency_modes=freq_modes
-            ),
+class CrossFormer(Forecast):
+    def _build(self, configs):
+        self.enc_in = configs.enc_in
+        self.seq_len = configs.seq_len
+        self.pred_len = configs.pred_len
+        self.seg_len = configs.seg_len
+        self.win_size = configs.merge_size
+        self.pad_in_len = ceil(1.0 * configs.seq_len / self.seg_len) * self.seg_len
+        self.pad_out_len = ceil(1.0 * configs.pred_len / self.seg_len) * self.seg_len
+        self.in_seg_num = self.pad_in_len // self.seg_len
+        self.out_seg_num = ceil(
+            self.in_seg_num / self.win_size ** (configs.e_layers - 1)
         )
-        self.temporal_attn = MultiAttention(attention)
-        self.channel_attn = MultiAttention(attention)
-
-        self.temporal_ff = nn.Sequential(
-            nn.Linear(d_model, hidden),
-            nn.GELU(),
-            nn.Dropout(dropout),
-            nn.Linear(hidden, d_model),
+        self.head_nf = configs.d_model * self.out_seg_num
+        self.enc_value_embedding = _SegmentEmbedding(self.seg_len, configs.d_model)
+        self.enc_pos_embedding = nn.Parameter(
+            torch.randn(1, configs.enc_in, self.in_seg_num, configs.d_model)
         )
-        self.channel_ff = nn.Sequential(
-            nn.Linear(d_model, hidden),
-            nn.GELU(),
-            nn.Dropout(dropout),
-            nn.Linear(hidden, d_model),
+        self.pre_norm = nn.LayerNorm(configs.d_model)
+        self.encoder = Encoder(
+            [
+                scale_block(
+                    configs,
+                    1 if level == 0 else self.win_size,
+                    configs.d_model,
+                    configs.n_heads,
+                    configs.d_ff,
+                    1,
+                    configs.dropout,
+                    self.in_seg_num
+                    if level == 0
+                    else ceil(self.in_seg_num / self.win_size**level),
+                    configs.factor,
+                )
+                for level in range(configs.e_layers)
+            ]
+        )
+        self.dec_pos_embedding = nn.Parameter(
+            torch.randn(
+                1, configs.enc_in, self.pad_out_len // self.seg_len, configs.d_model
+            )
+        )
+        self.decoder = Decoder(
+            [
+                DecoderLayer(
+                    TwoStageAttentionLayer(
+                        configs,
+                        self.pad_out_len // self.seg_len,
+                        configs.factor,
+                        configs.d_model,
+                        configs.n_heads,
+                        configs.d_ff,
+                        configs.dropout,
+                    ),
+                    AttentionLayer(
+                        FullAttention(
+                            False,
+                            configs.factor,
+                            attention_dropout=configs.dropout,
+                            output_attention=False,
+                        ),
+                        configs.d_model,
+                        configs.n_heads,
+                    ),
+                    self.seg_len,
+                    configs.d_model,
+                    configs.d_ff,
+                    dropout=configs.dropout,
+                )
+                for level in range(configs.e_layers + 1)
+            ]
         )
 
-        self.horizon_mlp = nn.Sequential(
-            nn.Linear(d_model * 2, hidden),
-            nn.GELU(),
-            nn.Dropout(dropout),
-            nn.Linear(hidden, self.pred_len * d_model),
+    def forecast(self, x_enc, x_mark_enc, x_dec, x_mark_dec):
+        extra = self.pad_in_len - self.seq_len
+        if extra:
+            x_enc = torch.cat((x_enc[:, :1].expand(-1, extra, -1), x_enc), 1)
+        x_enc = self.enc_value_embedding(x_enc)
+        x_enc = x_enc + self.enc_pos_embedding
+        x_enc = self.pre_norm(x_enc)
+        enc_out, attns = self.encoder(x_enc)
+        dec_in = repeat(
+            self.dec_pos_embedding,
+            "b ts_d l d -> (repeat b) ts_d l d",
+            repeat=x_enc.shape[0],
         )
-        self.output_proj = nn.Linear(d_model, self.out_channels)
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        if x.dim() != 3:
-            raise ValueError(f"Expected x [B,L,C], got {tuple(x.shape)}")
-        B, L, C = x.shape
-        if self.in_channels != C:
-            raise ValueError(f"Expected {self.in_channels} channels, got {C}")
-
-        temp = self.temporal_proj(x)
-        chan = x.permute(0, 2, 1).reshape(B * C, 1, L)
-        chan = self.channel_proj(chan).mean(dim=-1).view(B, C, -1)
-
-        temp_cross, _, _ = self.temporal_attn(temp, chan, chan)
-        chan_cross, _, _ = self.channel_attn(chan, temp, temp)
-
-        temp_out = temp + self.temporal_ff(temp_cross)
-        chan_out = chan + self.channel_ff(chan_cross)
-
-        pooled = torch.cat([temp_out.mean(dim=1), chan_out.mean(dim=1)], dim=-1)
-        h = self.horizon_mlp(pooled).view(B, self.pred_len, -1)
-        y = self.output_proj(h)
-        return y
+        dec_out = self.decoder(dec_in, enc_out)
+        return dec_out[:, : self.pred_len]

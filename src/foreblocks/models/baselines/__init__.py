@@ -1,62 +1,58 @@
-"""foreblocks.models.baselines.
+"""Forecasting baselines. Reference architectures adapted from THUML Time-Series-Library, revision 4e938a1.
 
-Forecasting architectures and backward-compatible local variants.
+MIT License
 
-For implementations verified against external reference weights, use
-foreblocks.models.baselines.paper. Existing imports retain their original
-architectures and checkpoint formats.
+Copyright (c) 2021 THUML @ Tsinghua University
 
-Implements DLinear, Informer, Autoformer, PatchTST, N-BEATS, N-HiTS,
-FEDformer, ETSformer, TimesNet, CrossFormer, TimeMixer, TimeXer, TFT,
-and non-stationary transformer variants. See benchmarks/baselines/ for
-the evaluated configurations and their limitations.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
-Core API:
-- SegRNN, TSMixer, TiDE, SOFTS, ModernTCN: fixed-window multivariate forecasts
-- SeasonalNaive, ETS: seasonal persistence and simple exponential smoothing
-- DLinear: linear baseline with trend-seasonal decomposition
-- Informer: encoder-only forecasting variant with pooled outputs
-- PatchTST: patch-based transformer (ICLR 2023)
-- Autoformer: auto-correlation based transformer
-- NBEATS, NBEATSx, NBEATSInterpretable: decomposition-based forecasters
-- NHiTS: hierarchical interpolation network
-- TimesNet: 2D variation for time series
-- CrossFormer: cross-scale transformer
-- TimeMixer, TimeXer: time-domain mixing and cross-variable modeling
-- TemporalFusionTransformer: multi-horizon attention model
-- NonStationaryTransformer, NonStationaryWrapper: non-stationary aware models
-- OryxMixerBlock, OryxTransformer: mixer architectures
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 """
 
-from foreblocks.models.baselines.autoformer import Autoformer
-from foreblocks.models.baselines.crossformer import CrossFormer
-from foreblocks.models.baselines.dlinear import DLinear
-from foreblocks.models.baselines.etsformer import ETSformer
-from foreblocks.models.baselines.fedformer import FEDformer
-from foreblocks.models.baselines.informer import Informer
-from foreblocks.models.baselines.itransformer import ITransformer
-from foreblocks.models.baselines.nbeats import NBEATS, NBEATSInterpretable, NBEATSx
-from foreblocks.models.baselines.nhits import NHiTS
-from foreblocks.models.baselines.nonstationary import (
+from .autoformer import Autoformer
+from .base import ForecastConfig
+from .crossformer import CrossFormer
+from .dlinear import DLinear
+from .etsformer import ETSformer
+from .fedformer import FEDformer
+from .informer import Informer
+from .itransformer import ITransformer
+from .moderntcn import ModernTCN
+from .nbeats import NBEATS, NBEATSInterpretable, NBEATSx
+from .nhits import NHiTS
+from .nonstationary import (
     NonStationaryTransformer,
     NonStationaryWrapper,
 )
-from foreblocks.models.baselines.oryx import OryxMixerBlock, OryxTransformer
-from foreblocks.models.baselines.patch import PatchTST
-from foreblocks.models.baselines.tft import TemporalFusionTransformer
-from foreblocks.models.baselines.timemixer import TimeMixer
-from foreblocks.models.baselines.timesnet import TimesNet
-from foreblocks.models.baselines.timexer import TimeXer
-
-from .moderntcn import ModernTCN
+from .oryx import OryxMixerBlock, OryxTransformer
+from .patch import PatchTST
 from .segrnn import SegRNN
 from .softs import SOFTS
 from .statistical import ETS, SeasonalNaive
+from .tft import TemporalFusionTransformer
 from .tide import TiDE
+from .timemixer import TimeMixer
+from .timesnet import TimesNet
+from .timexer import TimeXer
 from .tsmixer import TSMixer
 
 __all__ = [
+    "ForecastConfig",
     "SegRNN",
     "SeasonalNaive",
     "ETS",

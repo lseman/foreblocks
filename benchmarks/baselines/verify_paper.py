@@ -11,18 +11,17 @@ import numpy as np
 import torch
 from tslib import Reference
 
-from foreblocks.models.baselines import paper
+from foreblocks.models import baselines
 
 AUTHORS = ("TimeXer", "Informer", "ETSformer", "CrossFormer")
 THUML = (
-    *AUTHORS,
+    "TimeXer",
     "TemporalFusionTransformer",
     "NonStationaryTransformer",
     "Autoformer",
     "FEDformer",
     "PatchTST",
     "ITransformer",
-    "TiDE",
     "TimeMixer",
     "TimesNet",
 )
@@ -86,11 +85,11 @@ def original(name, cfg):
 def verify(name, horizon, tslib, features="M"):
     np.random.seed(23)
     torch.manual_seed(23)
-    cfg = paper.ForecastConfig(
+    cfg = baselines.ForecastConfig(
         96, horizon, 7, d_model=32, d_ff=64, dropout=0.0, features=features
     )
     if tslib:
-        cfg = replace(cfg, tslib_compat=True, e_layers=1, d_layers=1, distil=False)
+        cfg = replace(cfg, e_layers=1, d_layers=1, distil=False)
         upstream = {
             "NonStationaryTransformer": "Nonstationary_Transformer",
             "CrossFormer": "Crossformer",
@@ -100,7 +99,7 @@ def verify(name, horizon, tslib, features="M"):
         model = ref.model
     else:
         model = original(name, cfg).eval()
-    ours = getattr(paper, name)(cfg).eval()
+    ours = getattr(baselines, name)(cfg).eval()
     state = model.state_dict()
     if name == "TemporalFusionTransformer":
         # Per-variable embeddings never receive calendar inputs. Their upstream

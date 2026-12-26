@@ -1,4 +1,4 @@
-"""TSMixer with alternating temporal and feature residual MLPs."""
+"""Google TSMixer basic model with LayerNorm over the time and channel axes."""
 
 from torch import nn
 
@@ -8,12 +8,12 @@ from ._window import WindowModel
 class _Mixer(nn.Module):
     def __init__(self, length, channels, hidden, dropout):
         super().__init__()
-        self.norm = nn.LayerNorm((length, channels))
+        self.norm = nn.LayerNorm((length, channels), eps=1e-3)
         self.time = nn.Sequential(
             nn.Linear(length, length), nn.ReLU(), nn.Dropout(dropout)
         )
         self.features = nn.Sequential(
-            nn.LayerNorm((length, channels)),
+            nn.LayerNorm((length, channels), eps=1e-3),
             nn.Linear(channels, hidden),
             nn.ReLU(),
             nn.Dropout(dropout),
@@ -24,28 +24,6 @@ class _Mixer(nn.Module):
     def forward(self, x):
         x = x + self.time(self.norm(x).transpose(1, 2)).transpose(1, 2)
         return x + self.features(x)
-
-
-class _ReferenceMixer(nn.Module):
-    """THUML's two-layer MLP on each axis without normalization."""
-
-    def __init__(self, length, channels, hidden, dropout):
-        super().__init__()
-
-        def mlp(size):
-            return nn.Sequential(
-                nn.Linear(size, hidden),
-                nn.ReLU(),
-                nn.Linear(hidden, size),
-                nn.Dropout(dropout),
-            )
-
-        self.temporal = mlp(length)
-        self.channel = mlp(channels)
-
-    def forward(self, x):
-        x = x + self.temporal(x.transpose(1, 2)).transpose(1, 2)
-        return x + self.channel(x)
 
 
 class TSMixer(WindowModel):
@@ -59,17 +37,13 @@ class TSMixer(WindowModel):
         hidden: int = 64,
         depth: int = 2,
         dropout: float = 0.1,
-        variant: str = "normalized",
     ):
         super().__init__(input_len, pred_len, in_channels)
         if min(hidden, depth) < 1:
             raise ValueError("hidden and depth must be positive")
-        if variant not in ("normalized", "tslib"):
-            raise ValueError("variant must be normalized or tslib")
-        self.normalize = variant == "normalized"
-        block = _Mixer if self.normalize else _ReferenceMixer
+        self.normalize = False
         self.blocks = nn.Sequential(
-            *[block(input_len, in_channels, hidden, dropout) for _ in range(depth)]
+            *[_Mixer(input_len, in_channels, hidden, dropout) for _ in range(depth)]
         )
         self.head = nn.Linear(input_len, pred_len)
 

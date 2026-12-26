@@ -1,96 +1,101 @@
-"""Informer-style time series forecasting head.
-
-Minimal Informer-style head using a full transformer encoder with time encoding,
-pooled representation, and a projection head for horizon prediction. Suitable for
-long-sequence time-series forecasting with efficient attention.
-
-Based on: Zhou et al., "Informer: Beyond Efficient Transformer for Long Sequence
-Time-Series Forecasting", AAAI 2021.
-Paper: https://arxiv.org/abs/2012.07436
-
-Core API:
-- Informer: minimal Informer-style forecasting head with transformer encoder
-
-"""
-
-from __future__ import annotations
+"""Forecasting components adapted from THUML models/Informer.py. See package license."""
 
 import torch
 import torch.nn as nn
 
-from foreblocks.nn.transformer.encoder import TransformerEncoder
+from ._layers.attention import AttentionLayer, FullAttention, ProbAttention
+from ._layers.embedding import DataEmbedding
+from ._layers.transformer import ConvLayer, Decoder, DecoderLayer, Encoder, EncoderLayer
+from .base import Forecast
 
 
-class Informer(nn.Module):
-    def __init__(
-        self,
-        pred_len: int,
-        in_channels: int,
-        out_channels: int | None = None,
-        label_len: int = 0,
-        d_model: int = 256,
-        n_heads: int = 8,
-        n_layers_enc: int = 2,
-        n_layers_dec: int = 2,
-        dim_feedforward: int = 512,
-        dropout: float = 0.1,
-        activation: str = "gelu",
-        att_type: str = "standard",
-        freq_modes: int = 32,
-        use_swiglu: bool = True,
-        use_moe: bool = False,
-        num_experts: int = 8,
-        top_k: int = 2,
-        layer_norm_eps: float = 1e-5,
-        max_seq_len: int = 10000,
-    ):
-        super().__init__()
-        self.pred_len = int(pred_len)
-        self.label_len = int(label_len)
-        self.in_channels = int(in_channels)
-        self.out_channels = (
-            int(out_channels) if out_channels is not None else self.in_channels
+class Informer(Forecast):
+    accepts_past = accepts_future = decoder_input = True
+
+    def _build(self, configs):
+        self.pred_len = configs.pred_len
+        self.label_len = configs.label_len
+        self.enc_embedding = DataEmbedding(
+            configs.enc_in,
+            configs.d_model,
+            configs.embed,
+            configs.freq,
+            configs.dropout,
+            bias=True,
         )
-
-        self.encoder = TransformerEncoder(
-            input_size=self.in_channels,
-            d_model=d_model,
-            n_heads=n_heads,
-            num_layers=n_layers_enc,
-            ff_dim=dim_feedforward,
-            dropout=dropout,
-            activation=activation,
-            attention=att_type,
-            frequency_modes=freq_modes,
-            swiglu=use_swiglu,
-            norm_placement="pre",
-            norm="rms",
-            norm_eps=layer_norm_eps,
-            max_seq_len=max_seq_len,
-            final_norm=True,
-            moe_experts=num_experts if use_moe else 0,
-            moe_top_k=top_k,
-            time_encoding=True,
-            patching="none",
+        self.dec_embedding = DataEmbedding(
+            configs.dec_in,
+            configs.d_model,
+            configs.embed,
+            configs.freq,
+            configs.dropout,
+            bias=True,
         )
-
-        self.output_proj = nn.Sequential(
-            nn.Linear(d_model, dim_feedforward),
-            nn.GELU(),
-            nn.Dropout(dropout),
-            nn.Linear(dim_feedforward, self.pred_len * self.out_channels),
+        self.encoder = Encoder(
+            [
+                EncoderLayer(
+                    AttentionLayer(
+                        ProbAttention(
+                            False,
+                            configs.factor,
+                            attention_dropout=configs.dropout,
+                            time_first=True,
+                        ),
+                        configs.d_model,
+                        configs.n_heads,
+                    ),
+                    configs.d_model,
+                    configs.d_ff,
+                    dropout=configs.dropout,
+                    activation=configs.activation,
+                )
+                for level in range(configs.e_layers)
+            ],
+            [
+                ConvLayer(configs.d_model, padding=1)
+                for level in range(configs.e_layers - 1)
+            ]
+            if configs.distil and configs.e_layers > 1
+            else None,
+            norm_layer=torch.nn.LayerNorm(configs.d_model),
         )
+        self.decoder = Decoder(
+            [
+                DecoderLayer(
+                    AttentionLayer(
+                        ProbAttention(
+                            True,
+                            configs.factor,
+                            attention_dropout=configs.dropout,
+                            output_attention=False,
+                        ),
+                        configs.d_model,
+                        configs.n_heads,
+                    ),
+                    AttentionLayer(
+                        FullAttention(
+                            False,
+                            configs.factor,
+                            attention_dropout=configs.dropout,
+                            output_attention=False,
+                        ),
+                        configs.d_model,
+                        configs.n_heads,
+                    ),
+                    configs.d_model,
+                    configs.d_ff,
+                    dropout=configs.dropout,
+                    activation=configs.activation,
+                )
+                for level in range(configs.d_layers)
+            ],
+            norm_layer=torch.nn.LayerNorm(configs.d_model),
+        )
+        self.projection = nn.Linear(configs.d_model, configs.c_out)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        if x.dim() != 3:
-            raise ValueError(f"Expected x [B,L,C], got {tuple(x.shape)}")
-        B, L, C = x.shape
-        if self.in_channels != C:
-            raise ValueError(f"Expected {self.in_channels} channels, got {C}")
-
-        memory = self.encoder(x)
-        if hasattr(memory, "last_hidden_state"):
-            memory = memory.last_hidden_state
-        pooled = memory.mean(dim=1)
-        y = self.output_proj(pooled).view(B, self.pred_len, self.out_channels)
-        return y
+    def forecast(self, x_enc, x_mark_enc, x_dec, x_mark_dec):
+        enc_out = self.enc_embedding(x_enc, x_mark_enc)
+        dec_out = self.dec_embedding(x_dec, x_mark_dec)
+        enc_out, attns = self.encoder(enc_out, attn_mask=None)
+        dec_out = self.decoder(dec_out, enc_out, x_mask=None, cross_mask=None)
+        return self.projection(dec_out)

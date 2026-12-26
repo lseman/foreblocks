@@ -1,16 +1,15 @@
 # Forecasting with the paper architectures
 
-Use `foreblocks.models.baselines.paper` for the 13 fixed-window architectures
-below. Existing imports under `foreblocks.models.baselines` keep the earlier
-model variants and checkpoint layouts. Train a new model or use matching
-reference weights when switching architectures.
+The 13 fixed-window models below use a shared ForecastConfig. Import them
+directly from baselines. The earlier simplified constructors and the paper
+namespace have been removed. Retrain old variants or load matching weights.
 
 ```python
 import torch
-from foreblocks.models.baselines import paper
+from foreblocks.models.baselines import ForecastConfig, TimeXer
 
-cfg = paper.ForecastConfig(seq_len=96, pred_len=24, enc_in=7)
-model = paper.TimeXer(cfg)
+cfg = ForecastConfig(seq_len=96, pred_len=24, enc_in=7)
+model = TimeXer(cfg)
 prediction = model(torch.randn(2, 96, 7))
 assert prediction.shape == (2, 24, 7)
 ```
@@ -30,7 +29,7 @@ TimeXer and ITransformer can consume arbitrary additional history tokens.
 | --- | --- | --- |
 | TimeXer | Per-variable patches, global tokens and exogenous cross-attention | Past |
 | Informer | ProbSparse attention, encoder distillation and parallel decoder | Past and future |
-| ETSformer | Causal embedding, spectral extrapolation, exponential smoothing and growth damping | Past in THUML mode |
+| ETSformer | Causal embedding, spectral extrapolation, exponential smoothing and growth damping | None |
 | CrossFormer | Dimension-wise segments, router attention, hierarchical merging and multiscale decoder | None |
 | Autoformer | Lag aggregation and progressive seasonal decomposition | Past and future |
 | FEDformer | Learned Fourier mixing and frequency-domain cross-attention | Past and future |
@@ -57,12 +56,9 @@ The four priority paths were also checked directly against the authors' reposito
 - [Crossformer](https://github.com/Thinklab-SJTU/Crossformer/tree/c10c8eadb153d1dd9798250967747ca3ebb81383) uses a learned segment projection, left replication for incomplete windows and a two-segment merge in this configuration.
 - [ETSformer](https://github.com/salesforce/ETSformer/tree/082555c3638d80dcc7655fc5f316b5a18fd93867) uses a causal width-three convolution. Its FFT convolution uses power-of-two padding to avoid a SciPy dependency.
 
-Set `tslib_compat=True` for THUML's Informer attention layout, Crossformer
-patch embedding, ETSformer input embedding and TiDE decoder. The default
-TiDE path omits scalar output normalization, consistent with the
+TiDE omits scalar output normalization, consistent with the
 [Google implementation's default](https://github.com/google-research/google-research/blob/master/tide/models.py).
-Normalizing a single scalar removes the decoder signal. The THUML path
-retains this behavior for reproducibility.
+Normalizing a single scalar removes the decoder signal.
 
 FEDformer implements the Fourier branch. Foreblocks saves frequency indices
 in checkpoints. Importing THUML weights requires the original frequency
@@ -89,9 +85,9 @@ PYTHONPATH=src:/path/to/Time-Series-Library python benchmarks/baselines/verify_p
 [The checker](verify_paper.py) copies weights, replays attention sampling,
 compares predictions, then backpropagates a shared random probe through
 both models and compares parameter gradients. Absolute and relative tolerances
-are 1e-5. All 36 comparisons passed on CPU for horizons 24 and 96. The authors'
+are 1e-5. All 28 comparisons passed on CPU for horizons 24 and 96. The authors'
 cases use two layers, and the THUML cases use one. See the [previous audit](tslib.md)
-for DLinear, SegRNN and TSMixer equivalence conditions.
+for DLinear and SegRNN checks.
 
 ## ETTh1 pilot
 
@@ -103,7 +99,7 @@ and seeds 0, 1 and 2. Elapsed times include contention from concurrent CPU runs.
 These are fixed-budget diagnostics. They do not reproduce published accuracy.
 
 ```sh
-PYTHONPATH=src python benchmarks/baselines/etth1.py /tmp/ETTh1.csv --steps 100 --paper TimeXer CrossFormer Informer ETSformer Autoformer FEDformer ITransformer NonStationaryTransformer PatchTST TemporalFusionTransformer TiDE TimeMixer TimesNet
+PYTHONPATH=src python benchmarks/baselines/etth1.py /tmp/ETTh1.csv --steps 100 --models TimeXer CrossFormer Informer ETSformer Autoformer FEDformer ITransformer NonStationaryTransformer PatchTST TemporalFusionTransformer TiDE TimeMixer TimesNet
 ```
 
 | Model | MSE | MAE |
