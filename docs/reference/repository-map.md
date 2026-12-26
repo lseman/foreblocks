@@ -100,7 +100,9 @@ distribution (no entry in `pyproject.toml`, not importable as `foreblocks.*`):
 | Configuring runs | [`src/foreblocks/models/config.py`](https://github.com/lseman/foreblocks/blob/main/src/foreblocks/models/config.py) (`ModelConfig`), [`src/foreblocks/training/config.py`](https://github.com/lseman/foreblocks/blob/main/src/foreblocks/training/config.py) (`TrainingConfig`) |
 | Building dataloaders | [`src/foreblocks/data/dataset.py`](https://github.com/lseman/foreblocks/blob/main/src/foreblocks/data/dataset.py) |
 | Adding preprocessing logic | [`src/foreblocks/processing/`](https://github.com/lseman/foreblocks/tree/main/src/foreblocks/processing) |
-| Exploring transformer internals | [`src/foreblocks/nn/transformer/`](https://github.com/lseman/foreblocks/tree/main/src/foreblocks/nn/transformer) |
+| Exploring transformer internals | [Stack and layer map](../../src/foreblocks/nn/transformer/README.md), [component validation](../../src/foreblocks/nn/transformer/validation.py), [attention configuration](../../src/foreblocks/nn/transformer/attention_config.py) |
+| Changing multi-head attention | [Attention map](../../src/foreblocks/nn/attention/README.md), [module construction](../../src/foreblocks/nn/attention/construction.py), [QKV pipeline](../../src/foreblocks/nn/attention/preparation/pipeline.py) |
+| Adding a linear attention backend | [Aliases and state keys](../../src/foreblocks/nn/attention/_linear_backends.py), [wrapper options](../../src/foreblocks/nn/attention/algorithms/linear/wrapper.py), [transformer registration](../../src/foreblocks/nn/transformer/attention_backends.py) |
 | Working on architecture search | [`src/darts/`](https://github.com/lseman/foreblocks/tree/main/src/darts) |
 | Using SSM / Mamba-style blocks | [`src/foreblocks/nn/sequence/mamba/`](https://github.com/lseman/foreblocks/tree/main/src/foreblocks/nn/sequence/mamba) |
 | Anomaly detection | [`src/foreblocks/models/anomaly/`](https://github.com/lseman/foreblocks/tree/main/src/foreblocks/models/anomaly) |

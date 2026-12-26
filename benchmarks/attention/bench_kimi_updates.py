@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare complete Kimi modules with two vs one outer product per update.
+"""Compare legacy sequential Kimi updates with the native chunk solve.
 
 Run with PYTHONPATH=src from the repository root. Measures projections, optional convolutions/gates, attention, and output projection. Training includes gradient clearing,
 loss and backward, excluding optimizer updates and transfers. No FLA required.
@@ -46,8 +46,12 @@ def main():
     # Keep both matrix-product paths on the same FP32 precision policy.
     torch.backends.cuda.matmul.allow_tf32 = False
     kimi_impl.can_use_fla_kda = lambda *args, **kwargs: False
-    baseline = _KDA_Fast(args.width, 4, dropout=0, chunk_size=64).cuda()
-    candidate = _KDA_Fast(args.width, 4, dropout=0, chunk_size=64).cuda()
+    baseline = _KDA_Fast(
+        args.width, 4, dropout=0, chunk_size=64, use_triton=False
+    ).cuda()
+    candidate = _KDA_Fast(
+        args.width, 4, dropout=0, chunk_size=64, use_triton=False
+    ).cuda()
     candidate.load_state_dict(baseline.state_dict(), strict=True)
     print(
         json.dumps(

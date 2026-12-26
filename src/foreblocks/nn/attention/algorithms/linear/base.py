@@ -65,7 +65,8 @@ class RoPEMixin:
         if getattr(self, "pos_encoding_type", "sinusoidal") != "rope":
             return q, k
 
-        from foreblocks.nn.embeddings.rotary import RotaryEmbedding, apply_rotary_emb
+        from foreblocks.nn.attention.preparation.position import build_rotary_embedding
+        from foreblocks.nn.embeddings.rotary import apply_rotary_emb
 
         Lq = q.shape[2]
         Lk = k.shape[2]
@@ -93,15 +94,8 @@ class RoPEMixin:
             positions = None
             seqlen = offset + max(Lq, Lk)
         if self._rotary_emb is None:
-            position = self._position_config
-            self._rotary_emb = RotaryEmbedding(
-                rotary_dim,
-                base=position.rope_base,
-                scale_base=position.xpos_scale_base,
-                scaling_type=position.rope_scaling_type,
-                scaling_factor=position.rope_scaling_factor,
-                original_context_length=position.rope_original_context_length,
-                device=q.device,
+            self._rotary_emb = build_rotary_embedding(
+                rotary_dim, self._position_config, device=q.device
             )
         # RotaryEmbedding builds its cos/sin cache lazily and on-device.
         self._rotary_emb._update_cos_sin_cache(

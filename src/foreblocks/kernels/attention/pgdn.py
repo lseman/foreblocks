@@ -72,6 +72,27 @@ def pgdn_step(q, k, v, g, beta, g_atk, beta_atk, memory, statistic, center, eps,
     """Scan FP32 head-major inputs, leaving the supplied recurrent state intact."""
     batch, heads, length, dk = q.shape
     dv = v.size(-1)
+    gates = (g, beta, g_atk, beta_atk)
+    inputs = (q, k, v, *gates, memory, statistic, center)
+    if not HAS_TRITON or not q.is_cuda:
+        raise RuntimeError("PGDN scan requires Triton and CUDA")
+    if torch.is_grad_enabled() and any(t.requires_grad for t in inputs):
+        raise RuntimeError("PGDN scan is inference-only")
+    if any(t.device != q.device for t in inputs):
+        raise ValueError("PGDN inputs must share a device")
+    if any(t.dtype != torch.float32 for t in inputs[:-1]):
+        raise ValueError("PGDN scan requires FP32 inputs and state")
+    if (
+        min(batch, heads, length, dk, dv) <= 0
+        or k.shape != q.shape
+        or v.shape != (batch, heads, length, dv)
+        or any(t.shape != q.shape[:3] for t in gates)
+        or memory.shape != (batch, heads, dk, dv)
+        or statistic.shape != (batch, heads, dk)
+        or center.shape != (heads,)
+    ):
+        raise ValueError("incompatible PGDN scan input shapes")
+    memory, statistic = memory.contiguous(), statistic.contiguous()
     output = torch.empty_like(v, memory_format=torch.contiguous_format)
     next_memory = torch.empty_like(memory)
     next_statistic = torch.empty_like(statistic)
@@ -87,7 +108,7 @@ def pgdn_step(q, k, v, g, beta, g_atk, beta_atk, memory, statistic, center, eps,
             beta_atk.contiguous(),
             memory,
             statistic,
-            center,
+            center.contiguous(),
             output,
             next_memory,
             next_statistic,

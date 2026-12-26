@@ -16,19 +16,14 @@ constructor arguments, never config fields, so a config is always plain data.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass, field, fields, replace
+from dataclasses import asdict, dataclass, field, replace
 from typing import Any, Literal
 
-from foreblocks.nn.attention.config import (
-    AttentionCacheConfig,
-    AttentionConfig,
-    AttentionFeatureConfig,
-    AttentionPositionConfig,
-    AttentionShapeConfig,
-    AttentionVariantConfig,
-)
+from foreblocks.nn.attention.config import AttentionConfig
 
-from .blocks import Block, DecoderBlock, GQA, RoPE
+from .attention_config import ATTENTION_OPTIONS, build_attention_config
+from .blocks import GQA, Block, DecoderBlock, RoPE
+from .validation import validate_blocks, validate_components, validate_role
 
 AttentionPattern = Literal["uniform", "hybrid", "3to1"]
 Position = Literal["rope", "alibi", "sinusoidal", "learnable", "none"]
@@ -39,27 +34,6 @@ Residual = Literal["standard", "gateskip", "mhc", "mod", "attention"]
 Patching = Literal["none", "shared", "channel"]
 KVCache = Literal["auto", "dynamic", "paged", "static"]
 Role = Literal["encoder", "decoder"]
-
-# Advanced attention settings accepted through ``attention_options``: every
-# field of the nested attention groups that has no flat config field.
-_ATTENTION_OPTION_GROUPS: dict[str, type] = {
-    "cache": AttentionCacheConfig,
-    "variant": AttentionVariantConfig,
-    "features": AttentionFeatureConfig,
-}
-_FLAT_ATTENTION_FIELDS = {
-    "name",
-    "backend",
-    "frequency_modes",
-    "use_swiglu",
-    "use_paged_cache",
-}
-ATTENTION_OPTIONS: dict[str, str] = {
-    item.name: group
-    for group, cls in _ATTENTION_OPTION_GROUPS.items()
-    for item in fields(cls)
-    if item.name not in _FLAT_ATTENTION_FIELDS
-}
 
 
 @dataclass(frozen=True)
@@ -186,6 +160,16 @@ class TransformerConfig:
     cross_attention: GQA | Literal["gated_delta", "gdn2"] | None = None
 
     def __post_init__(self) -> None:
+        self._normalize_cross_attention()
+        self._normalize_blocks()
+        object.__setattr__(self, "attention_options", dict(self.attention_options))
+        object.__setattr__(self, "moe_options", dict(self.moe_options))
+        object.__setattr__(self, "mixer_options", dict(self.mixer_options))
+        object.__setattr__(self, "quantiles", tuple(float(q) for q in self.quantiles))
+        self._validate_fields()
+        validate_components(self)
+
+    def _normalize_cross_attention(self) -> None:
         if isinstance(self.cross_attention, Mapping):
             values = dict(self.cross_attention)
             values["position"] = RoPE(**values["position"])
@@ -201,49 +185,22 @@ class TransformerConfig:
             and self.d_model % self.cross_attention.heads
         ):
             raise ValueError("cross_attention heads must divide d_model")
-        if self.blocks is not None:
-            blocks = tuple(
-                Block.from_dict(b) if isinstance(b, Mapping) else b for b in self.blocks
-            )
-            if not blocks or any(not isinstance(b, Block) for b in blocks):
-                raise ValueError(
-                    "blocks must be a nonempty sequence of Block descriptions"
-                )
-            if self.share_layers or self.attention_pattern != "uniform":
-                raise ValueError(
-                    "blocks defines independent layers and their attention order"
-                )
-            if self.mixer_options:
-                raise ValueError("explicit blocks own their mixer_options")
-            if self.variate_attention or self.moe_latent:
-                raise ValueError(
-                    "explicit blocks require token attention and full-width FFNs"
-                )
-            if any(b.residual != blocks[0].residual for b in blocks):
-                raise ValueError("all blocks must use the same residual stream layout")
-            for block in blocks:
-                options = block.layer_options()
-                heads = options.get("n_heads", self.n_heads)
-                eps = options.get("norm_eps", self.norm_eps)
-                unknown = (
-                    options.get("attention_options", {}).keys() - ATTENTION_OPTIONS.keys()
-                )
-                if unknown:
-                    raise ValueError("unknown attention_options: " + ", ".join(sorted(unknown)))
-                if heads <= 0 or self.d_model % heads or eps <= 0:
-                    raise ValueError(
-                        "each block requires heads dividing d_model and a positive norm epsilon"
-                    )
-            object.__setattr__(self, "blocks", blocks)
-            object.__setattr__(self, "num_layers", len(blocks))
-            # Stack-level reporting and final normalization follow the last block.
-            for name, value in blocks[-1].layer_options().items():
-                if name not in {"moe_options", "attention_options", "mixer_options"}:
-                    object.__setattr__(self, name, value)
-        object.__setattr__(self, "attention_options", dict(self.attention_options))
-        object.__setattr__(self, "moe_options", dict(self.moe_options))
-        object.__setattr__(self, "mixer_options", dict(self.mixer_options))
-        object.__setattr__(self, "quantiles", tuple(float(q) for q in self.quantiles))
+
+    def _normalize_blocks(self) -> None:
+        if self.blocks is None:
+            return
+        blocks = tuple(
+            Block.from_dict(b) if isinstance(b, Mapping) else b for b in self.blocks
+        )
+        validate_blocks(self, blocks)
+        object.__setattr__(self, "blocks", blocks)
+        object.__setattr__(self, "num_layers", len(blocks))
+        # Stack-level reporting and final normalization follow the last block.
+        for name, value in blocks[-1].layer_options().items():
+            if name not in {"moe_options", "attention_options", "mixer_options"}:
+                object.__setattr__(self, name, value)
+
+    def _validate_fields(self) -> None:
         _check_positive(self, "input_size", "output_size", "d_model", "n_heads")
         _check_positive(self, "num_layers", "ff_dim", "max_seq_len")
         if type(self.loop_steps) is not int or self.loop_steps < 1:
@@ -280,72 +237,6 @@ class TransformerConfig:
         unknown = sorted(set(self.attention_options) - ATTENTION_OPTIONS.keys())
         if unknown:
             raise ValueError("unknown attention_options: " + ", ".join(unknown))
-        from .sequence_mixers import SEQUENCE_MIXERS, validate_sequence_mixer_options
-
-        mixer_names = (
-            {block.attention_name for block in self.blocks}
-            if self.blocks is not None else {self.attention}
-        )
-        for name in mixer_names:
-            _check_attention_name(name)
-        has_sequence_mixer = bool(mixer_names & SEQUENCE_MIXERS.keys())
-        if self.blocks is not None:
-            for block in self.blocks:
-                options = block.layer_options()
-                mixer_options = options.get("mixer_options", {})
-                if block.attention_name in SEQUENCE_MIXERS:
-                    validate_sequence_mixer_options(
-                        block.attention_name, mixer_options, options["n_heads"]
-                    )
-                elif mixer_options:
-                    raise ValueError("mixer_options require a registered sequence mixer")
-        elif self.attention in SEQUENCE_MIXERS:
-            validate_sequence_mixer_options(
-                self.attention, self.mixer_options, self.n_heads
-            )
-        elif self.mixer_options:
-            raise ValueError("mixer_options require a registered sequence mixer")
-        if has_sequence_mixer:
-            if self.variate_attention:
-                raise ValueError("sequence mixers do not support variate_attention")
-            if self.share_layers and self.attention_pattern != "uniform":
-                raise ValueError(
-                    "sequence mixers require uniform attention or independent layers"
-                )
-            if self.residual == "mod":
-                raise ValueError("sequence mixers do not support MoD token routing")
-        _check_moe_options(self.moe_options)
-        if self.gradient_checkpointing and self.residual in {"mhc", "attention"}:
-            raise ValueError(
-                f"gradient_checkpointing is incompatible with residual={self.residual!r}"
-            )
-        if self.variate_attention:
-            conflicts = [
-                name
-                for name, conflict in {
-                    "patching='channel'": self.patching == "channel",
-                    f"residual={self.residual!r}": self.residual != "standard",
-                    "moe_experts": self.moe_experts > 0,
-                    f"attention_pattern={self.attention_pattern!r}": (
-                        self.share_layers and self.attention_pattern != "uniform"
-                    ),
-                }.items()
-                if conflict
-            ]
-            if conflicts:
-                raise ValueError(
-                    "variate_attention is incompatible with " + ", ".join(conflicts)
-                )
-        if self.contiguous_decoding:
-            if not self.variate_attention or self.patching != "shared":
-                raise ValueError(
-                    "contiguous_decoding requires variate_attention=True and "
-                    "patching='shared'"
-                )
-            if self.patch_stride != self.patch_len:
-                raise ValueError(
-                    "contiguous_decoding requires patch_stride == patch_len"
-                )
 
     # ---- Construction ---------------------------------------------------------
     @classmethod
@@ -361,26 +252,7 @@ class TransformerConfig:
 
     def validate_for(self, role: Role) -> None:
         """Checks that depend on whether the config builds an encoder or decoder."""
-        if self.blocks is not None and any(
-            isinstance(block, DecoderBlock) != (role == "decoder") for block in self.blocks
-        ):
-            raise ValueError(f"{role} stack requires {role.title()}Block descriptions")
-        if role == "decoder":
-            from .sequence_mixers import SEQUENCE_MIXERS
-
-            if any(
-                self.layer_attention(i) in SEQUENCE_MIXERS
-                for i in range(self.num_layers)
-            ):
-                raise ValueError(
-                    "sequence mixers are encoder-only; decoder state is not supported"
-                )
-            if self.variate_attention:
-                raise ValueError("variate_attention is only supported by the encoder")
-            if self.residual == "mhc" and self.kv_cache in {"static", "paged"}:
-                raise ValueError(
-                    "residual='mhc' does not support static or paged KV caches"
-                )
+        validate_role(self, role)
 
     # ---- Derived settings -----------------------------------------------------
     @property
@@ -436,44 +308,7 @@ class TransformerConfig:
 
     def attention_config(self, *, cross: bool = False) -> AttentionConfig:
         """Nested configuration consumed by ``foreblocks.nn.attention``."""
-        options: dict[str, dict[str, Any]] = {
-            group: {} for group in _ATTENTION_OPTION_GROUPS
-        }
-        for name, value in self.attention_options.items():
-            options[ATTENTION_OPTIONS[name]][name] = value
-        # Attention-matching compaction works on full K/V, not an MLA latent.
-        if options["cache"].get("attention_matching"):
-            options["cache"].setdefault("use_mla", False)
-        return AttentionConfig(
-            shape=AttentionShapeConfig(
-                d_model=self.d_model,
-                n_heads=self.n_heads,
-                n_kv_heads=self.n_kv_heads,
-                dropout=self.dropout,
-                max_seq_len=self.max_seq_len,
-                cross_attention=cross,
-            ),
-            cache=AttentionCacheConfig(
-                use_paged_cache=self.kv_cache in {"auto", "paged"},
-                **options["cache"],
-            ),
-            position=AttentionPositionConfig(
-                encoding=self.position,
-                rope_base=self.rope_base,
-                rope_scaling_type=self.rope_scaling,
-                rope_scaling_factor=self.rope_scaling_factor,
-                rope_original_context_length=self.rope_original_context_length,
-                xpos_scale_base=self.xpos_scale_base,
-            ),
-            variant=AttentionVariantConfig(
-                name=self.attention,
-                backend=self.attention_kernel,
-                frequency_modes=self.frequency_modes,
-                use_swiglu=self.swiglu,
-                **options["variant"],
-            ),
-            features=AttentionFeatureConfig(**options["features"]),
-        )
+        return build_attention_config(self, cross=cross)
 
     # ---- Serialization --------------------------------------------------------
     def to_dict(self) -> dict[str, Any]:
@@ -498,55 +333,6 @@ def _check_choice(config: TransformerConfig, name: str, choices: Any) -> None:
     value = getattr(config, name)
     if value not in allowed:
         raise ValueError(f"{name} must be one of {allowed}, got {value!r}")
-
-
-def _check_attention_name(name: str) -> None:
-    # Imported lazily: the backend registries pull in the attention modules.
-    from foreblocks.nn.attention.variants.registry import ATTENTION_VARIANTS
-    from foreblocks.nn.transformer.attention_backends import LAYER_ATTENTION_BACKENDS
-
-    from .sequence_mixers import SEQUENCE_MIXERS
-
-    attention_names = set(LAYER_ATTENTION_BACKENDS) | set(ATTENTION_VARIANTS.names())
-    if name in attention_names and name in SEQUENCE_MIXERS:
-        raise ValueError(f"sequence mixer {name!r} conflicts with an attention backend")
-    known = attention_names | set(SEQUENCE_MIXERS)
-    if name not in known:
-        raise ValueError(
-            f"unknown attention {name!r}; expected one of: {', '.join(sorted(known))}"
-        )
-
-
-# FeedForwardBlock arguments owned by flat fields, or live objects.
-_MOE_RESERVED = {
-    "self",
-    "d_model",
-    "dim_ff",
-    "dropout",
-    "use_swiglu",
-    "activation",
-    "use_moe",
-    "num_experts",
-    "top_k",
-    "moe_use_latent",
-    "moe_latent_dim",
-    "moe_latent_d_ff",
-    "moe_logger",
-    "step_getter",
-}
-
-
-def _check_moe_options(options: Mapping[str, Any]) -> None:
-    if not options:
-        return
-    import inspect
-
-    from foreblocks.nn.moe.feedforward import FeedForwardBlock
-
-    known = set(inspect.signature(FeedForwardBlock.__init__).parameters) - _MOE_RESERVED
-    unknown = sorted(set(options) - known)
-    if unknown:
-        raise ValueError("unknown moe_options: " + ", ".join(unknown))
 
 
 @dataclass(frozen=True)

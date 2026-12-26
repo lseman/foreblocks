@@ -13,7 +13,25 @@ Core API:
 
 import torch
 
+from foreblocks.nn.attention.config import AttentionPositionConfig
 from foreblocks.ops.attention import triton_apply_rope, triton_apply_rope_pair
+
+
+def build_rotary_embedding(
+    dim: int, position: AttentionPositionConfig, *, device: torch.device | None = None
+):
+    """Use the same scaling and context settings for dense and linear attention."""
+    from foreblocks.nn.embeddings.rotary import RotaryEmbedding
+
+    return RotaryEmbedding(
+        dim,
+        base=position.rope_base,
+        scale_base=position.xpos_scale_base,
+        scaling_type=position.rope_scaling_type,
+        scaling_factor=position.rope_scaling_factor,
+        original_context_length=position.rope_original_context_length,
+        device=device,
+    )
 
 
 class PositionEncodingApplier:

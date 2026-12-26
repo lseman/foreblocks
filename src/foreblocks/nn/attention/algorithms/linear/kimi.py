@@ -23,20 +23,28 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from foreblocks.kernels.attention.kimi import HAS_TRITON, kimi_scan
-from foreblocks.kernels.normalization.rms_norm import rms_norm_fallback
+from foreblocks.kernels.attention.delta_train import train_delta
+from foreblocks.kernels.attention.kimi import (
+    HAS_TRITON,
+    kimi_scan,
+    supports_scan_dtypes,
+)
 from foreblocks.kernels.normalization.gated import (
     can_use_fused_rmsnorm_sigmoid_gate,
     fused_rmsnorm_sigmoid_gate,
 )
+from foreblocks.kernels.normalization.rms_norm import rms_norm_fallback
 from foreblocks.nn.attention.algorithms.linear.base import (
-    validate_head_dimensions,
-    normalize_head_direction,
+    RoPEMixin,
     mask_padded_tokens,
+    normalize_head_direction,
     streaming_causal_conv1d,
+    validate_head_dimensions,
     validate_key_padding_mask,
     validate_linear_attention_mask,
 )
+from foreblocks.nn.attention.algorithms.linear.delta_chunks import delta_chunks
+from foreblocks.nn.attention.config import AttentionPositionConfig
 from foreblocks.ops.attention import can_use_fla_kda, fla_kda_forward
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -127,7 +135,7 @@ def _kda_seq_step(
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# KDA Chunk-Parallel — verified sequential within chunk
+# KDA chunk solve with a sequential reference for short or recurrent calls
 # ─────────────────────────────────────────────────────────────────────────────
 def _kda_chunk_parallel(
     S: torch.Tensor,
@@ -148,8 +156,18 @@ def _kda_chunk_parallel(
     Kf = K.view(BH, T, Dk)
     Vf = V.view(BH, T, Dv)
 
+    if C > 1 and T >= 16 and BH:
+        # Channel-wise products use a [BH, blocks, width, width, Dk]
+        # workspace. Smaller tiles bound memory during backward.
+        values, state = delta_chunks(
+            S, Qf, Kf, beta * Kf, beta * Vf, min(C, 16), channel_decay=alpha
+        )
+        out.copy_(values)
+        return state
+
     # Unbind once so backward assembles each input gradient in one pass.
     # Indexing full sequences per token creates a full-size scatter per step.
+    C = C or max(T, 1)
     for start in range(0, T, C):
         steps = [
             values[:, start : start + C].unbind(dim=1)
@@ -167,7 +185,7 @@ def _kda_chunk_parallel(
 # ─────────────────────────────────────────────────────────────────────────────
 # Core KDA layer — Kimi Linear architecture
 # ─────────────────────────────────────────────────────────────────────────────
-class _KDA_Fast(nn.Module):
+class _KDA_Fast(RoPEMixin, nn.Module):
     def __init__(
         self,
         d_model: int,
@@ -182,12 +200,17 @@ class _KDA_Fast(nn.Module):
         safe_updates: bool = True,
         alpha_min: float = 0.1,
         use_triton: bool = True,
+        pos_encoding_type: str = "sinusoidal",
+        position_config: AttentionPositionConfig | None = None,
     ):
         super().__init__()
         validate_head_dimensions(d_model, num_heads, d_k, d_v)
 
         self.h = num_heads
         self.dk = d_k or (d_model // num_heads)
+        self.d_head = self.dk
+        self.pos_encoding_type = pos_encoding_type
+        self._init_pos_encoding(position_config)
         self.dv = int(d_model // num_heads * expand_v) if d_v is None else d_v
         if self.dv <= 0:
             raise ValueError("expand_v must produce a positive value projection width")
@@ -387,6 +410,7 @@ class _KDA_Fast(nn.Module):
         state: torch.Tensor | None = None,  # [B, H, Dk, Dv]
         conv_cache: dict | None = None,
         padding_mask: torch.Tensor | None = None,
+        position_offset: int | torch.Tensor = 0,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         B, T, D = x.shape
         validate_key_padding_mask(padding_mask, B, T, x.device)
@@ -400,6 +424,7 @@ class _KDA_Fast(nn.Module):
 
         Q, K, V = self._project_qkv(x, conv_cache, padding_mask)  # each [B, H, T, D*]
 
+        Q, K = self._apply_rope(Q, K, position_offset, padding_mask)
         # L2 normalize Q and K (matches official kernel)
         BH = B * self.h
         Q = self._l2_norm(Q.reshape(BH, T, self.dk)).view(B, self.h, T, self.dk)
@@ -435,7 +460,8 @@ class _KDA_Fast(nn.Module):
         g_heads = g_flat.reshape(B, self.h, T, self.dk)
         beta_heads = beta.reshape(B, self.h, T)
         S_heads = S.reshape(B, self.h, self.dk, self.dv)
-        if C and can_use_fla_kda(
+        # FLA chunk accumulation can lose FP32 precision across stream splits.
+        if C and Q.dtype != torch.float32 and can_use_fla_kda(
             Q, K, V_heads, g_heads, beta_heads, S_heads, C, recurrent=False
         ):
             out_h, S_h = fla_kda_forward(
@@ -480,20 +506,27 @@ class _KDA_Fast(nn.Module):
             and 0 < T <= 2048
             and 0 < self.dk <= 128
             and 0 < self.dv <= 128
-            and dtype in (torch.float16, torch.bfloat16, torch.float32)
-            and all(t.dtype == dtype for t in (Q, K, V, alpha_step, beta, S))
+            and S.dtype == dtype
+            and supports_scan_dtypes(S, Q, K, V, alpha_step, beta)
         ):
             out, S_final = kimi_scan(Q, K, V, alpha_step, beta, S)
         else:
-            out = torch.empty(BH, T, self.dv, device=device, dtype=dtype)
             work = torch.promote_types(state_dtype, torch.float32)
-            # Cast once per sequence. Autocast would otherwise downcast the
-            # evolving state at both matrix multiplications in every step.
+            # The scan and chunk solve both use FP32 memory under autocast.
             with torch.autocast(device.type, enabled=False):
-                S_final = _kda_chunk_parallel(
-                    S.to(work), Q.to(work), K.to(work), V.to(work),
-                    alpha_step.to(work), beta.to(work), out, C or max(T, 1),
-                ).to(state_dtype)
+                q, k, v, a, b, initial = (
+                    t.to(work) for t in (Q, K, V, alpha_step, beta, S)
+                )
+                fused = None
+                if C and self.use_triton and Q.is_cuda and torch.is_grad_enabled():
+                    fused = train_delta(q.flatten(0, 1), k.flatten(0, 1), v, a, b, initial)
+                if fused is None:
+                    out = torch.empty(BH, T, self.dv, device=device, dtype=dtype)
+                    final = _kda_chunk_parallel(initial, q, k, v, a, b, out, C)
+                else:
+                    out, final = fused
+                    out = out.to(dtype)
+                S_final = final.to(state_dtype)
 
         # ── Output head ──
         output_heads = out.reshape(B, self.h, T, self.dv)
@@ -543,6 +576,7 @@ class KimiAttentionBackend(nn.Module):
         alpha_min: float = 0.1,
         use_triton: bool = True,
         pos_encoding_type: str = "sinusoidal",
+        position_config: AttentionPositionConfig | None = None,
     ):
         super().__init__()
         if cross_attention:
@@ -550,8 +584,7 @@ class KimiAttentionBackend(nn.Module):
                 "KimiAttentionBackend is self-attention only. "
                 "Pass cross_attention=False (default)."
             )
-        self.pos_encoding_type = pos_encoding_type
-        self._rotary_emb: nn.Module | None = None
+        self.pos_encoding_type = position_config.encoding if position_config is not None else pos_encoding_type
 
         self.kda = _KDA_Fast(
             d_model=d_model,
@@ -566,6 +599,8 @@ class KimiAttentionBackend(nn.Module):
             safe_updates=safe_updates,
             alpha_min=alpha_min,
             use_triton=use_triton,
+            pos_encoding_type=self.pos_encoding_type,
+            position_config=position_config,
         )
 
     def forward(
@@ -588,20 +623,7 @@ class KimiAttentionBackend(nn.Module):
         if S is not None and (not isinstance(S, torch.Tensor) or S.shape != state_shape):
             raise ValueError(f"Kimi state S must be a tensor with shape {state_shape}")
 
-        # Apply RoPE to query if enabled.
-        # KimiAttentionBackend is recurrent so ALiBi is not applicable; RoPE for
-        # recurrent models requires special handling. Current implementation
-        # handles positional information via its delta-gating mechanism.
-        if self.pos_encoding_type == "rope" and self._rotary_emb is None:
-            B, T, D = query.shape
-            from foreblocks.nn.embeddings.rope_alibi_helpers import (
-                create_rotary_embedding,
-            )
-
-            self._rotary_emb = create_rotary_embedding(
-                head_dim=D // self.kda.h, max_seq_len=T
-            )
-
+        offset = next_state.get("kimi_position", 0)
         # Self-attention: pass x as query (key/value unused, passed for compat)
         conv_cache = next_state.get("kimi_conv", {}).copy() if self.kda.use_short_conv else None
         out, S_next = self.kda(
@@ -609,7 +631,12 @@ class KimiAttentionBackend(nn.Module):
             state=S,
             conv_cache=conv_cache,
             padding_mask=key_padding_mask,
+            position_offset=offset,
         )
+        if self.pos_encoding_type == "rope":
+            next_state["kimi_position"] = offset + (
+                query.size(1) if key_padding_mask is None else (~key_padding_mask).sum(-1)
+            )
         next_state["S"] = S_next
         if conv_cache is not None:
             next_state["kimi_conv"] = conv_cache

@@ -19,23 +19,18 @@ Core API:
 
 from __future__ import annotations
 
-import math
-
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
 from foreblocks.nn.attention.algorithms.linear.base import (
-    validate_head_dimensions,
     RoPEMixin,
     mask_padded_tokens,
     validate_key_padding_mask,
-    validate_linear_attention_mask,
 )
+from foreblocks.nn.attention.algorithms.linear.delta_chunks import gated_delta_chunks
 from foreblocks.nn.attention.algorithms.linear.gated_common import (
-    CausalDepthwiseConv,
     GatedDeltaExecutionMixin,
-    HeadRMSNorm,
 )
 from foreblocks.nn.attention.config import AttentionPositionConfig
 from foreblocks.ops.attention import (
@@ -74,23 +69,11 @@ class GatedDeltaNet2Backend(RoPEMixin, GatedDeltaExecutionMixin, nn.Module):
         position_config: AttentionPositionConfig | None = None,
     ):
         super().__init__()
-        validate_head_dimensions(d_model, n_heads, d_key, d_val)
-
-        self.d_model = d_model
-        self.h = n_heads
-        self.dk = d_key or (d_model // n_heads)
-        self.dv = d_val or (d_model // n_heads)
-        self.chunk_size = int(chunk_size) if chunk_size and chunk_size > 1 else 0
+        self._init_projections(d_model, n_heads, d_key, d_val, chunk_size)
         self.allow_neg_eigval = allow_neg_eigval
         self.pos_encoding_type = pos_encoding_type
         self.d_head = self.dk
         self._init_pos_encoding(position_config)
-
-        # ── Projections ────────────────────────────────────────────────────
-        self.q_proj = nn.Linear(d_model, self.h * self.dk, bias=False)
-        self.k_proj = nn.Linear(d_model, self.h * self.dk, bias=False)
-        self.v_proj = nn.Linear(d_model, self.h * self.dv, bias=False)
-        self.o_proj = nn.Linear(self.h * self.dv, d_model, bias=False)
 
         # ── Gates ──────────────────────────────────────────────────────────
         # b: erase gate — per-channel, dk per head → [B, T, H, dk] → flattened
@@ -102,38 +85,8 @@ class GatedDeltaNet2Backend(RoPEMixin, GatedDeltaExecutionMixin, nn.Module):
         # gk: raw projection for Mamba2-style decay
         self.gk_proj = nn.Linear(d_model, self.h, bias=True)
 
-        # Per-head decay: A_log = log(A), A ~ uniform(1, 16)
-        self.A_log = nn.Parameter(
-            torch.empty(self.h, dtype=torch.float32).uniform_(1, 16).log()
-        )
-        self.A_log._no_weight_decay = True
-
-        # Per-head dt bias: inverse-softplus init
-        dt_min, dt_max, dt_floor = 1e-3, 1e-1, 1e-4
-        dt = torch.exp(
-            torch.rand(self.h, dtype=torch.float32)
-            * (math.log(dt_max) - math.log(dt_min))
-            + math.log(dt_min)
-        ).clamp_min(dt_floor)
-        inv_dt = dt + torch.log(-torch.expm1(-dt))
-        self.dt_bias = nn.Parameter(inv_dt)
-        self.dt_bias._no_weight_decay = True
-
-        # g: output gate (gated RMSNorm style)
-        gate_width = max(1, self.h * self.dv // 2)
-        self.g_down = nn.Linear(d_model, gate_width, bias=False)
-        self.g_up = nn.Linear(gate_width, self.h * self.dv, bias=False)
-
-        # ── Normalisation & dropout ────────────────────────────────────────
-        self.h_rms = HeadRMSNorm(self.h, self.dv, eps=eps)
-        self.drop = nn.Dropout(dropout)
-
-        # ── Optional short conv on Q, K, V ────────────────────────────────
-        self.use_short_conv = use_short_conv
-        if use_short_conv:
-            self.q_conv = CausalDepthwiseConv(self.h * self.dk, conv_kernel)
-            self.k_conv = CausalDepthwiseConv(self.h * self.dk, conv_kernel)
-            self.v_conv = CausalDepthwiseConv(self.h * self.dv, conv_kernel)
+        self._init_decay()
+        self._init_output(dropout, eps, use_short_conv, conv_kernel)
 
         # ── Initialisation ─────────────────────────────────────────────────
         nn.init.xavier_uniform_(self.q_proj.weight, gain=0.5)
@@ -142,6 +95,7 @@ class GatedDeltaNet2Backend(RoPEMixin, GatedDeltaExecutionMixin, nn.Module):
         nn.init.xavier_uniform_(self.b_proj.weight, gain=0.5)
         nn.init.xavier_uniform_(self.w_proj.weight, gain=0.5)
         nn.init.xavier_uniform_(self.gk_proj.weight, gain=0.5)
+        # Preserve the final query draw for reproducibility with older seeds.
         nn.init.xavier_uniform_(self.q_proj.weight, gain=0.5)
 
     # ── Private helpers ─────────────────────────────────────────────────
@@ -227,61 +181,9 @@ class GatedDeltaNet2Backend(RoPEMixin, GatedDeltaExecutionMixin, nn.Module):
     # ── Chunk-parallel forward (exact WY representation, GDN-2 style) ──────
 
     def _chunk_parallel(self, S0, Q, K, V, b, w, alpha, out, C):
-        dtype = S0.dtype
-        work = torch.promote_types(dtype, torch.float32)
-        Qf, Kf, Vf = Q.to(work), K.to(work), V.to(work)
-        bf, wf = b.to(work).squeeze(-1), w.to(work).squeeze(-1)
-        state = S0.to(work)
-
-        # Module gates broadcast one decay per head over key channels. Test
-        # layout before casting, which can materialize the expanded dimension.
-        scalar_decay = alpha.size(-2) == 1 or alpha.stride(-2) == 0
-        if not scalar_decay:
-            # Generic channel-wise gates cannot share one pairwise ratio. Use
-            # the exact recurrence instead of overflowing inverse prefixes.
-            af = alpha.to(work)
-            for t in range(Q.size(1)):
-                value, state = self._delta_step_gdn2(
-                    state,
-                    Kf[:, t],
-                    Vf[:, t],
-                    Qf[:, t],
-                    bf[:, t, :, None],
-                    wf[:, t, :, None],
-                    af[:, t],
-                )
-                out[:, t] = value.to(dtype)
-            return state.to(dtype)
-
-        af = alpha[:, :, 0, 0].to(work)
-        for start in range(0, Q.size(1), C):
-            end = min(start + C, Q.size(1))
-            q, k, v = Qf[:, start:end], Kf[:, start:end], Vf[:, start:end]
-            erase = bf[:, start:end] * k
-            target = wf[:, start:end] * v
-            log_prefix = af[:, start:end].clamp_min(1e-12).log().cumsum(1)
-            prefix = log_prefix.exp()
-            # Clear the noncausal exponents before exp; masking infinities
-            # afterwards would still produce NaN gradients through inf * 0.
-            differences = (log_prefix[:, :, None] - log_prefix[:, None, :]).tril()
-            ratios = differences.exp()
-            coefficients = torch.tril(
-                ratios * (erase @ k.transpose(-1, -2)), diagonal=-1
-            )
-            rhs = target - prefix[:, :, None] * (erase @ state)
-            updates = torch.linalg.solve_triangular(
-                coefficients, rhs, upper=False, unitriangular=True
-            )
-            scores = torch.tril(ratios * (q @ k.transpose(-1, -2)))
-            out[:, start:end] = (
-                prefix[:, :, None] * (q @ state) + scores @ updates
-            ).to(dtype)
-            tail = (log_prefix[:, -1, None] - log_prefix).exp()
-            state = (
-                prefix[:, -1, None, None] * state
-                + (k * tail[:, :, None]).transpose(-1, -2) @ updates
-            )
-        return state.to(dtype)
+        return gated_delta_chunks(
+            S0, Q, K, V, b.squeeze(-1), w.squeeze(-1), alpha.squeeze(-1), out, C
+        )
 
     # ── Core recurrent forward (standalone, x-in) ────────────────────────────
 
@@ -412,18 +314,6 @@ class GatedDeltaNet2Backend(RoPEMixin, GatedDeltaExecutionMixin, nn.Module):
         next_state = S.reshape(B, self.h, self.dk, self.dv)
         return y, next_state
 
-    # ── Single-step incremental forward ─────────────────────────────────────
-
-    def _step(
-        self,
-        x_t: torch.Tensor,  # [B, 1, D]
-        state: torch.Tensor | None,  # [B, H, Dk, Dv]
-        skip_gate_norm: bool = False,
-    ) -> tuple[torch.Tensor, torch.Tensor]:
-        return self._forward_recurrent(x_t, state, skip_gate_norm=skip_gate_norm)
-
-    # ── Public forward - matches MultiAttention / LinearAttention API ──────────
-
     def forward(
         self,
         query: torch.Tensor,
@@ -436,29 +326,19 @@ class GatedDeltaNet2Backend(RoPEMixin, GatedDeltaExecutionMixin, nn.Module):
         skip_cross_attention: bool = False,
         skip_gate_norm: bool = False,
     ) -> tuple[torch.Tensor, None, dict | None]:
-        B, Tq, D = query.shape
-
-        # ── Cross-attention ────────────────────────────────────────────────
-        is_cross = (key is not None and key is not query) or (
-            value is not None and value is not query
-        )
-        validate_linear_attention_mask(
-            attn_mask,
-            query,
-            key if key is not None else query,
-            not is_cross or (skip_cross_attention and value is not None),
-        )
+        Tq = query.size(1)
         preprojected = skip_cross_attention and key is not None and value is not None
-        if is_cross and not preprojected:
-            memory = query if key is None else key
-            y = self._cross_attention_approx(
-                query,
-                memory,
-                memory if value is None else value,
-                key_padding_mask,
-                write_rate=1.0
-            )
-            return y, None, None
+        cross = self._maybe_cross_attention(
+            query,
+            key,
+            value,
+            attn_mask,
+            key_padding_mask,
+            preprojected=preprojected,
+            write_rate=1.0,
+        )
+        if cross is not None:
+            return cross, None, None
 
         state = layer_state if layer_state is not None else {}
         offset = state.get("gdn2_position", 0)

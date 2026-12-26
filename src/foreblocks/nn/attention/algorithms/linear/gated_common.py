@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Protocol, cast
 
 import torch
@@ -10,9 +11,10 @@ import torch.nn.functional as F
 
 from foreblocks.kernels.normalization.rms_norm import rms_norm_fallback
 from foreblocks.nn.attention.algorithms.linear.base import (
-    normalize_head_direction,
     mask_padded_tokens,
+    normalize_head_direction,
     streaming_causal_conv1d,
+    validate_head_dimensions,
     validate_key_padding_mask,
     validate_linear_attention_mask,
 )
@@ -41,6 +43,7 @@ class _GatedDeltaOwner(Protocol):
         state: torch.Tensor | None = None,
         *,
         padding_mask: torch.Tensor | None = None,
+        position_offset: int | torch.Tensor = 0,
     ) -> tuple[torch.Tensor, torch.Tensor]: ...
 
 
@@ -88,7 +91,9 @@ class HeadRMSNorm(nn.Module):
         shape = x.shape
         batch = x.size(0) if x.ndim == 4 else x.size(0) // heads
         value = x.reshape(batch, heads, x.size(-2), dim)
-        return rms_norm_fallback(value, self.weight[None, :, None, :], self.eps).reshape(shape)
+        return rms_norm_fallback(
+            value, self.weight[None, :, None, :], self.eps
+        ).reshape(shape)
 
 
 class _DeltaCrossMixin:
@@ -110,11 +115,15 @@ class _DeltaCrossMixin:
     def _summarize_memory(self, key, value, key_padding_mask, write_rate):
         owner = cast(_GatedDeltaOwner, cast(object, self))
         if key.ndim != 3 or value.shape != key.shape:
-            raise ValueError("Delta cross-attention keys and values must share shape [B,T,D]")
+            raise ValueError(
+                "Delta cross-attention keys and values must share shape [B,T,D]"
+            )
         batch, length, _ = key.shape
         validate_key_padding_mask(key_padding_mask, batch, length, key.device)
         masked_key = mask_padded_tokens(key, key_padding_mask)
-        value = masked_key if value is key else mask_padded_tokens(value, key_padding_mask)
+        value = (
+            masked_key if value is key else mask_padded_tokens(value, key_padding_mask)
+        )
         k = owner.k_proj(masked_key).unflatten(-1, (owner.h, owner.dk)).transpose(1, 2)
         v = owner.v_proj(value).unflatten(-1, (owner.h, owner.dv)).transpose(1, 2)
         work = torch.promote_types(key.dtype, torch.float32)
@@ -142,7 +151,9 @@ class _DeltaCrossMixin:
 
     def _read_memory(self, query, state):
         if query.ndim != 3 or query.size(0) != state.size(0):
-            raise ValueError("Delta cross-attention query batch must match encoder memory")
+            raise ValueError(
+                "Delta cross-attention query batch must match encoder memory"
+            )
         owner = cast(_GatedDeltaOwner, cast(object, self))
         q = owner.q_proj(query).unflatten(-1, (owner.h, owner.dk)).transpose(1, 2)
         with torch.autocast(query.device.type, enabled=False):
@@ -169,13 +180,93 @@ class _DeltaCrossMixin:
 class GatedDeltaExecutionMixin(_DeltaCrossMixin):
     """Projection and recurrent execution for self-attention backends."""
 
+    def _init_projections(
+        self,
+        d_model: int,
+        n_heads: int,
+        d_key: int | None,
+        d_val: int | None,
+        chunk_size: int,
+    ) -> None:
+        validate_head_dimensions(d_model, n_heads, d_key, d_val)
+        self.d_model = d_model
+        self.h = n_heads
+        self.dk = d_key or (d_model // n_heads)
+        self.dv = d_val or (d_model // n_heads)
+        self.chunk_size = int(chunk_size) if chunk_size and chunk_size > 1 else 0
+        self.q_proj = nn.Linear(d_model, self.h * self.dk, bias=False)
+        self.k_proj = nn.Linear(d_model, self.h * self.dk, bias=False)
+        self.v_proj = nn.Linear(d_model, self.h * self.dv, bias=False)
+        self.o_proj = nn.Linear(self.h * self.dv, d_model, bias=False)
+
+    def _init_decay(self) -> None:
+        """Initialize per-head decay rates and inverse-softplus time steps."""
+        self.A_log = nn.Parameter(
+            torch.empty(self.h, dtype=torch.float32).uniform_(1, 16).log()
+        )
+        self.A_log._no_weight_decay = True
+        low, high = math.log(1e-3), math.log(1e-1)
+        dt = torch.exp(torch.rand(self.h, dtype=torch.float32) * (high - low) + low)
+        self.dt_bias = nn.Parameter(dt + torch.log(-torch.expm1(-dt)))
+        self.dt_bias._no_weight_decay = True
+
+    def _init_output(
+        self, dropout: float, eps: float, use_short_conv: bool, conv_kernel: int
+    ) -> None:
+        gate_width = max(1, self.h * self.dv // 2)
+        self.g_down = nn.Linear(self.d_model, gate_width, bias=False)
+        self.g_up = nn.Linear(gate_width, self.h * self.dv, bias=False)
+        self.h_rms = HeadRMSNorm(self.h, self.dv, eps=eps)
+        self.drop = nn.Dropout(dropout)
+        self.use_short_conv = use_short_conv
+        if use_short_conv:
+            self.q_conv = CausalDepthwiseConv(self.h * self.dk, conv_kernel)
+            self.k_conv = CausalDepthwiseConv(self.h * self.dk, conv_kernel)
+            self.v_conv = CausalDepthwiseConv(self.h * self.dv, conv_kernel)
+
+    def _step(
+        self,
+        x_t: torch.Tensor,  # [B, 1, D]
+        state: torch.Tensor | None,  # [B, H, Dk, Dv]
+        skip_gate_norm: bool = False,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        return self._forward_recurrent(x_t, state, skip_gate_norm=skip_gate_norm)
+
+    def _maybe_cross_attention(
+        self,
+        query,
+        key,
+        value,
+        attn_mask,
+        key_padding_mask,
+        *,
+        preprojected: bool,
+        write_rate: float,
+    ) -> torch.Tensor | None:
+        memory = query if key is None else key
+        recurrent = preprojected or (
+            memory is query and (value is None or value is query)
+        )
+        validate_linear_attention_mask(attn_mask, query, memory, recurrent)
+        if recurrent:
+            return None
+        return self._cross_attention_approx(
+            query,
+            memory,
+            memory if value is None else value,
+            key_padding_mask,
+            write_rate=write_rate,
+        )
+
     def _load_from_state_dict(self, state_dict, prefix, *args):
         # Older scalar-value gates had no hidden units and always returned zero.
         down, up = prefix + "g_down.weight", prefix + "g_up.weight"
         if (
             self.g_up.out_features == 1
-            and down in state_dict and state_dict[down].shape == (0, self.g_down.in_features)
-            and up in state_dict and state_dict[up].shape == (1, 0)
+            and down in state_dict
+            and state_dict[down].shape == (0, self.g_down.in_features)
+            and up in state_dict
+            and state_dict[up].shape == (1, 0)
         ):
             state_dict[down] = self.g_down.weight.detach().clone()
             state_dict[up] = torch.zeros_like(self.g_up.weight)
@@ -216,9 +307,13 @@ class GatedDeltaExecutionMixin(_DeltaCrossMixin):
         x: torch.Tensor,
         state: torch.Tensor | None = None,
         key_padding_mask: torch.Tensor | None = None,
+        *,
+        position_offset: int | torch.Tensor = 0,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         owner = cast(_GatedDeltaOwner, cast(object, self))
-        return owner._forward_recurrent(x, state, padding_mask=key_padding_mask)
+        return owner._forward_recurrent(
+            x, state, padding_mask=key_padding_mask, position_offset=position_offset
+        )
 
 
 class DeltaCrossAttention(_DeltaCrossMixin, nn.Module):

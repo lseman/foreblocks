@@ -20,13 +20,16 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from foreblocks.nn.attention.algorithms.linear.base import (
-    validate_head_dimensions,
+    RoPEMixin,
     _causal_conv1d,
     mask_padded_tokens,
     streaming_causal_conv1d,
+    validate_head_dimensions,
     validate_key_padding_mask,
     validate_linear_attention_mask,
 )
+from foreblocks.nn.attention.algorithms.linear.delta_chunks import delta_chunks
+from foreblocks.nn.attention.config import AttentionPositionConfig
 from foreblocks.ops.attention import (
     can_use_fla_delta_rule,
     can_use_fla_recurrent_delta_rule,
@@ -35,7 +38,7 @@ from foreblocks.ops.attention import (
 )
 
 
-class DeltaNetBackend(nn.Module):
+class DeltaNetBackend(RoPEMixin, nn.Module):
     def __init__(
         self,
         d_model: int,
@@ -45,6 +48,7 @@ class DeltaNetBackend(nn.Module):
         mode: Literal["chunk", "recurrent"] = "chunk",
         chunk_size: int = 64,
         pos_encoding_type: str = "sinusoidal",
+        position_config: AttentionPositionConfig | None = None,
     ):
         super().__init__()
         validate_head_dimensions(d_model, n_heads)
@@ -53,6 +57,7 @@ class DeltaNetBackend(nn.Module):
         self.d_head = d_model // n_heads
         self.scale = self.d_head**-0.5
         self.pos_encoding_type = pos_encoding_type
+        self._init_pos_encoding(position_config)
 
         if mode not in {"chunk", "recurrent"}:
             raise ValueError("mode must be 'chunk' or 'recurrent'")
@@ -109,7 +114,9 @@ class DeltaNetBackend(nn.Module):
         next_state = layer_state if layer_state is not None else {}
         state_shape = (B, self.n_heads, self.d_head, self.d_head)
         raw = next_state.get("deltanet_S")
-        if raw is not None and (not isinstance(raw, torch.Tensor) or raw.shape != state_shape):
+        if raw is not None and (
+            not isinstance(raw, torch.Tensor) or raw.shape != state_shape
+        ):
             raise ValueError(f"deltanet_S must be a tensor with shape {state_shape}")
         if L == 0:
             return self.out_proj(query), None, next_state
@@ -157,6 +164,9 @@ class DeltaNetBackend(nn.Module):
             .transpose(1, 2)
         )
 
+        offset = next_state.get("deltanet_position", 0)
+        q, k = self._apply_rope(q, k, offset, key_padding_mask)
+
         # Zero projected vectors need an epsilon representable in the normalization dtype.
         norm_dtype = torch.promote_types(q.dtype, torch.float32)
         k = F.normalize(k.to(norm_dtype), p=2, dim=-1).to(k.dtype)
@@ -191,6 +201,10 @@ class DeltaNetBackend(nn.Module):
         out = mask_padded_tokens(out, key_padding_mask)
 
         next_state.update(deltanet_S=S_next, deltanet_conv=conv_cache)
+        if self.pos_encoding_type == "rope":
+            next_state["deltanet_position"] = offset + (
+                L if key_padding_mask is None else (~key_padding_mask).sum(-1)
+            )
         return out, None, next_state
 
     def _recurrent_forward(self, q, k, v, S, beta):
@@ -218,31 +232,19 @@ class DeltaNetBackend(nn.Module):
     def _chunk_forward(self, q, k, v, S, beta):
         if self.chunk_size <= 0:
             raise ValueError("chunk_size must be positive")
-        length = q.size(2)
-        outputs = []
-        for start in range(0, length, self.chunk_size):
-            end = min(start + self.chunk_size, length)
-            Q, K, V, B_t = (x[:, :, start:end] for x in (q, k, v, beta))
-            K_b = K * B_t
-            S_swapped = S.transpose(-1, -2)
-
-            # Solve the unit-lower-triangular WY system for the pseudo-values
-            # directly: forming its inverse adds a C-by-C RHS and a matmul.
-            A = torch.tril(K_b @ K.transpose(-1, -2), diagonal=-1)
-            rhs = B_t * V - K_b @ S_swapped
-            solve_dtype = torch.promote_types(Q.dtype, torch.float32)
-            U = torch.linalg.solve_triangular(
-                A.to(solve_dtype),
-                rhs.to(solve_dtype),
-                upper=False,
-                unitriangular=True,
-            ).to(Q.dtype)
-
-            Q_scaled = Q * self.scale
-            A_intra = torch.tril(Q_scaled @ K.transpose(-1, -2))
-            outputs.append(Q_scaled @ S_swapped + A_intra @ U)
-            S = S + U.transpose(-1, -2) @ K
-
-        if not outputs:
-            return v[:, :, :0], S
-        return torch.cat(outputs, dim=2), S
+        if not q.numel():
+            return v, S
+        work = torch.promote_types(q.dtype, torch.float32)
+        with torch.autocast(q.device.type, enabled=False):
+            query, keys, values, writes = (
+                x.flatten(0, 1).to(work) for x in (q, k, v, beta)
+            )
+            output, state = delta_chunks(
+                S.flatten(0, 1).mT.to(work),
+                query * self.scale,
+                keys,
+                writes * keys,
+                writes * values,
+                self.chunk_size,
+            )
+        return output.reshape_as(v).to(q.dtype), state.mT.reshape_as(S).to(S.dtype)

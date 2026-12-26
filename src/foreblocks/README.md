@@ -21,6 +21,12 @@ and `training/` for fitting and checkpointing. The contributor map describes
 the data, processing, feature, evaluation, and acceleration packages and their
 relationships. [Repository map](../../docs/reference/repository-map.md)
 
+### Transformer and attention internals
+
+- [Transformer stacks](nn/transformer/README.md) own configuration, layer composition, routing and decoding.
+- [Attention](nn/attention/README.md) owns projections, cache preparation, algorithms and kernel selection. Linear backends share the same import and state definitions across standalone and transformer use.
+- [Attention benchmarks](../../benchmarks/attention/corona_heads.md) compare model layouts and check forecast equivalence against explicit KV repetition.
+
 ## Filter organization
 
 `processing/filters/` owns numerical filtering algorithms. Private modules
