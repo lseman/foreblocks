@@ -57,11 +57,21 @@ This page gives a quick path through the repository for contributors and power u
 | Compose encoder or decoder layers | `nn/transformer/layers/` and `nn/transformer/runtime/` | `tests/foreblocks/nn/transformer/` |
 | Add an attention implementation | `nn/attention/variants/` and `nn/attention/algorithms/` | `tests/foreblocks/nn/attention/` |
 | Trace expert selection and computation | `nn/moe/routers.py`, `dispatchers.py` and `execution.py` | `tests/foreblocks/nn/moe/` |
+| Change auxiliary or adaptive routing losses | `nn/moe/losses.py` | `tests/foreblocks/nn/moe/` |
+| Trace page allocation and KV cache writes | `nn/attention/cache/writes.py` and `paged.py` | `tests/foreblocks/nn/attention/` |
+| Change rotary transforms or gradients | `nn/embeddings/rotary_ops.py` and `rotary_autograd.py` | `tests/foreblocks/nn/embeddings/` |
+| Trace serial head execution | `nn/heads/engine/serial.py` and `composer.py` | `tests/foreblocks/nn/heads/` |
 | Inspect MoE metrics or charts | `nn/moe/logging.py` and `nn/moe/plots.py` | `tests/foreblocks/nn/moe/test_logging.py` |
 | Change a Mamba or Raven block | `nn/sequence/` | `tests/foreblocks/nn/sequence/` |
 | Change a tensor operation or kernel | `ops/` and `kernels/` | `tests/foreblocks/ops/` |
 
 Implementation paths start at `src/foreblocks/`. Put reusable model behavior there. Keep timing harnesses in `benchmarks/` and dataset-specific reproduction commands in `experiments/`.
+
+## Following a forecast
+
+- Start with `processing/core/preprocessing.py` for pipeline execution. Automatic configuration uses the diagnostics and method selection in `processing/core/profile.py`.
+- Follow `models/forecasting.py` into `models/decoding.py` for decoder strategies and teacher forcing.
+- For prediction intervals, start with `training/conformal/engine.py`. The same directory contains score calculations in `scores.py` and sequential and batch updates in `online.py`.
 
 ## Package organization (tiered layout)
 
