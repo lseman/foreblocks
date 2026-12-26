@@ -21,6 +21,7 @@ import torch.nn.functional as F
 from torch.nn.attention import SDPBackend, sdpa_kernel
 
 from foreblocks.nn.attention._grouped import grouped_matmul
+from foreblocks.nn.attention.config import resolve_kv_heads
 
 # Optional dependencies
 try:
@@ -90,10 +91,7 @@ class AttentionLayer(nn.Module):
         self.scale_factor = 1.0 / math.sqrt(self.head_dim)
 
         # GQA / MQA
-        self.n_kv_heads = nhead if n_kv_heads is None else n_kv_heads
-        if self.n_kv_heads <= 0 or nhead % self.n_kv_heads:
-            raise ValueError("n_kv_heads must be a positive divisor of nhead")
-        self.n_rep = self.nhead // self.n_kv_heads
+        self.n_kv_heads, self.n_rep = resolve_kv_heads(nhead, n_kv_heads)
         self.kv_dim = self.n_kv_heads * self.head_dim
 
         # Method params

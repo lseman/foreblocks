@@ -109,6 +109,14 @@ class AttentionConfig:
 
         return attention_config_from_legacy_kwargs(**values)
 
+def resolve_kv_heads(n_heads: int, n_kv_heads: int | None) -> tuple[int, int]:
+    """Return KV head count and the number of query heads sharing each KV head."""
+    count = n_heads if n_kv_heads is None else n_kv_heads
+    if count <= 0 or n_heads % count:
+        raise ValueError("n_kv_heads must be positive and divide n_heads")
+    return count, n_heads // count
+
+
 __all__ = [
     "AttentionCacheConfig",
     "AttentionConfig",

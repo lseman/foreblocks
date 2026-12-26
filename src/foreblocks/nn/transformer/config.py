@@ -19,7 +19,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from typing import Any, Literal
 
-from foreblocks.nn.attention.config import AttentionConfig
+from foreblocks.nn.attention.config import AttentionConfig, resolve_kv_heads
 
 from .attention_config import ATTENTION_OPTIONS, build_attention_config
 from .blocks import GQA, Block, DecoderBlock, RoPE
@@ -210,6 +210,7 @@ class TransformerConfig:
         _check_positive(self, "attention_residual_block_size", "frequency_modes")
         if self.d_model % self.n_heads:
             raise ValueError("d_model must be divisible by n_heads")
+        resolve_kv_heads(self.n_heads, self.n_kv_heads)
         if not 0.0 <= self.dropout < 1.0:
             raise ValueError("dropout must be in [0, 1)")
         if self.norm_eps <= 0:
