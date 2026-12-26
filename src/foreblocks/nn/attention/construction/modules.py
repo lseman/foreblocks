@@ -8,23 +8,11 @@ from torch import nn
 
 from foreblocks.nn.attention.config import AttentionConfig, AttentionPositionConfig
 from foreblocks.nn.attention.preparation.position import build_rotary_embedding
+from foreblocks.nn.attention.variants.registry import PROJECTED_VARIANTS
 from foreblocks.nn.embeddings.symplectic import AdaptiveWarp, SyPERotator
 
 if TYPE_CHECKING:
     from foreblocks.nn.attention.multihead import MultiAttention
-
-
-PROJECTED_VARIANTS = {
-    "standard",
-    "sype",
-    "prob_sparse",
-    "softpick",
-    "sliding_window",
-    "dilated_sliding_window",
-    "dilated_window",
-    "nsa",
-    "moba",
-}
 
 
 def initialize_modules(module: MultiAttention, config: AttentionConfig) -> None:

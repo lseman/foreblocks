@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from functools import partial
 from importlib import import_module
+from typing import NamedTuple
 
 from foreblocks.nn.attention.variants.base import AttentionImpl, AttentionOwner
 
@@ -54,27 +55,52 @@ def _build_builtin(
     return implementation(context)
 
 
-def _register_builtin_variants() -> None:
-    # Register factories, not imports: unused variants stay unloaded.
-    builtins = (
-        (("standard", "sype"), "standard", "StandardAttentionImpl"),
-        (("prob_sparse",), "prob_sparse", "ProbSparseAttentionImpl"),
-        (("nsa",), "nsa", "NSAAttentionImpl"),
-        (("moba",), "moba", "MoBAAttentionImpl"),
-        (("sliding_window",), "sliding_window", "SlidingWindowAttentionImpl"),
-        (
-            ("dilated_sliding_window", "dilated_window"),
-            "dilated_sliding_window",
-            "DilatedSlidingWindowAttentionImpl",
-        ),
-        (("softpick",), "softpick", "SoftpickAttentionImpl"),
-        (("frequency", "dwt", "autocor"), "spectral", "SpectralAttentionImpl"),
+class _BuiltinVariant(NamedTuple):
+    names: tuple[str, ...]
+    module: str
+    implementation: str
+    projected: bool = True
+    discover_backends: bool = True
+
+
+# Descriptors contain import paths so configuration never loads implementations.
+_BUILTINS = (
+    _BuiltinVariant(("standard",), "standard", "StandardAttentionImpl"),
+    _BuiltinVariant(
+        ("sype",), "standard", "StandardAttentionImpl", discover_backends=False
+    ),
+    _BuiltinVariant(("prob_sparse",), "prob_sparse", "ProbSparseAttentionImpl"),
+    _BuiltinVariant(("nsa",), "nsa", "NSAAttentionImpl"),
+    _BuiltinVariant(("moba",), "moba", "MoBAAttentionImpl", discover_backends=False),
+    _BuiltinVariant(
+        ("sliding_window",), "sliding_window", "SlidingWindowAttentionImpl"
+    ),
+    _BuiltinVariant(
+        ("dilated_sliding_window", "dilated_window"),
+        "dilated_sliding_window",
+        "DilatedSlidingWindowAttentionImpl",
+    ),
+    _BuiltinVariant(("softpick",), "softpick", "SoftpickAttentionImpl"),
+    _BuiltinVariant(
+        ("frequency", "dwt", "autocor"),
+        "spectral",
+        "SpectralAttentionImpl",
+        projected=False,
+        discover_backends=False,
+    ),
+)
+
+PROJECTED_VARIANTS = frozenset(
+    name for spec in _BUILTINS if spec.projected for name in spec.names
+)
+BACKEND_DISCOVERY_VARIANTS = frozenset(
+    name for spec in _BUILTINS if spec.discover_backends for name in spec.names
+)
+
+for _spec in _BUILTINS:
+    ATTENTION_VARIANTS.register(*_spec.names)(
+        partial(_build_builtin, _spec.module, _spec.implementation)
     )
-    for names, module, class_name in builtins:
-        ATTENTION_VARIANTS.register(*names)(partial(_build_builtin, module, class_name))
-
-
-_register_builtin_variants()
 
 __all__ = [
     "ATTENTION_VARIANTS",

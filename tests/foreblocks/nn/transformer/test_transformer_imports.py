@@ -97,3 +97,16 @@ def test_config_helpers_keep_existing_import_paths(legacy, current, symbol):
     old = importlib.import_module(f"{root}.{legacy}")
     new = importlib.import_module(f"{root}.{current}")
     assert getattr(old, symbol) is getattr(new, symbol)
+
+
+def test_block_and_mixer_imports_resolve_to_the_same_types():
+    from foreblocks.nn import transformer
+    from foreblocks.nn.transformer import blocks, sequence_mixers
+    from foreblocks.nn.transformer.blocks import specs
+    from foreblocks.nn.transformer.sequence_mixers import adapter
+
+    for name in ("GQA", "Mamba2", "Mamba3", "Raven", "DenseFFN", "MoE", "MHC"):
+        assert getattr(transformer, name) is getattr(blocks, name)
+        assert getattr(blocks, name) is getattr(specs, name)
+    assert sequence_mixers.SequenceMixerAdapter is adapter.SequenceMixerAdapter
+    assert transformer.SEQUENCE_MIXERS is sequence_mixers.SEQUENCE_MIXERS

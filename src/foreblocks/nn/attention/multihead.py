@@ -11,7 +11,6 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from foreblocks.nn.attention.cache.compaction import AttentionMatchingCompactor
 from foreblocks.nn.attention.cache.decode_stream import (
     paged_stream_decode_standard,
 )
@@ -20,10 +19,13 @@ from foreblocks.nn.attention.cache.kv import (
 )
 from foreblocks.nn.attention.cache.runtime import _AttentionCache
 from foreblocks.nn.attention.cache.selection import AttentionCacheSelector
-from foreblocks.nn.attention.config import AttentionConfig, resolve_kv_heads
-from foreblocks.nn.attention.construction import PROJECTED_VARIANTS, initialize_modules
+from foreblocks.nn.attention.config import AttentionConfig
+from foreblocks.nn.attention.construction import (
+    configure_attention,
+    initialize_modules,
+    print_config,
+)
 from foreblocks.nn.attention.execution.backends import (
-    ATTENTION_BACKENDS,
     _get_available_backends,
 )
 from foreblocks.nn.attention.execution.dispatch import AttentionKernelDispatcher
@@ -40,7 +42,11 @@ from foreblocks.nn.attention.variants.base import (
     AttentionOwner,
     MultiAttentionOwner,
 )
-from foreblocks.nn.attention.variants.registry import ATTENTION_VARIANTS
+from foreblocks.nn.attention.variants.registry import (
+    ATTENTION_VARIANTS,
+    BACKEND_DISCOVERY_VARIANTS,
+    PROJECTED_VARIANTS,
+)
 from foreblocks.nn.attention.variants.standard import StandardAttentionImpl
 from foreblocks.ops.attention import (
     triton_paged_decode,
@@ -53,31 +59,18 @@ from foreblocks.ops.attention import (
 class MultiAttention(
     _AttentionFeatures, _AttentionPositions, _AttentionCache, nn.Module
 ):
+    last_attn_weights: torch.Tensor | None
+
     # --------------------------------------------------------------------- #
     # Init
     # --------------------------------------------------------------------- #
     def __init__(self, config: AttentionConfig):
         super().__init__()
 
-        shape = config.shape
         cache = config.cache
         variant = config.variant
         features = config.features
-        # Basic dims
-        if shape.n_heads <= 0 or shape.d_model % shape.n_heads:
-            raise ValueError("n_heads must be positive and divide d_model")
-        self.d_model = shape.d_model
-        self.n_heads = shape.n_heads
-        self.head_dim = shape.d_model // shape.n_heads
-        self.attention_type = variant.name
-        self.output_attentions = False
-        self.last_attn_weights: torch.Tensor | None = None
-        self.attn_implementation = str(variant.backend).lower()
-        ATTENTION_BACKENDS.validate(self.attn_implementation)
-        self.cross_attention = shape.cross_attention
-
-        self._configure_kv(config)
-        self._configure_variant(config)
+        configure_attention(self, config)
         self._init_attention_features(features)
         initialize_modules(self, config)
         self._cache_prepared_keys = self.use_sype
@@ -91,16 +84,7 @@ class MultiAttention(
         # Backends
         self.backends = (
             _get_available_backends()
-            if variant.name
-            in [
-                "standard",
-                "prob_sparse",
-                "softpick",
-                "sliding_window",
-                "dilated_sliding_window",
-                "dilated_window",
-                "nsa",
-            ]
+            if variant.name in BACKEND_DISCOVERY_VARIANTS
             else {}
         )
 
@@ -117,121 +101,7 @@ class MultiAttention(
         self._init_gated_attention(features)
 
         if features.verbose_init:
-            self._print_config()
-
-    def _configure_kv(self, config: AttentionConfig) -> None:
-        shape, cache = config.shape, config.cache
-        # GQA/MQA
-        self.n_kv_heads, self.n_rep = resolve_kv_heads(
-            shape.n_heads, shape.n_kv_heads
-        )
-        self.kv_dim = self.n_kv_heads * self.head_dim
-        self.use_mla = bool(cache.use_mla)
-        default_latent = max(32, self.kv_dim // 4)
-        self.kv_latent_dim = (
-            int(cache.kv_latent_dim)
-            if cache.kv_latent_dim is not None
-            else int(default_latent)
-        )
-        self.use_attention_matching_compaction = bool(cache.attention_matching)
-        if self.use_attention_matching_compaction and self.use_mla:
-            raise ValueError(
-                "attention-matching KV compaction currently requires use_mla=False"
-            )
-        self.attention_matching_keep_ratio = float(cache.matching_keep_ratio)
-        self.attention_matching_trigger_len = int(cache.matching_trigger_len)
-        self.attention_matching_min_keep = int(cache.matching_min_keep)
-        self.attention_matching_query_budget = int(cache.matching_query_budget)
-        self.attention_matching_force_single_step = bool(
-            cache.matching_force_single_step
-        )
-        if not (0.0 < self.attention_matching_keep_ratio <= 1.0):
-            raise ValueError("attention_matching_keep_ratio must be in (0, 1]")
-        if self.attention_matching_min_keep <= 0:
-            raise ValueError("attention_matching_min_keep must be > 0")
-        if self.attention_matching_query_budget <= 0:
-            raise ValueError("attention_matching_query_budget must be > 0")
-        self.attention_matching_compactor = (
-            AttentionMatchingCompactor(
-                keep_ratio=self.attention_matching_keep_ratio,
-                trigger_len=self.attention_matching_trigger_len,
-                min_keep=self.attention_matching_min_keep,
-                query_budget=self.attention_matching_query_budget,
-                force_single_step=self.attention_matching_force_single_step,
-            )
-            if self.use_attention_matching_compaction
-            else None
-        )
-
-    def _configure_variant(self, config: AttentionConfig) -> None:
-        variant, cache = config.variant, config.cache
-        # Attention hyper-parameters
-        self.dropout_p = config.shape.dropout
-        self.scale = self.head_dim**-0.5
-        self.prob_sparse_factor = variant.probability_factor
-        self.window_size = variant.window_size
-        self.chunk_size = variant.chunk_size
-        self.attention_dilation = int(variant.dilation)
-        self.dilated_window_size = (
-            int(variant.dilated_window_size)
-            if variant.dilated_window_size is not None
-            else int(variant.window_size) * max(1, self.attention_dilation)
-        )
-        self.use_flash_sliding = variant.use_flash_sliding
-
-        self.softpick_chunk_size = variant.softpick_chunk_size
-        self.nsa_block_size = (
-            int(variant.nsa_block_size)
-            if variant.nsa_block_size is not None
-            else int(cache.block_size)
-        )
-        self.nsa_topk_ratio = (
-            float(variant.nsa_topk_ratio)
-            if variant.nsa_topk_ratio is not None
-            else float(variant.probability_factor)
-        )
-        self.moba_block_size = (
-            int(variant.moba_block_size)
-            if variant.moba_block_size is not None
-            else int(variant.chunk_size)
-        )
-        self.moba_topk = int(variant.moba_topk)
-        if self.moba_block_size <= 0:
-            raise ValueError("moba_block_size must be > 0")
-        if self.moba_topk <= 0:
-            raise ValueError("moba_topk must be > 0")
-        if self.attention_dilation <= 0:
-            raise ValueError("attention_dilation must be > 0")
-        if self.dilated_window_size <= 0:
-            raise ValueError("dilated_window_size must be > 0")
-
-    def _print_config(self) -> None:
-        gqa_info = (
-            f"GQA({self.n_heads}q/{self.n_kv_heads}kv)" if self.n_rep > 1 else "MHA"
-        )
-        sota_features = []
-        if self.logit_softcap is not None:
-            sota_features.append(f"softcap={self.logit_softcap}")
-        if self.use_learned_temp:
-            sota_features.append("learned_temp")
-        if self.use_subquery_norm:
-            sota_features.append(f"subquery_norm({self.subquery_norm_mode})")
-        if self.use_multiscale_mask:
-            sota_features.append(f"multiscale(w={self.multiscale_window_ratio:.2f})")
-        if self.use_normalized_attn_out:
-            sota_features.append(f"norm_attn({self.norm_attn_type})")
-        if self.use_head_importance:
-            sota_features.append(f"head_pruning(s={self.head_importance_sparsity:.2f})")
-        sota_str = ", ".join(sota_features) if sota_features else "none"
-        print(
-            f"[MultiAttention] {gqa_info}, type={self.attention_type}, "
-            f"backends={self.backends}, rotary={self.use_rotary}, "
-            f"paged_cache={self.use_paged_cache}, "
-            f"mla={self.use_mla}(latent={self.kv_latent_dim}), "
-            f"attn_match_compact={self.use_attention_matching_compaction}, "
-            f"qk_norm={self.qk_norm}({self.qk_norm_type}), "
-            f"sota=[{sota_str}]"
-        )
+            print_config(self)
 
     def _create_impl(self) -> AttentionImpl:
         return ATTENTION_VARIANTS.create(self.attention_type, self.context)
