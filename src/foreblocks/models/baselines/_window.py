@@ -4,10 +4,13 @@ import torch
 from torch import nn
 
 
-def standardize(x):
-    var, mean = torch.var_mean(x, dim=1, correction=0, keepdim=True)
-    scale = (var + 1e-5).sqrt()
-    return (x - mean) / scale, mean, scale
+def standardize(x, *, detach_scale=True):
+    mean = x.mean(dim=1, keepdim=True).detach()
+    centered = x - mean
+    scale = (centered.var(dim=1, correction=0, keepdim=True) + 1e-5).sqrt()
+    if detach_scale:
+        scale = scale.detach()
+    return centered / scale, mean, scale
 
 
 class WindowModel(nn.Module):
@@ -20,11 +23,14 @@ class WindowModel(nn.Module):
         self.pred_len = pred_len
         self.in_channels = in_channels
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def _validate(self, x: torch.Tensor) -> None:
         if x.ndim != 3 or x.shape[1:] != (self.input_len, self.in_channels):
             raise ValueError(
                 f"Expected [batch, {self.input_len}, {self.in_channels}], got {tuple(x.shape)}"
             )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        self._validate(x)
         if not self.normalize:
             return self.forecast(x)
         z, mean, scale = standardize(x)

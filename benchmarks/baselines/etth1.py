@@ -110,6 +110,8 @@ def main():
             baselines.Informer,
             baselines.ETSformer,
             baselines.PatchTST,
+            baselines.PAttn,
+            baselines.TimeFilter,
             baselines.ITransformer,
             baselines.TiDE,
             baselines.TimeMixer,
@@ -206,10 +208,13 @@ def main():
             optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
             for idx in batches:
                 optimizer.zero_grad(set_to_none=True)
-                pred = model(x[idx])
+                if isinstance(model, baselines.TimeFilter):
+                    pred, aux = model(x[idx], return_aux=True)
+                else:
+                    pred, aux = model(x[idx]), 0.0
                 if pred.shape != y[idx].shape:
                     raise ValueError(f"{name} returned {pred.shape}")
-                mse_loss(pred, y[idx]).backward()
+                (mse_loss(pred, y[idx]) + 0.05 * aux).backward()
                 optimizer.step()
             report(name, seed, model.eval(), start)
 

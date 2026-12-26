@@ -18,6 +18,8 @@ OVERLAP = (
     "iTransformer",
     "Nonstationary_Transformer",
     "PatchTST",
+    "PAttn",
+    "TimeFilter",
     "TemporalFusionTransformer",
     "TiDE",
     "TimeMixer",
@@ -26,7 +28,7 @@ OVERLAP = (
     "TSMixer",
     "SegRNN",
 )
-EXTRA = ("FreTS", "LightTS", "PAttn", "Transformer", "MultiPatchFormer")
+EXTRA = ("FreTS", "LightTS", "Transformer", "MultiPatchFormer")
 
 
 def config(horizon):
@@ -54,6 +56,9 @@ def config(horizon):
         features="M",
         use_norm=True,
         patch_len=16,
+        alpha=0.1,
+        top_p=0.5,
+        pos=True,
         seg_len=8,
         p_hidden_dims=[32, 32],
         p_hidden_layers=2,

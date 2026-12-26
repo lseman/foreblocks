@@ -13,7 +13,7 @@ from tslib import Reference
 
 from foreblocks.models import baselines
 
-AUTHORS = ("TimeXer", "Informer", "ETSformer", "CrossFormer")
+AUTHORS = ("TimeFilter", "TimeXer", "Informer", "ETSformer", "CrossFormer")
 THUML = (
     "TimeXer",
     "TemporalFusionTransformer",
@@ -21,6 +21,8 @@ THUML = (
     "Autoformer",
     "FEDformer",
     "PatchTST",
+    "PAttn",
+    "TimeFilter",
     "ITransformer",
     "TimeMixer",
     "TimesNet",
@@ -30,6 +32,19 @@ THUML = (
 def original(name, cfg):
     # The official projects use overlapping top-level package names.
     # Import only one author's project per Python process.
+    if name == "TimeFilter":
+        from models.TimeFilter import Model
+
+        return Model(
+            SimpleNamespace(
+                **vars(cfg),
+                task_name="long_term_forecast",
+                c_out=cfg.enc_in,
+                pos=True,
+                alpha=0.1,
+                top_p=0.5,
+            )
+        )
     if name == "Informer":
         from models.model import Informer
 
@@ -121,6 +136,12 @@ def verify(name, horizon, tslib, features="M"):
     torch.manual_seed(21)
     if tslib:
         expected = ref(x)
+    elif name == "TimeFilter":
+        # Exercise noisy gating and the auxiliary training objective in the authors' model.
+        model.train()
+        ours.train()
+        expected, expected_aux = model(x, ours.relations.float(), is_training=True)
+        kwargs = dict(return_aux=True)
     elif name == "CrossFormer":
         expected = model(x)
     elif name == "Informer":
@@ -133,6 +154,11 @@ def verify(name, horizon, tslib, features="M"):
     # Replay the query sampling used in ProbSparse attention.
     torch.manual_seed(21)
     actual = ours(x, **kwargs)
+    if name == "TimeFilter" and not tslib:
+        actual, aux = actual
+        torch.testing.assert_close(aux, expected_aux, atol=1e-5, rtol=1e-5)
+        (0.05 * aux).backward(retain_graph=True)
+        (0.05 * expected_aux).backward(retain_graph=True)
     torch.testing.assert_close(actual, expected, atol=1e-5, rtol=1e-5)
     probe = torch.randn_like(actual) / actual.numel()
     expected.backward(probe)

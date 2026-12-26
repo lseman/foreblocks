@@ -3,6 +3,8 @@
 MIT License
 
 Copyright (c) 2021 THUML @ Tsinghua University
+Copyright (c) 2024 Xu-Yang Chen
+Copyright (c) 2024 luodhhh
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -40,12 +42,13 @@ from .nonstationary import (
     NonStationaryWrapper,
 )
 from .oryx import OryxMixerBlock, OryxTransformer
-from .patch import PatchTST
+from .patch import PatchTST, PAttn
 from .segrnn import SegRNN
 from .softs import SOFTS
 from .statistical import ETS, SeasonalNaive
 from .tft import TemporalFusionTransformer
 from .tide import TiDE
+from .timefilter import TimeFilter
 from .timemixer import TimeMixer
 from .timesnet import TimesNet
 from .timexer import TimeXer
@@ -73,6 +76,8 @@ __all__ = [
     "NonStationaryWrapper",
     "OryxMixerBlock",
     "OryxTransformer",
+    "PAttn",
+    "TimeFilter",
     "PatchTST",
     "TemporalFusionTransformer",
     "TimesNet",

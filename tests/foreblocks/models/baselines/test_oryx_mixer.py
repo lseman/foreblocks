@@ -62,3 +62,22 @@ class TestOryxMixer(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_shared_projection_gradients_and_cached_convolution():
+    torch.manual_seed(37)
+    block = OryxMixerBlock(d_model=16, n_heads=4, dropout=0.0).eval()
+    x = torch.randn(2, 9, 16)
+    for mode in ("attention", "gdn"):
+        block.zero_grad(set_to_none=True)
+        full, _ = block(x, mode=mode)
+        full.square().mean().backward()
+        for projection in (block.shared_k_proj, block.shared_v_proj):
+            assert projection.weight.grad.abs().sum() > 0
+        with torch.no_grad():
+            state = {}
+            parts = []
+            for chunk in x.split([4, 1, 4], dim=1):
+                out, state = block(chunk, mode=mode, layer_state=state)
+                parts.append(out)
+            torch.testing.assert_close(torch.cat(parts, 1), full, atol=1e-5, rtol=1e-5)

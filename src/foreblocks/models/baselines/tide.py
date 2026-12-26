@@ -1,121 +1,92 @@
-"""Forecasting components adapted from THUML models/TiDE.py. See package license."""
+"""TiDE dense encoder and temporal decoder for continuous time covariates.
+
+Based on Das et al. (arXiv 2304.08424) and google-research/tide.
+"""
 
 import torch
-import torch.nn as nn
+from torch import nn
 
 from .base import TIME_FEATURES, Forecast
 
 
-class ResBlock(nn.Module):
-    def __init__(self, input_dim, hidden_dim, output_dim, dropout=0.1, bias=True):
+class _Residual(nn.Module):
+    def __init__(self, inputs, hidden, outputs, dropout):
         super().__init__()
-        self.fc1 = nn.Linear(input_dim, hidden_dim, bias=bias)
-        self.fc2 = nn.Linear(hidden_dim, output_dim, bias=bias)
-        self.fc3 = nn.Linear(input_dim, output_dim, bias=bias)
-        self.dropout = nn.Dropout(dropout)
-        self.relu = nn.ReLU()
-        self.ln = nn.LayerNorm(output_dim)
+        self.main = nn.Sequential(
+            nn.Linear(inputs, hidden),
+            nn.ReLU(),
+            nn.Linear(hidden, outputs),
+            nn.Dropout(dropout),
+        )
+        self.skip = nn.Linear(inputs, outputs)
 
     def forward(self, x):
-        out = self.fc1(x)
-        out = self.relu(out)
-        out = self.fc2(out)
-        out = self.dropout(out)
-        out = out + self.fc3(x)
-        out = self.ln(out)
-        return out
+        return self.main(x) + self.skip(x)
 
 
 class TiDE(Forecast):
+    """Use channel order as series identity. Set use_norm for affine reversible scaling."""
+
     accepts_past = accepts_future = True
 
-    def _build(self, configs, bias=True, feature_encode_dim=2):
-        self.configs = configs
-        self.seq_len = configs.seq_len
-        self.label_len = configs.label_len
-        self.pred_len = configs.pred_len
-        self.hidden_dim = configs.d_model
-        self.res_hidden = configs.d_model
-        self.encoder_num = configs.e_layers
-        self.decoder_num = configs.d_layers
-        self.freq = configs.freq
-        self.feature_encode_dim = feature_encode_dim
-        self.decode_dim = configs.c_out
-        self.temporalDecoderHidden = configs.d_ff
-        dropout = configs.dropout
-        self.feature_dim = TIME_FEATURES[self.freq]
-        flatten_dim = (
-            self.seq_len + (self.seq_len + self.pred_len) * self.feature_encode_dim
+    def _build(self, cfg):
+        self.feature_dim = TIME_FEATURES[cfg.freq]
+        self.series = nn.Embedding(cfg.enc_in, 16)
+        self.time_encoder = _Residual(self.feature_dim, 64, 4, cfg.dropout)
+        width = cfg.d_model
+        inputs = (
+            cfg.seq_len + 4 * (cfg.seq_len + cfg.pred_len) + self.series.embedding_dim
         )
-        self.feature_encoder = ResBlock(
-            self.feature_dim, self.res_hidden, self.feature_encode_dim, dropout, bias
+        self.encoder = nn.Sequential(
+            *[
+                _Residual(inputs if i == 0 else width, width, width, cfg.dropout)
+                for i in range(cfg.e_layers)
+            ]
         )
-
-        def hidden_blocks(count):
-            def block():
-                return ResBlock(
-                    self.hidden_dim, self.res_hidden, self.hidden_dim, dropout, bias
+        self.decoder = nn.Sequential(
+            *[
+                _Residual(
+                    width,
+                    width,
+                    4 * cfg.pred_len if i == cfg.d_layers - 1 else width,
+                    cfg.dropout,
                 )
-
-            return [block() for _ in range(count)]
-
-        self.encoders = nn.Sequential(
-            ResBlock(flatten_dim, self.res_hidden, self.hidden_dim, dropout, bias),
-            *hidden_blocks(self.encoder_num - 1),
+                for i in range(cfg.d_layers)
+            ]
         )
-        self.decoders = nn.Sequential(
-            *hidden_blocks(self.decoder_num - 1),
-            ResBlock(
-                self.hidden_dim,
-                self.res_hidden,
-                self.decode_dim * self.pred_len,
-                dropout,
-                bias,
-            ),
-        )
-        self.temporalDecoder = ResBlock(
-            self.decode_dim + self.feature_encode_dim,
-            self.temporalDecoderHidden,
-            1,
-            dropout,
-            bias,
-        )
-        # A LayerNorm over a scalar erases all input dependence.
-        self.temporalDecoder.ln = nn.Identity()
-        if self.decode_dim * self.pred_len == 1:
-            self.decoders[-1].ln = nn.Identity()
-        self.residual_proj = nn.Linear(self.seq_len, self.pred_len, bias=bias)
-
-    def _series(self, x_enc, feature):
-        means = x_enc.mean(1, keepdim=True).detach()
-        x_enc = x_enc - means
-        stdev = torch.sqrt(
-            torch.var(x_enc, dim=1, keepdim=True, unbiased=False) + 1e-05
-        )
-        x_enc = x_enc / stdev
-        hidden = self.encoders(
-            torch.cat([x_enc, feature.reshape(feature.shape[0], -1)], dim=-1)
-        )
-        decoded = self.decoders(hidden).reshape(
-            hidden.shape[0], self.pred_len, self.decode_dim
-        )
-        dec_out = self.temporalDecoder(
-            torch.cat([feature[:, self.seq_len :], decoded], dim=-1)
-        ).squeeze(-1) + self.residual_proj(x_enc)
-        return dec_out * stdev + means
+        self.temporal_decoder = _Residual(8, cfg.d_ff, 1, cfg.dropout)
+        self.linear = nn.Linear(cfg.seq_len, cfg.pred_len)
+        if cfg.use_norm:
+            self.affine_weight = nn.Parameter(torch.ones(cfg.enc_in))
+            self.affine_bias = nn.Parameter(torch.zeros(cfg.enc_in))
 
     def forecast(self, x_enc, x_mark_enc, x_dec, x_mark_dec):
-        batch, _, channels = x_enc.shape
+        cfg = self.config
+        b, _, c = x_enc.shape
+        if cfg.use_norm:
+            std, mean = torch.std_mean(x_enc, dim=1, correction=0, keepdim=True)
+            std = torch.where(std == 0, 1.0, std)
+            x_enc = (x_enc - mean) / std * self.affine_weight + self.affine_bias
         if x_mark_enc is None:
-            features = x_enc.new_zeros(
-                batch, self.seq_len + self.pred_len, self.feature_dim
-            )
+            features = x_enc.new_zeros(b, cfg.seq_len + cfg.pred_len, self.feature_dim)
         else:
-            features = torch.cat([x_mark_enc, x_mark_dec[:, -self.pred_len :]], dim=1)
-        encoded = self.feature_encoder(features).repeat_interleave(channels, dim=0)
-        flat = x_enc.transpose(1, 2).reshape(batch * channels, self.seq_len)
-        return (
-            self._series(flat, encoded)
-            .reshape(batch, channels, self.pred_len)
-            .transpose(1, 2)
+            features = torch.cat((x_mark_enc, x_mark_dec[:, -cfg.pred_len :]), dim=1)
+        # Encode common covariates once per window. Flatten past and future separately, feature first.
+        past, future = self.time_encoder(features).mT.split(
+            [cfg.seq_len, cfg.pred_len], dim=-1
         )
+        covariates = torch.cat((past.flatten(1), future.flatten(1)), dim=-1)
+        inputs = torch.cat(
+            (
+                x_enc.mT,
+                covariates[:, None].expand(-1, c, -1),
+                self.series.weight.expand(b, -1, -1),
+            ),
+            dim=-1,
+        )
+        decoded = self.decoder(self.encoder(inputs)).reshape(b, c, 4, cfg.pred_len)
+        temporal = torch.cat((decoded, future[:, None].expand(-1, c, -1, -1)), dim=2)
+        y = (self.temporal_decoder(temporal.mT).squeeze(-1) + self.linear(x_enc.mT)).mT
+        if cfg.use_norm:
+            y = (y - self.affine_bias) / (self.affine_weight + 1e-7) * std + mean
+        return y

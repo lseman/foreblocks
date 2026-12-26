@@ -1,6 +1,6 @@
 # Forecasting with the paper architectures
 
-The 13 fixed-window models below use a shared ForecastConfig. Import them
+The 15 fixed-window models below use a shared ForecastConfig. Import them
 directly from baselines. The earlier simplified constructors and the paper
 namespace have been removed. Retrain old variants or load matching weights.
 
@@ -35,6 +35,8 @@ TimeXer and ITransformer can consume arbitrary additional history tokens.
 | FEDformer | Learned Fourier mixing and frequency-domain cross-attention | Past and future |
 | ITransformer | Inverted variable tokens and per-variable horizon projection | Past |
 | NonStationaryTransformer | Learned scale and shift for de-stationary attention | Past and future |
+| PAttn | Independent patches, one attention layer without positional embeddings and a flat head | None |
+| TimeFilter | Non-overlapping patches, adaptive graph filtering and expert routing | None |
 | PatchTST | Channel-independent patches, encoder and flattened head | None |
 | TemporalFusionTransformer | Variable selection, recurrent history and future encoders, shared-value attention and gating | Past and future |
 | TiDE | Dense residual encoder, temporal covariate decoder and linear skip | Past and future |
@@ -49,14 +51,18 @@ a quantile loss. The reference comparison uses point predictions.
 ## Reference scope
 
 The package adapts the MIT-licensed [THUML forecasting code](https://github.com/thuml/Time-Series-Library/tree/4e938a1767106324dd753b2a44832bf870a0252e/models).
-The four priority paths were also checked directly against the authors' repositories.
+Five architectures were also checked directly against the authors' repositories.
 
 - [TimeXer](https://github.com/thuml/TimeXer/tree/76011909357972bd55a27adba2e1be994d81b327) was checked for both multivariate and last-target prediction. Use a context divisible by patch length to reproduce the reference. For other lengths the local patches align with the latest observation.
 - [Informer](https://github.com/zhouhaoyi/Informer2020/tree/29f2a739226a509202a092b464163da81fa74960) uses full decoder cross-attention by default. ProbSparse query sampling also occurs during evaluation. Reset the Torch seed to replay it.
 - [Crossformer](https://github.com/Thinklab-SJTU/Crossformer/tree/c10c8eadb153d1dd9798250967747ca3ebb81383) uses a learned segment projection, left replication for incomplete windows and a two-segment merge in this configuration.
 - [ETSformer](https://github.com/salesforce/ETSformer/tree/082555c3638d80dcc7655fc5f316b5a18fd93867) uses a causal width-three convolution. Its FFT convolution uses power-of-two padding to avoid a SciPy dependency.
 
-TiDE omits scalar output normalization, consistent with the
+TiDE uses the channel index as series identity, four decoder features per step
+and separate feature-major history and future vectors. Keep the series order
+fixed. Set `use_norm=False` to disable reversible affine scaling. This path
+supports continuous calendar features. It omits scalar output normalization,
+consistent with the
 [Google implementation's default](https://github.com/google-research/google-research/blob/master/tide/models.py).
 Normalizing a single scalar removes the decoder signal.
 
@@ -75,6 +81,7 @@ Install its dependencies separately. From the Foreblocks root run the
 following commands with paths to the corresponding repositories.
 
 ```sh
+PYTHONPATH=src:/path/to/TimeFilter python benchmarks/baselines/verify_paper.py TimeFilter
 PYTHONPATH=src:/path/to/TimeXer python benchmarks/baselines/verify_paper.py TimeXer
 PYTHONPATH=src:/path/to/Informer2020 python benchmarks/baselines/verify_paper.py Informer
 PYTHONPATH=src:/path/to/Crossformer python benchmarks/baselines/verify_paper.py CrossFormer
@@ -85,11 +92,34 @@ PYTHONPATH=src:/path/to/Time-Series-Library python benchmarks/baselines/verify_p
 [The checker](verify_paper.py) copies weights, replays attention sampling,
 compares predictions, then backpropagates a shared random probe through
 both models and compares parameter gradients. Absolute and relative tolerances
-are 1e-5. All 28 comparisons passed on CPU for horizons 24 and 96. The authors'
+are 1e-5. All 34 comparisons passed on CPU for horizons 24 and 96. The authors'
 cases use two layers, and the THUML cases use one. See the [previous audit](tslib.md)
 for DLinear and SegRNN checks.
 
+[TimeFilter](https://github.com/TROUBADOUR000/TimeFilter/tree/dffde87e4fff0fdeeebbacde03dc1e432e15b3a1)
+is checked in evaluation mode against THUML and in training mode against
+the authors, including their noisy routing and loss. Choose a patch length
+that divides the input length. The graph size grows quadratically with the
+total number of patches across all channels. Train the router with the
+auxiliary loss, as in the ETTh1 runner.
+
+```python
+from foreblocks.models.baselines import TimeFilter
+
+model = TimeFilter(cfg)
+history = torch.randn(2, 96, 7)
+target = torch.randn(2, 24, 7)
+prediction, routing_loss = model(history, return_aux=True)
+loss = torch.nn.functional.mse_loss(prediction, target) + 0.05 * routing_loss
+```
+
+[PAttn](https://arxiv.org/abs/2406.16964) always uses a single encoder layer.
+It shares the attention implementation with PatchTST.
+
 ## ETTh1 pilot
+
+The original TiDE row predates the series embedding. See [current results](audited.csv)
+for TiDE, PAttn and TimeFilter. Use revision `c011c98` to reproduce the earlier pilot.
 
 [Per-seed scores](paper.csv) use the [extended benchmark split](README.md)
 with 96 hours of history, a 96-hour horizon, all seven channels and no

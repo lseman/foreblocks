@@ -164,7 +164,7 @@ def test_tft_uses_static_and_known_inputs():
 def test_tide_decoder_receives_gradients_even_with_one_target():
     model = baselines.TiDE(replace(CONFIG, enc_in=1, pred_len=1))
     model(torch.randn(4, 36, 1)).sum().backward()
-    assert model.temporalDecoder.fc3.weight.grad.abs().sum() > 0
+    assert model.temporal_decoder.skip.weight.grad.abs().sum() > 0
 
 
 def test_tft_direct_quantile_head():
@@ -180,3 +180,19 @@ def test_tft_direct_quantile_head():
     )
     with pytest.raises(ValueError, match="quantiles"):
         baselines.TemporalFusionTransformer(CONFIG, quantiles=(0.8, 0.1))
+
+
+def test_wrapper_registers_factors_before_training():
+    class Head(torch.nn.Module):
+        def forward(self, x, *, tau, delta):
+            assert delta.shape == x.shape[:2]
+            return (x * tau.unsqueeze(-1) + delta.unsqueeze(-1))[:, -CONFIG.pred_len :]
+
+    model = baselines.NonStationaryWrapper(Head(), CONFIG)
+    params = list(model.parameters())
+    x = torch.randn(2, 36, 3)
+    model(x).square().mean().backward()
+    assert len(params) == len(list(model.parameters()))
+    assert all(p.grad is not None and p.grad.isfinite().all() for p in params)
+    with pytest.raises(TypeError, match="tau"):
+        baselines.NonStationaryWrapper(torch.nn.Identity(), CONFIG)(x)

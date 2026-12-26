@@ -204,7 +204,7 @@ See [Preprocessor Guide](docs/preprocessor.md) for more details.
 
 ## Paper forecasting baselines
 
-Use `from foreblocks.models.baselines import ForecastConfig, TimeXer` for 13 fixed-window
+Use `from foreblocks.models.baselines import ForecastConfig, TimeXer` for 15 fixed-window
 forecasters, including TimeXer, Informer, ETSformer and CrossFormer.
 The [baseline guide](benchmarks/baselines/paper.md) covers input shapes,
 reference checkpoints and reproducible forecast comparisons.

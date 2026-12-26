@@ -63,3 +63,60 @@ Both datasets come from the same domain and frequency. These fixed-budget
 runs are exploratory. Broader claims require fresh domains, multiple
 frequencies and validation-only tuning. See [TFB](https://arxiv.org/abs/2403.20150)
 and [GIFT-Eval](https://arxiv.org/abs/2410.10393) for evaluation designs.
+
+## Architecture audit
+
+The [shared configuration guide](paper.md) covers 15 models. The [THUML
+checks](tslib.md) also cover DLinear and SegRNN. The following checks use
+the authors' code. Run each command in a separate process from the repository
+root with the trusted checkout in the indicated location.
+
+| Source and revision | Scope of comparison |
+| --- | --- |
+| [N-BEATS](https://github.com/ServiceNow/N-BEATS/tree/c746a4f13ffc957487e0c3279b182c3030836053) | Generic identity basis, reversed residuals and shared interpretable blocks. Forecasts and input gradients at 7 and 24 steps. |
+| [N-BEATSx](https://github.com/cchallu/nbeatsx/tree/fe116d21785fca55670d258756e7c35fcb613eca) | Linear and residual TCN bases with complete histories and temporal covariates. Static features, masks and feature filtering are outside this implementation. |
+| [ModernTCN](https://github.com/luodhhh/ModernTCN/tree/56a9a2c018385cd5acef015378cae7f084d1b11c) | Single-stage forecasting, with and without the small convolution branch. Training and evaluation forecasts and gradients at 24 and 96 steps. |
+| [SOFTS](https://github.com/Secilia-Cxy/SOFTS/tree/f5d35fd7c3e716b6383ce6d3cc42c131e32c3c44) | Stochastic pooling in training and weighted pooling in evaluation. Forecasts and parameter gradients with and without normalization. Upstream in-place division limits input-gradient comparison to unnormalized inputs. |
+| [Google Research](https://github.com/google-research/google-research/tree/b58316bfe718ba898b4a6f332624186b17140061) | TSMixer basic with joint LayerNorm and TiDE with continuous features and scaling on or off. Forecasts and input gradients at 24 and 96 steps. The checker used tensorflow-cpu 2.19.1 and tf-keras 2.19.0. |
+
+```sh
+PYTHONPATH=src:/path/to/N-BEATS python benchmarks/baselines/verify_other.py NBEATS
+PYTHONPATH=src:/path/to/nbeatsx python benchmarks/baselines/verify_other.py NBEATSx
+PYTHONPATH=src:/path/to/ModernTCN/ModernTCN-Long-term-forecasting python benchmarks/baselines/verify_other.py modern
+PYTHONPATH=src:/path/to/SOFTS python benchmarks/baselines/verify_other.py softs
+TF_USE_LEGACY_KERAS=1 PYTHONPATH=src:/path/to/google-research python benchmarks/baselines/verify_google.py
+```
+
+N-HiTS was checked against Nixtla's blocks using three interpolation methods
+and horizons 7, 24 and 96. SeasonalNaive and fixed-alpha ETS(A,N,N) have
+direct numerical tests. The pretrained models above delegate to their own
+libraries and were excluded from the shared-weight checks.
+
+[Oryx](https://arxiv.org/abs/2605.28769) is a sequence backbone. Local tests
+check shared projection gradients and cached decoding in attention and GDN
+modes. They do not establish full paper parity. NonStationaryWrapper is a
+utility for custom heads. Pass the head and ForecastConfig at construction.
+The head must consume tau and delta and preserve channel order.
+
+The corrected architectures change checkpoint layouts. Retrain or import
+matching reference weights. N-BEATS dropped the old theta size, weight-sharing
+and LayerNorm switches. ModernTCN and SOFTS use revised constructor options.
+
+## Updated ETTh1 pilot
+
+[Per-seed scores](audited.csv) use 96 input hours, 96 forecast hours, 100 Adam
+updates and seeds 0–2. Model sizes and dropout differ. This is a training
+smoke test with a fixed update budget.
+
+```sh
+PYTHONPATH=src python benchmarks/baselines/etth1.py /tmp/ETTh1.csv --steps 100 --models PAttn TimeFilter ModernTCN SOFTS NBEATS TiDE
+```
+
+| Model | Mean MSE | Mean MAE |
+| --- | ---: | ---: |
+| SOFTS | 0.4028 | 0.4173 |
+| PAttn | 0.4030 | 0.4079 |
+| TimeFilter | 0.4100 | 0.4152 |
+| TiDE | 0.4180 | 0.4219 |
+| ModernTCN | 0.4192 | 0.4191 |
+| NBEATS | 0.5028 | 0.4823 |

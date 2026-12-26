@@ -22,17 +22,17 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from foreblocks.nn.normalization import create_norm_layer
+from foreblocks.nn.attention.algorithms.linear.gated_delta import (
+    GatedDeltaNetBackend,
+)
 from foreblocks.nn.attention.config import (
     AttentionCacheConfig,
     AttentionConfig,
     AttentionShapeConfig,
     AttentionVariantConfig,
 )
-from foreblocks.nn.attention.algorithms.linear.gated_delta import (
-    GatedDeltaNetBackend,
-)
 from foreblocks.nn.attention.multihead import MultiAttention
+from foreblocks.nn.normalization import create_norm_layer
 
 
 class _CausalDepthwiseConv(nn.Module):
@@ -103,12 +103,9 @@ class OryxMixerBlock(nn.Module):
             AttentionConfig(
                 shape=AttentionShapeConfig(d_model, n_heads, dropout=dropout),
                 cache=AttentionCacheConfig(use_mla=False, use_paged_cache=False),
-                variant=AttentionVariantConfig(
-                    name=attention_type, use_swiglu=False
-                ),
+                variant=AttentionVariantConfig(name=attention_type, use_swiglu=False),
             )
         )
-        self._linear_mixer = None
         if self.linear_mode not in {"gdn", "gated_delta", "linear"}:
             raise ValueError(
                 f"Unknown linear_mode={linear_mode}. Use 'gdn' or 'linear'."
@@ -128,10 +125,9 @@ class OryxMixerBlock(nn.Module):
         self.shared_k_proj = nn.Linear(d_model, d_model, bias=False)
         self.shared_v_proj = nn.Linear(d_model, d_model, bias=False)
 
-        self.attn.k_proj = self.shared_k_proj
-        self.attn.v_proj = self.shared_v_proj
-        self.gdn.k_proj = self.shared_k_proj
-        self.gdn.v_proj = self.shared_v_proj
+        # Both paths receive the same projected, convolved keys and values.
+        self.attn.k_proj = self.gdn.k_proj = nn.Identity()
+        self.attn.v_proj = self.gdn.v_proj = nn.Identity()
 
         # Disable built-in output projections; use a shared final projection.
         self.attn.out_proj = nn.Identity()
@@ -152,11 +148,6 @@ class OryxMixerBlock(nn.Module):
         # GatedRMSNorm per Oryx paper: Y = GatedRMSNorm(O, G) W_O
         # (gating + RMSNorm fused, not applied separately)
         self.gate_norm = _GatedRMSNorm(d_model, eps=layer_norm_eps)
-        # Determine conv activation per linear mixer type (paper Appendix B):
-        #   GDN needs SiLU on K/V conv for modeling/retrieval performance
-        #   Mamba-2 removes activations after conv for Transformer consistency
-        self._conv_activation = "silu" if self.linear_mode == "gdn" else None
-
         # Disable GDN internal gate + norm — Oryx applies GatedRMSNorm externally.
         # This ensures both mixers share the same final processing path.
         self.gdn.h_rms = nn.Identity()
@@ -177,9 +168,21 @@ class OryxMixerBlock(nn.Module):
             raise ValueError(f"Expected x shape [B,T,C], got {tuple(x.shape)}")
 
         mode = str(mode).lower()
-        # Apply conv with activation per linear mixer type (paper Appendix B)
-        k = self.k_conv(x, activation=self._conv_activation)
-        v = self.v_conv(x, activation=self._conv_activation)
+        k = self.shared_k_proj(x)
+        v = self.shared_v_proj(x)
+        if key_padding_mask is not None:
+            padding = key_padding_mask[:, -x.size(1) :].unsqueeze(-1)
+            k = k.masked_fill(padding, 0)
+            v = v.masked_fill(padding, 0)
+        if self.use_short_conv and layer_state is not None and self.k_conv.pad:
+            # Preserve the projected history needed by the causal filters.
+            if "oryx_k" in layer_state:
+                k = torch.cat((layer_state["oryx_k"], k), 1)
+                v = torch.cat((layer_state["oryx_v"], v), 1)
+            layer_state["oryx_k"] = k[:, -self.k_conv.pad :].clone()
+            layer_state["oryx_v"] = v[:, -self.v_conv.pad :].clone()
+        k = self.k_conv(k)[:, -x.size(1) :]
+        v = self.v_conv(v)[:, -x.size(1) :]
 
         if mode == "attention":
             out, _, state = self.attn(
@@ -221,7 +224,7 @@ class OryxMixerBlock(nn.Module):
         else:
             out = self.gate_norm(out, torch.ones_like(out))
         out = self.out_proj(out)
-        return out, state
+        return out, state if state is not None else layer_state
 
 
 class OryxLayer(nn.Module):

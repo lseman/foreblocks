@@ -26,7 +26,7 @@ The [benchmark guide](README.md) describes the dataset and split.
 The [adapter](tslib.py) feeds 96 observations, a decoder prefix of 48 observed
 steps and a zero-filled forecast region. No future targets are passed.
 TFT gets zero calendar features and its historical placeholder is removed.
-The adapter also supports FreTS, PAttn, Transformer and MultiPatchFormer.
+The adapter also supports FreTS, TimeFilter, PAttn, Transformer and MultiPatchFormer.
 Use `--tslib` with the exact names in the adapter.
 
 The checker compares forecasts and input gradients using shared weights

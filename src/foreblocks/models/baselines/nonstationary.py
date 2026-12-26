@@ -1,15 +1,13 @@
 """Forecasting components adapted from THUML models/Nonstationary_Transformer.py. See package license."""
 
-import math
-
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
 
 from ._layers.attention import AttentionLayer, DSAttention
 from ._layers.embedding import DataEmbedding
 from ._layers.transformer import Decoder, DecoderLayer, Encoder, EncoderLayer
-from .base import Forecast
+from ._window import standardize
+from .base import Forecast, ForecastConfig
 
 
 class Projector(nn.Module):
@@ -23,11 +21,7 @@ class Projector(nn.Module):
     ):
         super().__init__()
         self.kernel_size = kernel_size
-        if seq_len is None:
-            # Generic wrappers may see different context lengths.
-            self._series_convs = nn.ModuleDict()
-        else:
-            self.series_conv = self._conv(seq_len)
+        self.series_conv = self._conv(seq_len)
         layers = [nn.Linear(2 * enc_in, hidden_dims[0]), nn.ReLU()]
         for i in range(hidden_layers - 1):
             layers += [nn.Linear(hidden_dims[i], hidden_dims[i + 1]), nn.ReLU()]
@@ -46,20 +40,38 @@ class Projector(nn.Module):
 
     def forward(self, x, stats):
         batch_size = x.shape[0]
-        if hasattr(self, "_series_convs"):
-            key = str(x.size(1))
-            if key not in self._series_convs:
-                self._series_convs[key] = self._conv(x.size(1)).to(x)
-            x = self._series_convs[key](x)
-        else:
-            x = self.series_conv(x)
+        x = self.series_conv(x)
         x = torch.cat([x, stats], dim=1)
         x = x.view(batch_size, -1)
         y = self.backbone(x)
         return y
 
 
-class NonStationaryTransformer(Forecast):
+class _Stationarization(Forecast):
+    def _build_projectors(self, configs):
+        self.tau_learner = Projector(
+            enc_in=configs.enc_in,
+            seq_len=configs.seq_len,
+            hidden_dims=configs.p_hidden_dims,
+            hidden_layers=configs.p_hidden_layers,
+            output_dim=1,
+        )
+        self.delta_learner = Projector(
+            enc_in=configs.enc_in,
+            seq_len=configs.seq_len,
+            hidden_dims=configs.p_hidden_dims,
+            hidden_layers=configs.p_hidden_layers,
+            output_dim=configs.seq_len,
+        )
+
+    def _stationarize(self, x):
+        normalized, mean, std = standardize(x)
+        tau = self.tau_learner(x.detach(), std).clamp(max=80.0).exp()
+        delta = self.delta_learner(x.detach(), mean)
+        return normalized, mean, std, tau, delta
+
+
+class NonStationaryTransformer(_Stationarization):
     accepts_past = accepts_future = True
     decoder_input = True
 
@@ -136,34 +148,10 @@ class NonStationaryTransformer(Forecast):
             norm_layer=torch.nn.LayerNorm(configs.d_model),
             projection=nn.Linear(configs.d_model, configs.c_out, bias=True),
         )
-        self.tau_learner = Projector(
-            enc_in=configs.enc_in,
-            seq_len=configs.seq_len,
-            hidden_dims=configs.p_hidden_dims,
-            hidden_layers=configs.p_hidden_layers,
-            output_dim=1,
-        )
-        self.delta_learner = Projector(
-            enc_in=configs.enc_in,
-            seq_len=configs.seq_len,
-            hidden_dims=configs.p_hidden_dims,
-            hidden_layers=configs.p_hidden_layers,
-            output_dim=configs.seq_len,
-        )
+        self._build_projectors(configs)
 
     def forecast(self, x_enc, x_mark_enc, x_dec, x_mark_dec):
-        x_raw = x_enc.clone().detach()
-        mean_enc = x_enc.mean(1, keepdim=True).detach()
-        x_enc = x_enc - mean_enc
-        std_enc = torch.sqrt(
-            torch.var(x_enc, dim=1, keepdim=True, unbiased=False) + 1e-05
-        ).detach()
-        x_enc = x_enc / std_enc
-        tau = self.tau_learner(x_raw, std_enc)
-        threshold = 80.0
-        tau_clamped = torch.clamp(tau, max=threshold)
-        tau = tau_clamped.exp()
-        delta = self.delta_learner(x_raw, mean_enc)
+        x_enc, mean_enc, std_enc, tau, delta = self._stationarize(x_enc)
         x_dec_new = (
             torch.cat(
                 [
@@ -185,63 +173,21 @@ class NonStationaryTransformer(Forecast):
         return dec_out
 
 
-class NonStationaryWrapper(nn.Module):
-    @staticmethod
-    def _match_stats(stats: torch.Tensor, channels: int) -> torch.Tensor:
-        if stats.size(-1) == channels:
-            return stats
-        if channels == 1:
-            return stats.mean(dim=-1, keepdim=True)
-        if stats.size(-1) == 1:
-            return stats.expand(-1, -1, channels)
-        repeats = math.ceil(channels / stats.size(-1))
-        return stats.repeat(1, 1, repeats)[..., :channels]
+class NonStationaryWrapper(_Stationarization):
+    """Apply learned factors to a fixed-window head accepting tau and delta."""
 
-    def __init__(
-        self,
-        wrapped_head: nn.Module,
-        tau_threshold: float = 80.0,
-    ):
-        super().__init__()
+    def __init__(self, wrapped_head: nn.Module, config: ForecastConfig):
+        super().__init__(config)
         self.wrapped_head = wrapped_head
-        self.tau_threshold = tau_threshold
 
-        config = getattr(wrapped_head, "config", None)
-        channels = getattr(config, "enc_in", getattr(wrapped_head, "in_channels", 1))
-        self.tau_learner = Projector(channels, None, [256, 128], 2, 1)
-        self.delta_learner = Projector(channels, None, [256, 128], 2, 512)
+    def _build(self, configs):
+        self._build_projectors(configs)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        B, L_in, C_in = x.shape
-        raw = x
-
-        # ---- Stationarize ----
-        mean = x.mean(dim=1, keepdim=True).detach()  # [B, 1, C]
-        x_centered = x - mean
-        std = torch.sqrt(
-            torch.var(x_centered, dim=1, keepdim=True, unbiased=False) + 1e-5
-        ).detach()  # [B, 1, C]
-        x_norm = x_centered / std  # [B, L, C]
-
-        # ---- Learn factors ----
-        tau = self.tau_learner(raw, std)  # [B, 1]
-        tau = torch.clamp(tau, min=-self.tau_threshold, max=self.tau_threshold).exp()
-        delta = self.delta_learner(raw, mean)
-        if delta.size(1) != L_in:
-            delta = F.interpolate(
-                delta.unsqueeze(1),
-                size=L_in,
-                mode="linear",
-                align_corners=False,
-            ).squeeze(1)
-
-        # ---- Call wrapped head ----
-        try:
-            y = self.wrapped_head(x_norm, tau=tau, delta=delta)
-        except TypeError:
-            y = self.wrapped_head(x_norm)
-
-        # ---- Denormalize ----
-        out_std = self._match_stats(std, y.size(-1))
-        out_mean = self._match_stats(mean, y.size(-1))
-        return y * out_std + out_mean
+    def forecast(self, x_enc, x_mark_enc, x_dec, x_mark_dec):
+        x, mean, std, tau, delta = self._stationarize(x_enc)
+        y = self.wrapped_head(x, tau=tau, delta=delta)
+        if y.shape != (len(x), self.config.pred_len, self.config.enc_in):
+            raise ValueError(
+                "Expected head to preserve input channels and return the configured horizon"
+            )
+        return y * std + mean
