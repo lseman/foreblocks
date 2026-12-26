@@ -194,7 +194,7 @@ decay initialization, output gates and cross-attention in `gated_common.py`.
 When exposing a backend to transformer layers, register it in
 `transformer/attention_backends.py`. Choose wrapped or direct construction
 deliberately because wrapped weights have an extra `impl.` prefix.
-Run `tests/foreblocks/attention/test_linear_contracts.py` to check chunked
+Run `tests/foreblocks/nn/attention/test_linear_contracts.py` to check chunked
 execution, reset behavior and alias compatibility.
 
 **Variant implementations always end in `AttentionImpl`**:

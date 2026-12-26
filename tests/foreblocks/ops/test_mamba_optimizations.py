@@ -3,10 +3,10 @@
 Comprehensive Mamba2 optimization tests + benchmarks.
 
 Run:
-    python tests/test_mamba_optimizations.py                 # quick tests
-    python tests/test_mamba_optimizations.py --benchmark     # full benchmark
-    python tests/test_mamba_optimizations.py --correctness   # accuracy checks only
-    python tests/test_mamba_optimizations.py --profile       # profile forward + backward
+    python tests/foreblocks/ops/test_mamba_optimizations.py                 # quick tests
+    python tests/foreblocks/ops/test_mamba_optimizations.py --benchmark     # full benchmark
+    python tests/foreblocks/ops/test_mamba_optimizations.py --correctness   # accuracy checks only
+    python tests/foreblocks/ops/test_mamba_optimizations.py --profile       # profile forward + backward
 """
 
 from __future__ import annotations

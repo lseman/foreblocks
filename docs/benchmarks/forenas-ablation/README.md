@@ -292,19 +292,19 @@ The runner writes the SHA‑256 of the exact input file to each JSON record.
 | Solar | [solar_AL.txt.gz](https://raw.githubusercontent.com/laiguokun/multivariate-time-series-data/master/solar-energy/solar_AL.txt.gz) | 3.0 | 40 |
 
 ```sh
-PYTHON=.venv/bin/python bash scripts/run_forenas_ablation.sh /tmp/forenas-synthetic
-PYTHON=.venv/bin/python bash scripts/run_forenas_ablation.sh /tmp/forenas-etth1 \
+PYTHON=.venv/bin/python bash benchmarks/forenas/run_forenas_ablation.sh /tmp/forenas-synthetic
+PYTHON=.venv/bin/python bash benchmarks/forenas/run_forenas_ablation.sh /tmp/forenas-etth1 \
     --data /path/to/ETTh1.csv --dataset-name ETTh1 \
     --horizons 12 24 --origins 2 --seeds 17 29 --reference-epochs 4 --final-epochs 3 \
     --search-batches 24 --search-budget-seconds 2.5
 
-PYTHONPATH=src OMP_NUM_THREADS=2 MPLBACKEND=Agg .venv/bin/python scripts/benchmark_forenas.py \
+PYTHONPATH=src OMP_NUM_THREADS=2 MPLBACKEND=Agg .venv/bin/python benchmarks/forenas/benchmark_forenas.py \
     --method forenas --no-fair-weight-sampling --screening-refinement-batches 1 \
     --latency-weight 0 --memory-weight 0 --reference-genotypes 3 --reference-epochs 8 \
     --deployment-batches 1 8 16 --output /tmp/forenas-hardware.json
 
-.venv/bin/python scripts/summarize_forenas_ablation.py /tmp/forenas-synthetic
-.venv/bin/python scripts/summarize_forenas_ablation.py --by-horizon /tmp/forenas-etth1
-.venv/bin/python scripts/summarize_forenas_ablation.py --seed-effects /tmp/forenas-etth1
-.venv/bin/python scripts/summarize_forenas_ablation.py --hardware /tmp/forenas-hardware.json
+.venv/bin/python benchmarks/forenas/summarize_forenas_ablation.py /tmp/forenas-synthetic
+.venv/bin/python benchmarks/forenas/summarize_forenas_ablation.py --by-horizon /tmp/forenas-etth1
+.venv/bin/python benchmarks/forenas/summarize_forenas_ablation.py --seed-effects /tmp/forenas-etth1
+.venv/bin/python benchmarks/forenas/summarize_forenas_ablation.py --hardware /tmp/forenas-hardware.json
 ```

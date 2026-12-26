@@ -16,7 +16,11 @@ This page gives a quick path through the repository for contributors and power u
 | [`.github/scripts/compile_docs.py`](https://github.com/lseman/foreblocks/blob/main/.github/scripts/compile_docs.py) | Python compiler and navigation for the `/docs/` site |
 | `site/landing/` | Hand-authored source for the published site root (`site/` itself is otherwise CI-generated build output, gitignored) |
 | `docs/` | Markdown source for the versioned documentation site |
-| `examples/` | Notebooks and runnable examples |
+| `examples/` | Runnable demos and notebooks grouped by `data/`, `forecasting/`, `graph/` and `search/` |
+| `tests/` | Package tests under `foreblocks/`, `darts/` and `foretools/`. Research checks live under `experiments/reviewer/` within the test tree. |
+| `benchmarks/` | Repeatable performance comparisons, reference implementations and measured results by subsystem |
+| `experiments/reviewer/` | Research runners, protocol checks, summaries and manuscript assets. Run commands from the repository root. |
+| `scripts/` | Frontend build and version tools, plus DARTS diagnostics in `scripts/darts/` |
 | `apps/` | Frontends: `apps/studio/` (docs playground), `apps/webui/` (Studio node editor), `apps/mltracker-dashboard/` (MLTracker dashboard v2) |
 | `src/foreblocks/` | Main forecasting library |
 | `src/foretools/` | Companion tooling |
@@ -43,6 +47,18 @@ This page gives a quick path through the repository for contributors and power u
 | `foreblocks/processing/` | Preprocessing, filtering, imputation, and sequence construction (`TimeSeriesHandler`): `core/`, `filters/`, `auto_filter/`, `transforms/`, `tools/` |
 | `foreblocks/studio/` | Studio node/spec auto-discovery backend consumed by `apps/webui` |
 | `foreblocks/studio_server.py` | Local HTTP server for the built Studio frontend (`apps/webui/dist`) |
+
+## Following a transformer change
+
+| Task | Implementation | Tests |
+| --- | --- | --- |
+| Change options or validation | `nn/transformer/config/` | `tests/foreblocks/nn/transformer/test_transformer_configuration.py` |
+| Compose encoder or decoder layers | `nn/transformer/layers/` and `nn/transformer/runtime/` | `tests/foreblocks/nn/transformer/` |
+| Add an attention implementation | `nn/attention/variants/` and `nn/attention/algorithms/` | `tests/foreblocks/nn/attention/` |
+| Change a Mamba or Raven block | `nn/sequence/` | `tests/foreblocks/nn/sequence/` |
+| Change a tensor operation or kernel | `ops/` and `kernels/` | `tests/foreblocks/ops/` |
+
+Implementation paths start at `src/foreblocks/`. Put reusable model behavior there. Keep timing harnesses in `benchmarks/` and dataset-specific reproduction commands in `experiments/`.
 
 ## Package organization (tiered layout)
 
@@ -100,7 +116,7 @@ distribution (no entry in `pyproject.toml`, not importable as `foreblocks.*`):
 | Configuring runs | [`src/foreblocks/models/config.py`](https://github.com/lseman/foreblocks/blob/main/src/foreblocks/models/config.py) (`ModelConfig`), [`src/foreblocks/training/config.py`](https://github.com/lseman/foreblocks/blob/main/src/foreblocks/training/config.py) (`TrainingConfig`) |
 | Building dataloaders | [`src/foreblocks/data/dataset.py`](https://github.com/lseman/foreblocks/blob/main/src/foreblocks/data/dataset.py) |
 | Adding preprocessing logic | [`src/foreblocks/processing/`](https://github.com/lseman/foreblocks/tree/main/src/foreblocks/processing) |
-| Exploring transformer internals | [Stack and layer map](../../src/foreblocks/nn/transformer/README.md), [component validation](../../src/foreblocks/nn/transformer/validation.py), [attention configuration](../../src/foreblocks/nn/transformer/attention_config.py) |
+| Exploring transformer internals | [Stack and layer map](../../src/foreblocks/nn/transformer/README.md), [component validation](../../src/foreblocks/nn/transformer/config/validation.py), [attention configuration](../../src/foreblocks/nn/transformer/config/attention.py) |
 | Changing multi-head attention | [Attention map](../../src/foreblocks/nn/attention/README.md), [module construction](../../src/foreblocks/nn/attention/construction.py), [QKV pipeline](../../src/foreblocks/nn/attention/preparation/pipeline.py) |
 | Adding a linear attention backend | [Aliases and state keys](../../src/foreblocks/nn/attention/_linear_backends.py), [wrapper options](../../src/foreblocks/nn/attention/algorithms/linear/wrapper.py), [transformer registration](../../src/foreblocks/nn/transformer/attention_backends.py) |
 | Working on architecture search | [`src/darts/`](https://github.com/lseman/foreblocks/tree/main/src/darts) |

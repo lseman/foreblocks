@@ -205,6 +205,7 @@ SIDEBAR = [
         "text": "Contributing",
         "collapsed": True,
         "items": [
+            {"text": "Docstring Style", "link": "/contributing/docstring-style"},
             {"text": "Documentation Workflow", "link": "/contributing/docs-workflow"},
         ],
     },
@@ -1037,7 +1038,7 @@ def main() -> int:
     print(f"\n  {'╔' + sep + '╗'}")
     print(f"  {'║' + text(' foreBlocks ') + cyan(version) + ' ' + dim('— compile_docs.py').ljust(37) + '║'}")
     print(f"  {'╚' + sep + '╝'}\n")
-    print(f"  {violet('▸')} {text(f'Compiled {count} guides → ')}{cyan(str(args.output.relative_to(ROOT)))}\n")
+    print(f"  {violet('▸')} {text(f'Compiled {count} guides → ')}{cyan(os.path.relpath(args.output, ROOT))}\n")
 
     return 0
 

@@ -7,7 +7,7 @@ Each kernel is checked against an independent eager reference:
     for the non-interleaved case.
   - paged_decode (triton_paged_decode) vs the eager online-softmax decode
     (paged_stream_decode_standard), which is itself pinned to dense attention
-    in tests/test_kv_cache.py.
+    in tests/foreblocks/nn/attention/test_kv_cache.py.
 
 These require CUDA + a working Triton install and are skipped otherwise.
 """

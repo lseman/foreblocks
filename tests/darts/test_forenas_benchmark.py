@@ -1,7 +1,7 @@
 import torch
 
-from scripts.forenas_benchmark_data import rolling_origin_loaders
-from scripts.forenas_benchmark_hardware import fit_held_out_pool, pareto_indices
+from benchmarks.forenas.forenas_benchmark_data import rolling_origin_loaders
+from benchmarks.forenas.forenas_benchmark_hardware import fit_held_out_pool, pareto_indices
 
 
 def test_rolling_origin_windows_remain_inside_independently_scaled_segments():
