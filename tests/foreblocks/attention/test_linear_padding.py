@@ -123,7 +123,7 @@ def test_fully_padded_chunks_preserve_warm_state_and_future_outputs(backend, dev
     torch.testing.assert_close(actual, expected, atol=2e-5, rtol=2e-5)
 
 
-@pytest.mark.parametrize("backend", ["rda", "gla"])
+@pytest.mark.parametrize("backend", BACKENDS)
 @pytest.mark.parametrize("device", DEVICES)
 def test_rope_padding_uses_per_sequence_valid_positions(backend, device):
     torch.manual_seed(97)

@@ -189,3 +189,48 @@ def test_empty_delta_chunk_preserves_stream(device, backend, state_key, conv_key
         expected = model(x, x, x, is_causal=True, layer_state=prefix)[0]
         actual = model(x, x, x, is_causal=True, layer_state=resumed)[0]
     torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+@pytest.mark.parametrize("dtype", [torch.float64, torch.float32])
+def test_kimi_chunk_solve_matches_recurrence_with_resets(device, dtype):
+    from foreblocks.nn.attention.algorithms.linear.kimi import _kda_chunk_parallel
+
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("requires CUDA")
+    torch.manual_seed(342)
+    def rand(*shape):
+        return torch.rand(*shape, device=device, dtype=dtype)
+
+    length = 49
+    decay = rand(4, length, 5)
+    decay[:, 7, :] = 0
+    decay[:, 15:19, 0] = 1
+    decay[:, 26:, 3] = 0.001
+    args = [
+        rand(4, 5, 7),
+        F.normalize(rand(2, 2, length, 5), dim=-1),
+        F.normalize(rand(2, 2, length, 5), dim=-1),
+        rand(4, length, 7),
+        decay,
+        rand(4, length, 1),
+    ]
+    args = [x.requires_grad_() for x in args]
+    actual = torch.empty_like(args[3])
+    final = _kda_chunk_parallel(*args, actual, 64)
+    state, q, k, v, alpha, beta = args
+    outputs = []
+    for t in range(length):
+        y, state = _kda_seq_step(
+            state, k.flatten(0, 1)[:, t], v[:, t], q.flatten(0, 1)[:, t],
+            alpha[:, t], beta[:, t],
+        )
+        outputs.append(y)
+    expected = torch.stack(outputs, 1)
+    weights = [torch.randn_like(x) for x in (actual, final)]
+    grads = torch.autograd.grad((actual, final), args, weights)
+    refs = torch.autograd.grad((expected, state), args, weights)
+    tol = 2e-5 if dtype == torch.float32 else 1e-10
+    torch.testing.assert_close(
+        (actual, final, *grads), (expected, state, *refs), atol=tol, rtol=tol
+    )

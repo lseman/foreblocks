@@ -144,51 +144,6 @@ if HAS_TRITON_SOFTMAX:
                 mask=row_mask & mask,
             )
 
-    @triton.jit
-    def softmax_bwd_kernel_fused(
-        DY,
-        Y,
-        DX,
-        stride_dy_row,
-        stride_y_row,
-        stride_dx_row,
-        n_rows,
-        n_cols,
-        BLOCK_SIZE: tl.constexpr,
-        ROWS_PER_PROGRAM: tl.constexpr,
-    ):
-        row_block = tl.program_id(0)
-        row_start = row_block * ROWS_PER_PROGRAM
-        col = tl.arange(0, BLOCK_SIZE)
-        mask = col < n_cols
-
-        for row_offset in range(0, ROWS_PER_PROGRAM):
-            row_idx = row_start + row_offset
-            row_mask = row_idx < n_rows
-
-            dy = tl.load(
-                DY + row_idx * stride_dy_row + col,
-                mask=row_mask & mask,
-                other=0.0,
-            ).to(tl.float32)
-            y = tl.load(
-                Y + row_idx * stride_y_row + col,
-                mask=row_mask & mask,
-                other=0.0,
-            ).to(tl.float32)
-
-            dy_y = dy * y
-            sum_dy_y = tl.sum(dy_y, axis=0)
-            sum_dy_y = tl.broadcast_to(sum_dy_y, [BLOCK_SIZE])
-
-            dx = dy_y - sum_dy_y * y
-
-            tl.store(
-                DX + row_idx * stride_dx_row + col,
-                dx,
-                mask=row_mask & mask,
-            )
-
 
 # ============================== Autograd functions ===========================
 
@@ -205,9 +160,8 @@ class SoftmaxTritonFunction(torch.autograd.Function):
                 f"[-{x.ndim}, {x.ndim - 1}], but got {dim})"
             )
         dim = dim % x.ndim
-        orig_shape = x.shape
-        moved_shape = x.movedim(dim, -1).shape
-        x_flat = x.movedim(dim, -1).reshape(-1, x.shape[dim]).contiguous()
+        moved = x.movedim(dim, -1)
+        x_flat = moved.contiguous().view(-1, moved.size(-1))
         M, N = x_flat.shape
 
         y_flat = torch.empty_like(x_flat)
@@ -225,11 +179,9 @@ class SoftmaxTritonFunction(torch.autograd.Function):
         )
 
         ctx.save_for_backward(y_flat)
-        ctx.orig_shape = orig_shape
-        ctx.moved_shape = moved_shape
+        ctx.moved_shape = moved.shape
         ctx.dim = dim
-        ctx.N = N
-        return y_flat.reshape(moved_shape).movedim(-1, dim)
+        return y_flat.reshape(moved.shape).movedim(-1, dim)
 
     @staticmethod
     def backward(ctx, grad_output):
@@ -237,13 +189,11 @@ class SoftmaxTritonFunction(torch.autograd.Function):
             raise RuntimeError("SoftmaxTritonFunction backward requires Triton.")
 
         y_flat = ctx.saved_tensors[0]
-        orig_shape = ctx.orig_shape
         moved_shape = ctx.moved_shape
         dim = ctx.dim
-        N = ctx.N
+        M, N = y_flat.shape
 
         grad_output_flat = grad_output.movedim(dim, -1).reshape(-1, N).contiguous()
-        M = grad_output_flat.shape[0]
 
         grad_input_flat = torch.empty_like(y_flat)
 
@@ -271,7 +221,7 @@ class SoftmaxTritonFunction(torch.autograd.Function):
         )
 
         grad_input = grad_input_flat.reshape(moved_shape).movedim(-1, dim)
-        return grad_input.reshape(orig_shape), None
+        return grad_input, None
 
 
 # ============================== Python API ====================================

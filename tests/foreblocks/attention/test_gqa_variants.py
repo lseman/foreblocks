@@ -249,3 +249,49 @@ def test_grouped_attention_chunked_cache_matches_full_forward(
     else:
         assert state["k"].size(1) == kv_heads
         assert state["v"].size(1) == kv_heads
+
+
+@pytest.mark.parametrize("kv_heads", [1, 2])
+def test_eager_grouped_cache_matches_repeated_kv_with_gradients(kv_heads, monkeypatch):
+    torch.manual_seed(41)
+    module = make_attention("standard", kv_heads)
+    reference = make_attention("standard", 4)
+
+    def reject_expansion(_):
+        raise AssertionError("eager attention expanded KV heads")
+
+    monkeypatch.setattr(module, "_repeat_kv", reject_expansion)
+    q, k, v = [
+        torch.randn(2, length, heads, 4, dtype=torch.double)
+        .transpose(1, 2)
+        .requires_grad_()
+        for length, heads in [(3, 4), (9, kv_heads), (9, kv_heads)]
+    ]
+    mask = torch.zeros(2, 4, 3, 9, dtype=torch.bool)
+    mask[0, 1, 2] = True
+    mask[1, 2, :, 1] = True
+    kwargs = dict(
+        attn_mask=mask,
+        key_padding_mask=None,
+        is_causal=True,
+        need_weights=True,
+        q_start_pos=torch.tensor([2, 6]),
+    )
+    actual = module._compute_attention(q, k, v, **kwargs)
+    expected = reference._compute_attention(
+        q,
+        k.repeat_interleave(4 // kv_heads, dim=1),
+        v.repeat_interleave(4 // kv_heads, dim=1),
+        **kwargs,
+    )
+    torch.testing.assert_close(actual, expected)
+    for_grads = tuple(torch.randn_like(tensor) for tensor in actual)
+    torch.testing.assert_close(
+        torch.autograd.grad(actual, (q, k, v), for_grads),
+        torch.autograd.grad(expected, (q, k, v), for_grads),
+    )
+
+
+def test_zero_kv_heads_is_not_an_implicit_mha_request():
+    with pytest.raises(ValueError, match="n_kv_heads"):
+        make_attention("standard", 0)

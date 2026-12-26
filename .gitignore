@@ -126,3 +126,8 @@ projects/scheduling/paper2/*.log
 projects/scheduling/paper2/*.out
 projects/scheduling/paper2/*.blg
 projects/scheduling/paper2/*.bbl
+
+# Local experiments
+/transfer_learning/
+/looped_transformer/
+/looped_transformers/

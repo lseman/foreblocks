@@ -21,9 +21,9 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from foreblocks.nn.attention.algorithms.linear.base import (
-    validate_head_dimensions,
     RoPEMixin,
     mask_padded_tokens,
+    validate_head_dimensions,
     validate_key_padding_mask,
     validate_linear_attention_mask,
 )
@@ -87,28 +87,30 @@ class GLABackend(RoPEMixin, nn.Module):
         if self.chunk_size <= 0:
             raise ValueError("chunk_size must be positive")
         length = q.size(2)
-        outputs = []
-        for start in range(0, length, self.chunk_size):
-            end = min(start + self.chunk_size, length)
-            Q, K, V, gates = (x[:, :, start:end] for x in (q, k, v, gk))
-            G = gates.cumsum(2)
+        if not length:
+            return v, S
+        width = min(length, self.chunk_size)
+        pad = -length % width
 
-            # Local log-decays restart at each chunk; state carries the prefix.
-            qg = (Q * self.scale) * G.exp()
-            out_inter = qg @ S
-            base = G[:, :, :1]
-            Q_hat = Q * (G - base).exp() * self.scale
-            K_hat = K * (base - G).exp()
-            attention = torch.tril(Q_hat @ K_hat.transpose(-1, -2))
-            outputs.append(out_inter + attention @ V)
+        def split(x):
+            if pad:
+                x = F.pad(x, (0, 0, 0, pad))
+            return x.unflatten(2, (-1, width))
 
-            last = G[:, :, -1]
-            weighted_keys = K * (last.unsqueeze(2) - G).exp()
-            S = S * last.exp().unsqueeze(-1) + weighted_keys.transpose(-1, -2) @ V
-
-        if not outputs:
-            return v[:, :, :0], S
-        return torch.cat(outputs, dim=2), S
+        query, keys, values, gates = map(split, (q, k, v, gk))
+        # Local interactions and contributions to the next state are independent.
+        prefix = gates.cumsum(-2)
+        base = prefix[..., :1, :]
+        query = query * self.scale
+        scores = (query * (prefix - base).exp()) @ (keys * (base - prefix).exp()).mT
+        last = prefix[..., -1:, :]
+        updates = (keys * (last - prefix).exp()).mT @ values
+        history = []
+        for decay, update in zip(last.exp().mT.unbind(2), updates.unbind(2)):
+            history.append(S)
+            S = decay * S + update
+        inter = (query * prefix.exp()) @ torch.stack(history, dim=2)
+        return (inter + scores.tril() @ values).flatten(2, 3)[:, :, :length], S
 
     def _recurrent_forward(
         self,

@@ -14,27 +14,29 @@ attention/
 ├── config.py, enums.py     # Grouped configuration and typed choices
 ├── compat.py               # Legacy configuration conversion
 ├── layer.py                # AttentionLayer composition interface
-├── multihead.py            # MultiAttention initialization and orchestration
+├── multihead.py            # MultiAttention public API and forward orchestration
+├── construction.py         # Projection, position and spectral module initialization
+├── _linear_backends.py     # Lazy implementation paths, aliases and state keys
+├── _grouped.py             # Grouped matrix products shared by eager and decoder paths
 ├── features.py             # Feature initialization, score/output transforms, masks
 ├── cache/                  # KV providers, storage, selection, decode, compaction
 │   └── runtime.py          # Private cache lifecycle and compaction coordination
 ├── execution/              # Backend capabilities and kernel dispatch
 ├── preparation/            # QKV projections, positions, masks, shared pipeline
-│   └── position.py         # RoPE/SyPE transforms and the position extension point
+│   ├── pipeline.py         # Packed layouts and QKV preparation
+│   └── position.py         # Shared rotary construction and position transforms
 ├── variants/               # Dense, sparse, windowed, and spectral strategies
 └── algorithms/
     ├── linear/             # Linear-attention backends and common execution
     └── spectral/           # Autocorrelation, Fourier, and wavelet algorithms
 ```
 
-`multihead.py` owns construction and the public forward interface. Private
-feature, position, and cache mixins group behavior by responsibility. Feature
-initialization registers parameters directly on the owning `MultiAttention`,
-without adding nested modules, so parameter names and checkpoint paths stay
-unchanged. The constructor reads the grouped config directly rather than
-copying its fields into an intermediate flat configuration.
-`variants/` chooses an attention algorithm; `execution/` chooses its kernel;
-`preparation/` handles tensor and mask preparation; `cache/` handles KV state.
+`MultiAttention` registers its trainable components directly on the owner.
+Construction helpers take the grouped configuration and preserve parameter
+names and initialization order. To trace a forward pass, start at
+`MultiAttention.forward`, follow the selected algorithm in `variants/`, then
+inspect `preparation/` for tensor layout, `cache/` for KV state, or `execution/`
+for kernel selection.
 Optional external adapters belong under `foreblocks.integrations`.
 
 Package exports, built-in variant factories, and linear backend selection import
@@ -66,7 +68,7 @@ prefill chunks and decode steps. Preserve the complete returned dictionary when
 one is returned: it includes short-convolution history as well as recurrent
 memory. `ModernLinearAttention.reset_state(state)` clears the selected backend's
 memory, convolution history, and RoPE position while preserving unrelated entries.
-Cached RDA and GLA use absolute RoPE offsets across calls. State retains its
+All seven linear backends use absolute RoPE offsets across calls. State retains its
 autograd history; detach its tensors explicitly when truncating backpropagation.
 
 Linear backends accept empty masks and redundant causal masks (boolean blocked
@@ -80,7 +82,7 @@ it produces zero output and does not write, erase, decay, or advance recurrent
 memory, short-convolution history, or RoPE positions. Left padding, right
 padding, interior gaps, and entirely padded sequences follow the same rule.
 Masked inputs are cleared before projections so padded NaNs cannot contaminate
-valid outputs or gradients. After masked calls, RDA/GLA position counters can
+valid outputs or gradients. After masked calls, RoPE position counters can
 be per-sequence tensors because each batch member may have consumed a different
 number of valid tokens. Unmasked execution retains its existing fast paths;
 masked short convolutions compact valid tokens per sequence before dispatch.
@@ -182,15 +184,18 @@ is the sole concrete adapter implementing `AttentionOwner`; its name mirrors
 the Protocol it implements rather than being called an "adapter" or
 "context" — do the same for any future adapter of an `*Owner` Protocol.
 
-**Backend class names always end in `Backend`**: `DeltaNetBackend`,
-`GLABackend`, `RDABackend`, `GatedDeltaNetBackend`, `GatedDeltaNet2Backend`,
-`KimiAttentionBackend`. There used to be three different conventions here
-(bare model name, `*Backend`, `*Attention`) plus two aliases
-(`GatedDeltaBackend = GatedDeltaNet`, `KimiBackend = KimiAttention`) bolted
-on so the dispatch map in `wrapper.py` could pretend they were uniform. The
-aliases are gone — `wrapper.py`'s `_BACKEND_MAP` now references the real
-class names directly. If you add a 7th linear-attention backend, name its
-class `<Name>Backend` and skip the alias step entirely.
+**Linear attention backends** use the class suffix `Backend`. Add the import
+path and owned cache keys to `_linear_backends.py`. Keep the primary state key
+first and list alternate names in `LINEAR_ALIASES`. Constructors own defaults.
+`algorithms/linear/wrapper.py` translates explicit overrides and handles the
+shared forward and reset APIs. The gated DeltaNet variants share projections,
+decay initialization, output gates and cross-attention in `gated_common.py`.
+
+When exposing a backend to transformer layers, register it in
+`transformer/attention_backends.py`. Choose wrapped or direct construction
+deliberately because wrapped weights have an extra `impl.` prefix.
+Run `tests/foreblocks/attention/test_linear_contracts.py` to check chunked
+execution, reset behavior and alias compatibility.
 
 **Variant implementations always end in `AttentionImpl`**:
 `StandardAttentionImpl`, `SlidingWindowAttentionImpl`,
@@ -260,6 +265,20 @@ and ALiBi through an additive bias. In low precision, the bias is centered on
 the closest visible key before conversion to the kernel dtype. Requests for
 weights or learned score transforms use eager execution.
 
+Eager grouped-query attention keeps keys and values at their original head
+count. Each group of query heads shares one matrix multiplication with its KV
+head. The dispatcher restores the query head axis before masking, so per-head
+masks and returned weights retain shape `[B, Hq, Tq, Tk]`. The score matrix
+still grows with both sequence lengths.
+
+To reproduce the cached comparison, run
+`PYTHONPATH=src python benchmarks/attention/bench_cached_sdpa.py --lengths 1024 8192`.
+On an RTX 5090 with PyTorch 2.14, FP16, batch 4, eight query heads, two KV
+heads and head width 64, the 8,192-key eager kernel went from 129 to 33 MiB
+of peak temporary allocations and from 0.198 to 0.107 ms median latency.
+The full eager static-cache module went from 0.311 to 0.292 ms. These
+measurements compare repeated and grouped KV on a single GPU.
+
 For cached single-token CUDA inference, `auto` can use a two-stage Triton
 kernel. It handles FP16 and BF16, head widths 32/64/128, 128–8,192 keys,
 grouped KV heads, per-batch offsets, and optional padding and ALiBi. The first
@@ -291,6 +310,81 @@ storage for new caches because they can depend on the original token inputs.
 Paged streaming attention accumulates its softmax denominator before dropout
 and applies ALiBi, learned temperature and soft capping to the reconstructed
 scores. These corrections can change outputs from existing weights.
+
+## Checkpointed Kimi and PGDN training
+
+The native Triton scan in `kernels/attention/delta_train.py` saves one FP32
+memory matrix every eight tokens and a prediction error per value. Backward
+replays each eight-token block from its checkpoint and propagates gradients
+through the output and final memory. Replay never divides by a decay or
+write gate, so zeros are valid. Kimi combines the read and write gradients
+for its shared key. PGDN keeps them separate so gradients flow through its
+preconditioner and statistic. PGDN computes statistics with the existing
+batched bidiagonal solve.
+
+The scan runs in eager CUDA chunk mode with FP32 recurrence inputs, including
+eligible autocast calls. Key widths are 16, 32 or 64. Value widths must be
+multiples of 32 through 128. Token counts must be multiples of eight from 64
+through 2,048 for Kimi or 1,024 for PGDN. Other shapes keep the existing paths.
+FLA dispatch retains priority where eligible. This scan supports first-order
+gradients. Pass `use_triton=False` to `ModernLinearAttention` for Kimi or PGDN
+to disable these native scans, including their inference kernels.
+
+The following table compares complete FP32 layers with the scan disabled
+and enabled on an RTX 5090 with PyTorch 2.14.0+cu130 and no FLA. It uses
+batch 4, width 256, four heads, chunk size 64, five warmups and 25 timed
+iterations. Times include forward, loss and backward. Extra memory measures
+peak CUDA allocation above the starting model and inputs.
+
+| Layer | Tokens | Median ms | Extra MiB |
+| --- | ---: | ---: | ---: |
+| Kimi | 64 | 3.815 → 1.703 | 34.76 → 10.02 |
+| Kimi | 256 | 5.580 → 1.714 | 138.75 → 37.34 |
+| Kimi | 1,024 | 13.531 → 2.931 | 549.91 → 146.61 |
+| PGDN | 64 | 3.234 → 2.405 | 11.37 → 11.62 |
+| PGDN | 256 | 4.263 → 2.487 | 44.59 → 44.31 |
+| PGDN | 1,024 | 6.871 → 3.943 | 177.48 → 170.41 |
+
+Run the following command with and without `--no-delta-scan` and compare
+the `train` rows. Compilation and optimizer steps are excluded.
+
+```sh
+PYTHONPATH=src python benchmarks/attention/bench_linear_modules.py \
+    --backends pgdn kimi --lengths 64 256 1024 --iters 25 --no-delta-scan
+```
+
+## Native linear attention performance before the training scan
+
+DeltaNet, Gated DeltaNet, GDN2, PGDN and Kimi share the triangular solve in
+`algorithms/linear/delta_chunks.py`. Each chunk's update is affine in the
+incoming memory. Solving for both coefficients across all chunks leaves only
+the state transfer and output assembly in the loop. PGDN also batches the
+bidiagonal statistic solve. GLA batches local scores and state contributions.
+RDA computes exclusive prefix sums in groups to bound temporary state storage.
+
+Run `PYTHONPATH=src python benchmarks/attention/bench_linear_modules.py` in
+an environment without FLA to reproduce the native workload. The table gives
+median CUDA milliseconds before and after batching and Kimi scan tuning.
+It covers complete FP32 attention modules on an RTX 5090, PyTorch 2.14.0+cu130,
+batch 4, 1,024 tokens, width 256, four heads, chunk size 64, no dropout,
+five warmups and 15 timed iterations. Training includes forward, loss and
+backward for inputs and parameters. It excludes optimizer steps.
+
+| Backend | Inference ms | Forward/backward ms | Extra inference MiB |
+| --- | ---: | ---: | ---: |
+| RDA | 1.626 → 0.387 | 6.542 → 2.605 | 32 → 40 |
+| GLA | 2.112 → 0.564 | 7.937 → 3.821 | 33 → 52 |
+| DeltaNet | 2.084 → 1.280 | 7.983 → 3.371 | 25 → 73 |
+| Gated DeltaNet | 3.020 → 1.016 | 13.486 → 4.532 | 44 → 85 |
+| GDN2 | 2.842 → 1.212 | 11.740 → 4.865 | 53 → 93 |
+| PGDN | 4.320 → 1.312 | 16.492 → 5.628 | 25 → 89 |
+| Kimi | 0.856 → 0.683 | 174.116 → 11.883 | 41 → 41 |
+
+Batched execution retains more simultaneous intermediates for inference.
+Kimi uses tiles of up to 16 steps for channel decay. Its peak extra training
+allocation decreased from 619 to 550 MiB. See
+`benchmarks/attention/results/linear_modules_rtx5090.json` for both lengths.
+The individual studies below describe earlier versions and their own baselines.
 
 ## Stateful linear attention
 
@@ -334,10 +428,8 @@ in `benchmarks/attention/results/stateful_rda_rtx5090.json`.
 
 DeltaNet solves its unit-lower-triangular WY system directly for pseudo-values,
 rather than forming an explicit inverse and multiplying it by the update.
-The solve uses at least FP32 and preserves FP64 inputs. DeltaNet and GLA both
-process partial chunks at their actual length, concatenate chunk outputs, and
-apply `tril` directly to attention scores. They no longer pad all projected
-sequences or recreate repeated identities and causal-mask tensors per chunk.
+The solve uses at least FP32 and preserves FP64 inputs. DeltaNet and GLA pad the final
+partial block with neutral steps for batched products and trim its outputs.
 Initial states remain unmodified and gradients pass across streamed calls.
 FLA dispatch and parameter/checkpoint layouts are unchanged.
 
@@ -424,9 +516,11 @@ but this correctness fix changes their decay behavior and predictions.**
 
 The fallback recurrence combines erase and write into
 `S_next = alpha * S + k outer (beta * (v - k^T(alpha * S)))`, avoiding a second
-outer-product update and sharing the same step between chunk and sequential
-fallbacks. The fallback still executes sequentially within each chunk; FLA
-dispatch is unchanged. Kimi's separate head-normalization interface remains in
+outer-product update. Short sequences and recurrent mode retain the sequential
+reference. The native chunk solver uses products of per-channel gates over
+causal intervals, including exact zero decay. FP32 chunk
+execution uses the native path to preserve accuracy across streaming splits.
+FP16 and BF16 chunks remain eligible for FLA. Kimi's separate head-normalization interface remains in
 place, with FP32 intermediates for FP16/BF16.
 
 ```sh
@@ -434,7 +528,8 @@ PYTHONPATH=src python benchmarks/attention/bench_kimi_updates.py
 ```
 
 The benchmark uses the corrected decay formula in both models and compares
-only the old two-update recurrence with the combined update. It checks outputs,
+the old two-update recurrence with native chunk execution. The historical
+measurements below predate the batched solve. It checks outputs,
 final state, and all parameter gradients, alternates four timing rounds, and
 excludes optimizer updates and transfers. Independent FP64 tests compare
 outputs, final states, and gradients of all six recurrence inputs on CPU/CUDA.
@@ -462,9 +557,8 @@ WY system. Prefix decay may underflow to zero without producing infinite
 intermediates. Padding preserves the scalar gate's broadcast layout so masked
 batches use the same stable path.
 
-Genuinely channel-varying decay tensors use the exact sequential recurrence
-instead of the unsafe inverse-prefix formula. This generic fallback can be
-slower; the module's learned decay is shared across key channels and uses the
+Channel-varying decay tensors use the same interval products as Kimi.
+The module's learned decay is shared across key channels and uses the
 bounded-ratio chunk path. FLA dispatch, checkpoint shapes, and the mathematical
 recurrence are unchanged. Tests cover strong and ordinary decay, FP32/FP64,
 CPU/CUDA, scalar and channel-varying gates, padding, initial state, and gradients

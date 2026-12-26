@@ -17,23 +17,20 @@ Core API:
 
 from __future__ import annotations
 
-import math
-
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
 from foreblocks.nn.attention.algorithms.linear.base import (
-    validate_head_dimensions,
+    RoPEMixin,
     mask_padded_tokens,
     validate_key_padding_mask,
-    validate_linear_attention_mask,
 )
+from foreblocks.nn.attention.algorithms.linear.delta_chunks import gated_delta_chunks
 from foreblocks.nn.attention.algorithms.linear.gated_common import (
-    CausalDepthwiseConv,
     GatedDeltaExecutionMixin,
-    HeadRMSNorm,
 )
+from foreblocks.nn.attention.config import AttentionPositionConfig
 from foreblocks.ops.attention import (
     can_use_fla_gated_delta_rule,
     can_use_fused_rmsnorm_sigmoid_gate,
@@ -46,7 +43,7 @@ from foreblocks.ops.attention import (
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-class GatedDeltaNetBackend(GatedDeltaExecutionMixin, nn.Module):
+class GatedDeltaNetBackend(RoPEMixin, GatedDeltaExecutionMixin, nn.Module):
     def __init__(
         self,
         d_model: int,
@@ -67,28 +64,18 @@ class GatedDeltaNetBackend(GatedDeltaExecutionMixin, nn.Module):
         use_mamba_gate: bool = True,
         # Positional encoding options
         pos_encoding_type: str = "sinusoidal",
+        position_config: AttentionPositionConfig | None = None,
     ):
         super().__init__()
-        validate_head_dimensions(d_model, n_heads, d_key, d_val)
-
-        self.d_model = d_model
-        self.h = n_heads
-        self.dk = d_key or (d_model // n_heads)
-        self.dv = d_val or (d_model // n_heads)
-        self.chunk_size = int(chunk_size) if chunk_size and chunk_size > 1 else 0
+        self._init_projections(d_model, n_heads, d_key, d_val, chunk_size)
         self.beta_max = float(beta_max)
         self.use_mamba_gate = bool(use_mamba_gate)
 
         # Legacy compatibility: alpha_min is ignored when use_mamba_gate=True
         # (Mamba2 gating is inherently stable via exp(-positive))
         self.pos_encoding_type = pos_encoding_type
-        self._rotary_emb: nn.Module | None = None
-
-        # ── Projections ────────────────────────────────────────────────────
-        self.q_proj = nn.Linear(d_model, self.h * self.dk, bias=False)
-        self.k_proj = nn.Linear(d_model, self.h * self.dk, bias=False)
-        self.v_proj = nn.Linear(d_model, self.h * self.dv, bias=False)
-        self.o_proj = nn.Linear(self.h * self.dv, d_model, bias=False)
+        self.d_head = self.dk
+        self._init_pos_encoding(position_config)
 
         # ── Gates ──────────────────────────────────────────────────────────
         # α (forget/decay gate): per-head scalar, one value per head per step.
@@ -99,43 +86,12 @@ class GatedDeltaNetBackend(GatedDeltaExecutionMixin, nn.Module):
             d_model, self.h, bias=True
         )  # raw projection for gating
         if self.use_mamba_gate:
-            # Per-head decay parameter: A_log = log(A), A ~ uniform(1, 16)
-            #     Matches NVlabs: uniform_(1, 16).log()
-            self.A_log = nn.Parameter(
-                torch.empty(self.h, dtype=torch.float32).uniform_(1, 16).log()
-            )
-            self.A_log._no_weight_decay = True
-            # Per-head dt bias: Mamba2 / NVlabs inverse-softplus init.
-            #   dt ~ exp(uniform(log dt_min, log dt_max)) clamped to >= dt_init_floor,
-            #   dt_bias = dt + log(-expm1(-dt))  (so softplus(dt_bias) == dt at init)
-            dt_min, dt_max, dt_floor = 1e-3, 1e-1, 1e-4
-            dt = torch.exp(
-                torch.rand(self.h, dtype=torch.float32)
-                * (math.log(dt_max) - math.log(dt_min))
-                + math.log(dt_min)
-            ).clamp_min(dt_floor)
-            inv_dt = dt + torch.log(-torch.expm1(-dt))  # inverse of softplus
-            self.dt_bias = nn.Parameter(inv_dt)
-            self.dt_bias._no_weight_decay = True
+            self._init_decay()
         else:
             self.alpha_proj = nn.Linear(d_model, self.h, bias=True)  # legacy
         # β: per-head scalar write strength
         self.beta_proj = nn.Linear(d_model, self.h, bias=True)
-        # g: output gate, matched to value dim
-        gate_width = max(1, self.h * self.dv // 2)
-        self.g_down = nn.Linear(d_model, gate_width, bias=False)
-        self.g_up = nn.Linear(gate_width, self.h * self.dv, bias=False)
-
-        # ── Normalisation & dropout ────────────────────────────────────────
-        self.h_rms = HeadRMSNorm(self.h, self.dv, eps=eps)
-        self.drop = nn.Dropout(dropout)
-
-        # ── Optional short conv on Q, K, V ────────────────────────────────
-        self.use_short_conv = use_short_conv
-        if use_short_conv:
-            self.q_conv = CausalDepthwiseConv(self.h * self.dk, conv_kernel)
-            self.k_conv = CausalDepthwiseConv(self.h * self.dk, conv_kernel)
-            self.v_conv = CausalDepthwiseConv(self.h * self.dv, conv_kernel)
+        self._init_output(dropout, eps, use_short_conv, conv_kernel)
 
         # ── Initialisation ─────────────────────────────────────────────────
         nn.init.xavier_uniform_(self.q_proj.weight, gain=0.5)
@@ -220,59 +176,7 @@ class GatedDeltaNetBackend(GatedDeltaExecutionMixin, nn.Module):
         out: torch.Tensor,  # [BH, T, Dv] output buffer (written in place)
         C: int,
     ) -> torch.Tensor:
-        T = Q.shape[1]
-        dtype = S.dtype
-        # Solve / accumulate in fp32 at minimum (promote fp16/bf16) for stability;
-        # keep higher precision (fp64) when the caller supplies it so the chunk
-        # path stays bit-for-bit comparable to the sequential recurrence.
-        work = torch.float32 if dtype in (torch.float16, torch.bfloat16) else dtype
-        Qf, Kf, Vf = Q.to(work), K.to(work), V.to(work)
-        af, bf = alpha.to(work).squeeze(-1), beta.to(work).squeeze(-1)  # [BH, T]
-
-        S = S.to(work)
-        for s in range(0, T, C):
-            e = min(s + C, T)
-            Qc, Kc, Vc = Qf[:, s:e], Kf[:, s:e], Vf[:, s:e]
-            ac, bc = af[:, s:e], bf[:, s:e]  # [BH, L]
-
-            logb = torch.cumsum(ac.clamp_min(1e-12).log(), dim=1)  # [BH, L]
-            b = logb.exp()  # decay start→t inclusive, applied to S_0 path
-            # r_tj = b_t / b_j = exp(logb_t - logb_j); bounded (0,1] for t>=j.
-            # The upper triangle (t<j) has a positive exponent and would overflow
-            # to +inf; we discard it via tril below, but autograd then propagates
-            # inf·0 = nan. Mask the exponent to <=0 *before* exp so it stays finite.
-            dlog = (logb[:, :, None] - logb[:, None, :]).tril(diagonal=0)  # [BH, L, L]
-            ratio = dlog.exp()  # bounded in (0,1] on/below diagonal, finite above
-
-            Kt_S0 = torch.einsum("bik,bkd->bid", Kc, S)  # (K_c S_0)_t : [BH, L, Dv]
-            rhs = bc[..., None] * Vc - (bc * b)[..., None] * Kt_S0  # [BH, L, Dv]
-
-            kkt = torch.einsum("bik,bjk->bij", Kc, Kc)  # (k_j . k_t) : [BH, L, L]
-            Lmat = torch.tril(bc[:, :, None] * ratio * kkt, diagonal=-1)
-            U = torch.linalg.solve_triangular(
-                Lmat, rhs, upper=False, unitriangular=True
-            )  # [BH, L, Dv]
-
-            # Output uses the *pre-chunk* state S_0 (= current S):
-            #   o_t = b_t (Q_c S_0)_t + sum_{j<=t} r_tj (q_t . k_j) U_j
-            q_S0 = torch.einsum("bik,bkd->bid", Qc, S)  # [BH, L, Dv]
-            qkt = torch.einsum("bik,bjk->bij", Qc, Kc)  # (q_t . k_j) : [BH, L, L]
-            coef = torch.tril(ratio * qkt, diagonal=0)  # [BH, L, L]
-            out[:, s:e] = (
-                b[..., None] * q_S0 + torch.einsum("bij,bjd->bid", coef, U)
-            ).to(dtype)
-
-            # State carry: b_L/b_j bounded in (0,1]
-            end_ratio = (logb[:, -1, None] - logb).exp()  # [BH, L]
-            Gsum = torch.einsum("bik,bid->bkd", Kc * end_ratio[..., None], U)
-            S = b[:, -1, None, None] * S + Gsum  # [BH, Dk, Dv]
-
-        return S.to(dtype)
-
-    # ── Positional encoding helpers ───────────────────────────────────────────
-
-    def _apply_rope_to_x(self, x: torch.Tensor, seqlen: int) -> torch.Tensor:
-        return x
+        return gated_delta_chunks(S, Q, K, V, beta, beta, alpha, out, C)
 
     # ── Core recurrent forward (standalone, x-in)  ────────────────────────────
 
@@ -286,6 +190,7 @@ class GatedDeltaNetBackend(GatedDeltaExecutionMixin, nn.Module):
         skip_gate_norm: bool = False,  # skip internal gate+norm (Oryx)
         conv_cache: dict | None = None,
         padding_mask: torch.Tensor | None = None,
+        position_offset: int | torch.Tensor = 0,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         B, T, _ = x.shape
         validate_key_padding_mask(padding_mask, B, T, x.device)
@@ -311,17 +216,13 @@ class GatedDeltaNetBackend(GatedDeltaExecutionMixin, nn.Module):
                 mask_padded_tokens(t, padding_mask) for t in (q_raw, k_raw, v_raw)
             )
 
-        # Reshape to [BH, T, D*]
-        Q = self._l2_norm(
-            q_raw.view(B, T, self.h, self.dk)
-            .permute(0, 2, 1, 3)
-            .reshape(BH, T, self.dk)
+        q_heads = q_raw.view(B, T, self.h, self.dk).transpose(1, 2)
+        k_heads = k_raw.view(B, T, self.h, self.dk).transpose(1, 2)
+        q_heads, k_heads = self._apply_rope(
+            q_heads, k_heads, position_offset, padding_mask
         )
-        K = self._l2_norm(
-            k_raw.view(B, T, self.h, self.dk)
-            .permute(0, 2, 1, 3)
-            .reshape(BH, T, self.dk)
-        )
+        Q = self._l2_norm(q_heads.reshape(BH, T, self.dk))
+        K = self._l2_norm(k_heads.reshape(BH, T, self.dk))
         V = (
             v_raw.view(B, T, self.h, self.dv)
             .permute(0, 2, 1, 3)
@@ -413,18 +314,6 @@ class GatedDeltaNetBackend(GatedDeltaExecutionMixin, nn.Module):
         next_state = S.reshape(B, self.h, self.dk, self.dv)
         return y, next_state
 
-    # ── Single-step incremental forward ───────────────────────────────────────
-
-    def _step(
-        self,
-        x_t: torch.Tensor,  # [B, 1, D]
-        state: torch.Tensor | None,  # [B, H, Dk, Dv]
-        skip_gate_norm: bool = False,
-    ) -> tuple[torch.Tensor, torch.Tensor]:
-        return self._forward_recurrent(x_t, state, skip_gate_norm=skip_gate_norm)
-
-    # ── Public forward - matches MultiAttention / LinearAttention API ──────────
-
     def forward(
         self,
         query: torch.Tensor,
@@ -437,77 +326,40 @@ class GatedDeltaNetBackend(GatedDeltaExecutionMixin, nn.Module):
         skip_cross_attention: bool = False,
         skip_gate_norm: bool = False,
     ) -> tuple[torch.Tensor, None, None]:
-        B, Tq, D = query.shape
-        is_cross = (key is not None and key is not query) or (
-            value is not None and value is not query
-        )
-        validate_linear_attention_mask(
-            attn_mask,
+        Tq = query.size(1)
+        preprojected = skip_cross_attention and key is not None and value is not None
+        cross = self._maybe_cross_attention(
             query,
-            key if key is not None else query,
-            not is_cross or (skip_cross_attention and value is not None),
+            key,
+            value,
+            attn_mask,
+            key_padding_mask,
+            preprojected=preprojected,
+            write_rate=0.5,
         )
+        if cross is not None:
+            return cross, None, None
 
-        # ── Oryx: use pre-projected K/V in recurrent self-attention mode ──
-        if skip_cross_attention and key is not None and value is not None:
-            x = query
-            y, next_s = self._forward_recurrent(
-                x,
-                state=layer_state.get("gdn_state") if layer_state is not None else None,
-                k=key,
-                v=value,
-                skip_proj=True,
-                padding_mask=key_padding_mask,
-                skip_gate_norm=skip_gate_norm,
-            )
-            if layer_state is not None:
-                layer_state["gdn_state"] = next_s
-            return y, None, None
-
-        # ── Cross-attention: use query stream but project from KV tensors ──
-        if is_cross:
-            # In the recurrent view we treat the entire encoder memory as a
-            # single "batch" retrieved via the query stream.
-            # Simplest correct approach: run recurrence on query, but use
-            # projected K/V from the encoder memory as key/value vectors at
-            # each step - however for T_q != T_k this is ill-defined.
-            # We fall back to: encode KV into a fixed state via a fast
-            # summary pass, then decode with query.
-            memory = query if key is None else key
-            y = self._cross_attention_approx(
-                query,
-                memory,
-                memory if value is None else value,
-                key_padding_mask,
-                write_rate=0.5
-            )
-            return y, None, None
-
-        x = query
-        if self.pos_encoding_type == "rope":
-            x = self._apply_rope_to_x(x, Tq)
-
-        # ── Incremental multi-step (carry state across calls) ─────────────
+        state = layer_state if layer_state is not None else {}
+        offset = state.get("gdn_position", 0)
+        conv_cache = None
+        if layer_state is not None and not preprojected:
+            conv_cache = state.get("gdn_conv", {}).copy()
+        y, next_s = self._forward_recurrent(
+            query, state.get("gdn_state"), k=key, v=value,
+            skip_proj=preprojected, skip_gate_norm=skip_gate_norm,
+            conv_cache=conv_cache, padding_mask=key_padding_mask,
+            position_offset=offset,
+        )
         if layer_state is not None:
-            prev_s = layer_state.get("gdn_state", None)
-            conv_cache = layer_state.get("gdn_conv", {}).copy()
-            y, next_s = self._forward_recurrent(
-                x,
-                prev_s,
-                skip_gate_norm=skip_gate_norm,
-                conv_cache=conv_cache,
-                padding_mask=key_padding_mask,
-            )
-            layer_state.update(gdn_state=next_s, gdn_conv=conv_cache)
-            return y, None, None
-
-        # ── Standard full-sequence forward ────────────────────────────────
-        y, _ = self._forward_recurrent(
-            x, state=None, skip_gate_norm=skip_gate_norm, padding_mask=key_padding_mask
-        )
+            state["gdn_state"] = next_s
+            if conv_cache is not None:
+                state["gdn_conv"] = conv_cache
+            if self.pos_encoding_type == "rope":
+                state["gdn_position"] = offset + (
+                    Tq if key_padding_mask is None else (~key_padding_mask).sum(-1)
+                )
         return y, None, None
-
-    # ── Standalone x-in interface (matches KimiAttentionBackend style) ──────────────
 
     def extra_repr(self) -> str:
         return (

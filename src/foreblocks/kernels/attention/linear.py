@@ -137,7 +137,7 @@ def can_use_fused_recurrent_linear_attn(
         q.device == k.device == v.device
         and 0 < f <= 128
         and 0 < dv <= 128
-        and q.shape[2] > 0
+        and min(q.shape[:3]) > 0
     )
 
 
@@ -193,33 +193,34 @@ def fused_recurrent_causal_linear_attn(
     BD = min(128, triton.next_power_of_2(DV))
     out = torch.empty_like(v, memory_format=torch.contiguous_format)
     grid = (B, H, triton.cdiv(DV, BD))
-    _causal_linear_attn_fwd_kernel[grid](
-        q,
-        k,
-        v,
-        out,
-        z0,
-        s0,
-        z_final,
-        s_final,
-        H,
-        initial_state is not None,
-        output_final_state,
-        T,
-        F,
-        DV,
-        q.stride(0),
-        q.stride(1),
-        q.stride(2),
-        q.stride(3),
-        *k.stride(),
-        v.stride(0),
-        v.stride(1),
-        v.stride(2),
-        v.stride(3),
-        float(eps),
-        BF,
-        BD,
-        num_warps=4,
-    )
+    with torch.cuda.device(q.device):
+        _causal_linear_attn_fwd_kernel[grid](
+            q,
+            k,
+            v,
+            out,
+            z0,
+            s0,
+            z_final,
+            s_final,
+            H,
+            initial_state is not None,
+            output_final_state,
+            T,
+            F,
+            DV,
+            q.stride(0),
+            q.stride(1),
+            q.stride(2),
+            q.stride(3),
+            *k.stride(),
+            v.stride(0),
+            v.stride(1),
+            v.stride(2),
+            v.stride(3),
+            float(eps),
+            BF,
+            BD,
+            num_warps=4,
+        )
     return (out, (z_final, s_final)) if output_final_state else out

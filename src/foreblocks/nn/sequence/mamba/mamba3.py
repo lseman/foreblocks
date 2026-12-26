@@ -21,9 +21,9 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from foreblocks.ops.mamba import chunked_ssd_forward, dt_prep, fused_out, rms_norm
 from foreblocks.nn.sequence.mamba.norms import RMSNormWeightOnly
 from foreblocks.nn.sequence.mamba.utils import fused_out_2d
+from foreblocks.ops.mamba import chunked_ssd_forward, dt_prep, fused_out, rms_norm
 
 # ── helpers ──────────────────────────────────────────────────────────────
 
@@ -96,7 +96,6 @@ class Mamba3Block(nn.Module):
         self.d_model = d_model
         self.d_inner = d_inner or 2 * d_model
         self.d_state = d_state
-        self.head_dim = head_dim
         self.n_groups = n_groups
         self.chunk_size = chunk_size
         self.rope_fraction = rope_fraction
@@ -108,13 +107,16 @@ class Mamba3Block(nn.Module):
 
         # ── Validate num_heads ─────────────────────────────────────────
         if num_heads is not None:
-            if self.d_inner % num_heads != 0:
+            if num_heads <= 0 or self.d_inner % num_heads != 0:
                 raise ValueError("d_inner must be divisible by num_heads")
             self.num_heads = num_heads
         else:
-            if self.d_inner % head_dim != 0:
+            if head_dim <= 0 or self.d_inner % head_dim != 0:
                 raise ValueError("d_inner must be divisible by head_dim")
             self.num_heads = self.d_inner // head_dim
+        self.head_dim = self.d_inner // self.num_heads
+        if n_groups <= 0 or self.num_heads % n_groups:
+            raise ValueError("num_heads must be divisible by n_groups")
 
         # ── Rotary angle dimensions ────────────────────────────────────
         split_tensor_size = int(d_state * rope_fraction)
@@ -131,12 +133,17 @@ class Mamba3Block(nn.Module):
         # ── in_proj dimension ──────────────────────────────────────────
         # Layout: [z, x, B, C, dd_dt, dd_A, trap, angles]
         # All come from one linear layer (FLA pattern)
-        self.d_in_proj = (
-            2 * self.d_inner
-            + 2 * self.d_state * n_groups
-            + 3 * self.num_heads
-            + self.num_rope_angles
+        self._projection_sizes = (
+            self.d_inner,
+            self.d_inner,
+            self.d_state * n_groups,
+            self.d_state * n_groups,
+            self.num_heads,
+            self.num_heads,
+            self.num_heads,
+            self.num_rope_angles,
         )
+        self.d_in_proj = sum(self._projection_sizes)
         self.in_proj = nn.Linear(d_model, self.d_in_proj, bias=use_bias)
 
         # ── dt_bias (inverse softplus) ─────────────────────────────────
@@ -215,34 +222,7 @@ class Mamba3Block(nn.Module):
         residual = x
         residual_inner = self.residual_proj(self.pre_norm(x))
 
-        # ── in_proj split (FLA pattern — all direct) ───────────────────
-        p = self.in_proj(x)
-        z, x_raw, BCraw, dd_dt_raw, dd_A_raw, trap_raw, angles_raw = torch.split(
-            p,
-            [
-                self.d_inner,
-                self.d_inner,
-                2 * self.d_state * self.n_groups,  # B + C concatenated
-                self.num_heads,
-                self.num_heads,
-                self.num_heads,
-                self.num_rope_angles,
-            ],
-            dim=-1,
-        )
-        Braw, Craw = torch.split(BCraw, self.d_state * self.n_groups, dim=-1)
-
-        # ── Reshape z, x to head layout ────────────────────────────────
-        # [B, L, H*P] → [B, L, H, P]
-        z = z.view(z.shape[0], z.shape[1], self.num_heads, self.head_dim)
-        u = x_raw.view(x_raw.shape[0], x_raw.shape[1], self.num_heads, self.head_dim)
-
-        # ── Expand B / C groups → heads ────────────────────────────────
-        # [B, L, ng*N] → [B, L, H, N]
-        B = Braw.view(Braw.shape[0], Braw.shape[1], self.n_groups, self.d_state)
-        B = B.repeat_interleave(self.num_heads // self.n_groups, dim=2)
-        C = Craw.view(Craw.shape[0], Craw.shape[1], self.n_groups, self.d_state)
-        C = C.repeat_interleave(self.num_heads // self.n_groups, dim=2)
+        z, u, B, C, dd_dt_raw, dd_A_raw, trap_raw, angles_raw = self._project_inputs(x)
 
         # ── dt / A / trap ──────────────────────────────────────────────
         dt = dt_prep(
@@ -299,6 +279,22 @@ class Mamba3Block(nn.Module):
 
     # ── helpers ───────────────────────────────────────────────────────
 
+    def _project_inputs(self, x: torch.Tensor) -> tuple[torch.Tensor, ...]:
+        z, u, B, C, dt, A, trap, angles = self.in_proj(x).split(
+            self._projection_sizes, dim=-1
+        )
+        heads = (self.num_heads, self.head_dim)
+        return (
+            z.unflatten(-1, heads),
+            u.unflatten(-1, heads),
+            self._expand_groups(B),
+            self._expand_groups(C),
+            dt,
+            A,
+            trap,
+            angles,
+        )
+
     def _expand_groups(self, flat: torch.Tensor) -> torch.Tensor:
         return flat.view(
             flat.shape[0], flat.shape[1], self.n_groups, self.d_state
@@ -334,28 +330,7 @@ class Mamba3Block(nn.Module):
             x = x.unsqueeze(1)  # [B, 1, D]
         residual_inner = self.residual_proj(self.pre_norm(x))
 
-        # ── in_proj split ──────────────────────────────────────────────
-        p = self.in_proj(x)
-        z, x_raw, BCraw, dd_dt_raw, dd_A_raw, trap_raw, angles_raw = torch.split(
-            p,
-            [
-                self.d_inner,
-                self.d_inner,
-                2 * self.d_state * self.n_groups,
-                self.num_heads,
-                self.num_heads,
-                self.num_heads,
-                self.num_rope_angles,
-            ],
-            dim=-1,
-        )
-        Braw, Craw = torch.split(BCraw, self.d_state * self.n_groups, dim=-1)
-
-        # ── Reshape ────────────────────────────────────────────────────
-        z = z.view(Bsz, 1, self.num_heads, self.head_dim)
-        u = x_raw.view(Bsz, 1, self.num_heads, self.head_dim)
-        B = self._expand_groups(Braw)  # [B, 1, H, N]
-        C = self._expand_groups(Craw)  # [B, 1, H, N]
+        z, u, B, C, dd_dt_raw, dd_A_raw, trap_raw, angles_raw = self._project_inputs(x)
 
         # ── dt / A / trap ──────────────────────────────────────────────
         dt = dt_prep(dd_dt_raw, self.dt_bias, dt_min=self.dt_min, dt_max=self.dt_max)

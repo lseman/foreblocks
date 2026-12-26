@@ -13,14 +13,16 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from foreblocks.kernels.attention.delta_train import train_delta
 from foreblocks.kernels.attention.pgdn import HAS_TRITON, pgdn_step
 from foreblocks.nn.attention.algorithms.linear.base import (
-    validate_head_dimensions,
     RoPEMixin,
     mask_padded_tokens,
+    validate_head_dimensions,
     validate_key_padding_mask,
     validate_linear_attention_mask,
 )
+from foreblocks.nn.attention.algorithms.linear.delta_chunks import delta_chunks
 from foreblocks.nn.attention.algorithms.linear.gated_delta import GatedDeltaNetBackend
 from foreblocks.nn.attention.config import AttentionPositionConfig
 
@@ -47,6 +49,7 @@ class PreconditionedGatedDeltaNetBackend(RoPEMixin, nn.Module):
         d_val: int | None = None,
         chunk_size: int = 64,
         use_short_conv: bool = True,
+        use_triton: bool = True,
         conv_kernel: int = 4,
         eps: float = 1e-6,
         squash_x: float = 1.5,
@@ -95,6 +98,7 @@ class PreconditionedGatedDeltaNetBackend(RoPEMixin, nn.Module):
         self.pos_encoding_type = pos_encoding_type
         self._init_pos_encoding(position_config)
         self.chunk_size = chunk_size
+        self.use_triton = use_triton
         self.squash_x = float(squash_x)
         self.squash_eps = float(squash_eps)
         self.a_atk_proj = nn.Linear(d_model, n_heads, bias=False)
@@ -128,15 +132,13 @@ class PreconditionedGatedDeltaNetBackend(RoPEMixin, nn.Module):
         length = q.size(2)
         if (
             1 <= length <= 16
+            and self.use_triton
             and HAS_TRITON
             and q.is_cuda
             and q.size(0) > 0
             and self.dk <= 128
             and not torch.is_grad_enabled()
             and q.dtype == torch.float32
-            and self.log_atk_scale.is_contiguous()
-            and memory.is_contiguous()
-            and statistic.is_contiguous()
         ):
             return pgdn_step(
                 q,
@@ -152,69 +154,78 @@ class PreconditionedGatedDeltaNetBackend(RoPEMixin, nn.Module):
                 self.squash_eps,
                 self.squash_x,
             )
-        outputs = []
-        chunk = self.chunk_size if self.chunk_size > 1 else 1
-        for start in range(0, length, chunk):
-            end = min(start + chunk, length)
-            qc, kc, vc = q[:, :, start:end], k[:, :, start:end], v[:, :, start:end]
-            gc, bc = g[:, :, start:end], beta[:, :, start:end]
-            ac = g_atk[:, :, start:end].exp()
-            writes = beta_atk[:, :, start:end, None] * kc.square()
-            size = end - start
-            if size == 1:
-                statistic = ac[..., 0, None] * statistic + writes[..., 0, :]
-                write_key = self._write_key(kc, statistic.unsqueeze(2)).squeeze(2)
-                decayed = gc[..., 0, None, None].exp() * memory
-                error = vc[..., 0, :] - (kc[..., 0, :, None] * decayed).sum(-2)
-                memory = decayed + write_key.unsqueeze(-1) * (
-                    bc[..., 0, None] * error
+        if not q.numel():
+            return v, state
+        if self.chunk_size <= 1 or length == 1:
+            outputs = []
+            steps = (q, k, v, g, beta, g_atk, beta_atk)
+            for qt, kt, vt, gt, bt, at, wt in zip(*(x.unbind(2) for x in steps)):
+                statistic = (
+                    at.exp().unsqueeze(-1) * statistic + wt.unsqueeze(-1) * kt.square()
+                )
+                write = self._write_key(
+                    kt.unsqueeze(2), statistic.unsqueeze(2)
+                ).squeeze(2)
+                decayed = gt.exp()[..., None, None] * memory
+                error = vt - (kt.unsqueeze(-1) * decayed).sum(-2)
+                memory = decayed + write.unsqueeze(-1) * (
+                    bt.unsqueeze(-1) * error
                 ).unsqueeze(-2)
-                outputs.append((qc[..., 0, :, None] * memory).sum(-2).unsqueeze(2))
-                continue
+                outputs.append((qt.unsqueeze(-1) * memory).sum(-2))
+            return torch.stack(outputs, 2), (memory, statistic)
 
-            # A_t - alpha^P_t A_{t-1} = beta^P_t k_t^2. This bidiagonal
-            # solve is exact even when alpha underflows to zero or is 1 (padding).
-            identity = torch.eye(size, device=q.device, dtype=q.dtype)
-            system = identity - torch.diag_embed(ac[..., 1:], offset=-1)
-            initial = F.pad(
-                (ac[..., 0, None] * statistic).unsqueeze(-2), (0, 0, 0, size - 1)
-            )
-            statistics = torch.linalg.solve_triangular(
-                system, writes + initial, upper=False, unitriangular=True
-            )
-            write_keys = self._write_key(kc, statistics)
-            statistic = statistics[..., -1, :]
-            if end == length:
-                # Decode retains one step and the Triton kernel expects contiguous state.
-                statistic = statistic.clone(memory_format=torch.contiguous_format)
-
-            # U_t = beta_t (v_t - k_t^T alpha_t S_{t-1}); interactions
-            # use read k_t against earlier WRITE keys, never k_t against k_j.
-            prefix = gc.cumsum(-1)
-            ratios = (prefix.unsqueeze(-1) - prefix.unsqueeze(-2)).tril().exp()
-            decay = prefix.exp()
-            interactions = kc @ write_keys.transpose(-1, -2)
-            system = identity + (bc.unsqueeze(-1) * ratios * interactions).tril(-1)
-            rhs = bc.unsqueeze(-1) * (vc - decay.unsqueeze(-1) * (kc @ memory))
-            updates = torch.linalg.solve_triangular(
-                system, rhs, upper=False, unitriangular=True
-            )
-            outputs.append(
-                decay.unsqueeze(-1) * (qc @ memory)
-                + (ratios * (qc @ write_keys.transpose(-1, -2))).tril() @ updates
-            )
-            carry = (prefix[..., -1:] - prefix).exp()
-            memory = (
-                decay[..., -1, None, None] * memory
-                + (write_keys * carry.unsqueeze(-1)).transpose(-1, -2) @ updates
-            )
-
-        output = (
-            torch.cat(outputs, dim=2)
-            if outputs
-            else v.new_empty((*v.shape[:2], 0, self.dv))
+        width = min(length, self.chunk_size)
+        pad = -length % width
+        gates = F.pad(g_atk, (0, pad)).exp().unflatten(2, (-1, width))
+        writes = F.pad(beta_atk.unsqueeze(-1) * k.square(), (0, 0, 0, pad))
+        writes = writes.unflatten(2, (-1, width))
+        # One extra RHS gives each statistic's dependence on its incoming state.
+        # Bidiagonal solves remain valid for both zero and unit decay.
+        initial = F.pad(gates[..., :1], (0, width - 1)).unsqueeze(-1)
+        solved = torch.linalg.solve_triangular(
+            -torch.diag_embed(gates[..., 1:], offset=-1),
+            torch.cat((writes, initial), -1),
+            upper=False,
+            unitriangular=True,
         )
-        return output, (memory, statistic)
+        local, decay = solved.split((self.dk, 1), -1)
+        history = []
+        for a, update in zip(decay[..., -1, :].unbind(2), local[..., -1, :].unbind(2)):
+            history.append(statistic)
+            statistic = a * statistic + update
+        statistics = local + decay * torch.stack(history, dim=2).unsqueeze(-2)
+        keys = self._write_key(k, statistics.flatten(2, 3)[:, :, :length])
+        # Read the original key and write the preconditioned key.
+        query, write_keys, initial = (x.flatten(0, 1) for x in (q, keys, memory))
+        log_decay = g.flatten(0, 1).unsqueeze(-1)
+        if (
+            self.use_triton
+            and q.is_cuda
+            and torch.is_grad_enabled()
+            and 64 <= length <= 1024
+        ):
+            fused = train_delta(
+                query,
+                k.flatten(0, 1),
+                v.flatten(0, 1),
+                log_decay.exp(),
+                beta.flatten(0, 1).unsqueeze(-1),
+                initial,
+                write_keys,
+            )
+            if fused is not None:
+                out, final = fused
+                return out.reshape_as(v), (final.reshape_as(memory), statistic)
+        out, final = delta_chunks(
+            initial,
+            query,
+            write_keys,
+            (beta.unsqueeze(-1) * k).flatten(0, 1),
+            (beta.unsqueeze(-1) * v).flatten(0, 1),
+            width,
+            log_decay=log_decay,
+        )
+        return out.reshape_as(v), (final.reshape_as(memory), statistic)
 
     def _forward(
         self,

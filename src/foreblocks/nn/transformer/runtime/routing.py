@@ -72,41 +72,16 @@ def gather_padding_mask(
     return mask.to(dtype=torch.bool).gather(1, indices) | (~slot_mask)
 
 
-def _canonicalize_attention_mask(
-    mask: torch.Tensor, batch_size: int
-) -> tuple[torch.Tensor, int]:
-    if mask.dim() == 2:
-        return mask.unsqueeze(0).expand(batch_size, -1, -1), 1
-    if mask.dim() not in (3, 4):
-        raise ValueError(f"Unsupported attention mask shape {tuple(mask.shape)}")
-    if mask.size(0) == 1 and batch_size > 1:
-        mask = mask.expand(batch_size, *mask.shape[1:])
-    if mask.size(0) != batch_size:
-        raise ValueError(
-            f"Batch attention mask shape {tuple(mask.shape)} incompatible with "
-            f"batch size {batch_size}"
-        )
-    return mask, mask.dim() - 2
-
-
 def gather_square_mask(
     mask: torch.Tensor | None, indices: torch.Tensor
 ) -> torch.Tensor | None:
-    if mask is None:
+    rows = gather_query_mask(mask, indices)
+    if rows is None:
         return None
-    if indices.numel() == 0:
-        return mask.new_zeros((indices.size(0), 0, 0))
-    batch_size, capacity = indices.shape
-    base, query_dim = _canonicalize_attention_mask(mask, batch_size)
-    if query_dim == 1:
-        rows = base.gather(1, indices.unsqueeze(-1).expand(-1, -1, base.size(-1)))
-        return rows.gather(2, indices.unsqueeze(1).expand(-1, capacity, -1))
-    rows = base.gather(
-        2, indices[:, None, :, None].expand(-1, base.size(1), -1, base.size(-1))
-    )
-    return rows.gather(
-        3, indices[:, None, None, :].expand(-1, base.size(1), capacity, -1)
-    )
+    columns = indices[:, None, :]
+    if rows.ndim == 4:
+        columns = columns.unsqueeze(1)
+    return rows.gather(-1, columns.expand(*rows.shape[:-1], -1))
 
 
 def gather_query_mask(
@@ -114,15 +89,21 @@ def gather_query_mask(
 ) -> torch.Tensor | None:
     if mask is None:
         return None
-    if indices.numel() == 0:
-        return mask.new_zeros((indices.size(0), 0, mask.size(-1)))
+    if mask.ndim == 2:
+        mask = mask.unsqueeze(0)
+    if mask.ndim not in (3, 4):
+        raise ValueError(f"Unsupported attention mask shape {tuple(mask.shape)}")
     batch_size = indices.size(0)
-    base, query_dim = _canonicalize_attention_mask(mask, batch_size)
-    if query_dim == 1:
-        return base.gather(1, indices.unsqueeze(-1).expand(-1, -1, base.size(-1)))
-    return base.gather(
-        2, indices[:, None, :, None].expand(-1, base.size(1), -1, base.size(-1))
-    )
+    if mask.size(0) not in (1, batch_size):
+        raise ValueError(
+            f"Batch attention mask shape {tuple(mask.shape)} incompatible with "
+            f"batch size {batch_size}"
+        )
+    mask = mask.expand(batch_size, *mask.shape[1:])
+    rows = indices.unsqueeze(-1)
+    if mask.ndim == 4:
+        rows = rows.unsqueeze(1)
+    return mask.gather(-2, rows.expand(*mask.shape[:-2], -1, mask.size(-1)))
 
 
 def scatter_mixture_of_depths_output(

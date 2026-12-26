@@ -209,7 +209,10 @@ def test_informer_decoder_is_non_causal_and_masks_the_horizon():
 
 def test_new_backend_preserves_existing_layer_dtype_and_eval_mode():
     layer = TransformerEncoderLayer(small_config()).double().eval()
+    original = layer._self_attn()
     backend = layer.materialize_attention_type("linear")
+    assert layer._self_attn() is original
+    assert layer.materialize_attention_type("linear") is backend
     assert next(backend.parameters()).dtype == torch.float64
     assert not backend.training
 

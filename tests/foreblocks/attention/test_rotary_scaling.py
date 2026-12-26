@@ -126,7 +126,7 @@ def test_scaled_static_decode_reuses_tables_and_matches_full_attention(method):
     torch.testing.assert_close(torch.cat([prefix, tail], 1), full, atol=1e-5, rtol=1e-5)
 
 
-@pytest.mark.parametrize("backend", ["linear", "gla", "pgdn"])
+@pytest.mark.parametrize("backend", ["linear", "gla", "deltanet", "gated_delta", "gdn2", "pgdn", "kimi"])
 def test_linear_encoder_uses_configured_rotary_frequencies(backend):
     from foreblocks.nn.transformer.encoder import TransformerEncoder
 
@@ -431,7 +431,9 @@ def test_rotary_separate_query_and_kv_backward_preserves_expanded_gradients(devi
 @pytest.mark.parametrize("device", ["cpu"] + (["cuda"] if torch.cuda.is_available() else []))
 def test_rotary_input_and_table_gradients_match_eager(layout, device):
     from foreblocks.nn.embeddings.rotary import (
-        apply_rotary_emb_kv_, apply_rotary_emb_qkv_, apply_rotary_emb_torch,
+        apply_rotary_emb_kv_,
+        apply_rotary_emb_qkv_,
+        apply_rotary_emb_torch,
     )
 
     count = 3 if layout == "qkv" else 2 if layout == "kv" else 1

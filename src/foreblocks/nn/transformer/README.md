@@ -87,7 +87,12 @@ control over decoder inputs, call `decoder(prefix, encoder(history).last_hidden_
 ```text
 transformer/
 ├── __init__.py                  # Lazy public exports
-├── config.py                    # TransformerConfig (flat settings), GenerationConfig
+├── config.py                    # Public settings, normalization and serialization
+├── validation.py                # Block, mixer, role and execution compatibility
+├── attention_config.py          # Flat settings to grouped AttentionConfig
+├── blocks.py                    # Declarative encoder and decoder blocks
+├── component_registry.py        # Serialization and construction of block components
+├── sequence_mixers.py           # Encoder sequence mixer registration and adapters
 ├── base.py                      # BaseTransformer: stack construction and shared forward steps
 ├── encoder.py                   # TransformerEncoder: encoder stack and forecasting
 ├── decoder.py                   # TransformerDecoder: decoder stack and incremental interface
@@ -174,9 +179,11 @@ autocast dtype are unchanged. Inputs created in `torch.inference_mode()`
 have no mutation counter, so the layer recomputes their summary. Training,
 cache reordering, and cache restoration also recompute it.
 
-The `linear` (RDA), `gla`, `gdn2`, and `pgdn` layers also use the configured RoPE
-base and scaling when `position="rope"`. Earlier versions used the default
-base of 10000 and unscaled frequencies for RDA, GLA, and PGDN.
+All seven linear backends use the configured RoPE base and scaling when
+`position="rope"`. Earlier versions ignored rotary positions in DeltaNet,
+gated DeltaNet, and Kimi. Use `position="none"` on those layers to retain
+their earlier behavior. Rebuild streaming caches after changing positions.
+Earlier RDA, GLA, and PGDN layers used base 10000 and unscaled frequencies.
 
 Select `attention="gdn2"` (alias `gated_deltanet2`) for causal self-attention
 with separate channel-wise erase and write gates. In a declarative block, use

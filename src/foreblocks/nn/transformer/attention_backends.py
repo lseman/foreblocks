@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Protocol, cast
 
 import torch.nn as nn
 
+from foreblocks.nn.attention._linear_backends import linear_backend
 from foreblocks.nn.attention.config import AttentionConfig
 
 if TYPE_CHECKING:
@@ -79,11 +80,41 @@ def _gla_kwargs(config: AttentionConfig) -> dict[str, object]:
 
 
 def _deltanet_kwargs(config: AttentionConfig) -> dict[str, object]:
-    return {"backend": "deltanet", "mode": "chunk", "chunk_size": 64}
+    return {
+        "backend": "deltanet",
+        "mode": "chunk",
+        "chunk_size": 64,
+        "position_config": config.position,
+    }
 
 
 def _gdn_modern_kwargs(config: AttentionConfig) -> dict[str, object]:
-    return {"chunk_size": 64}
+    return {"chunk_size": 64, "position_config": config.position}
+
+
+def _position_kwargs(config: AttentionConfig) -> dict[str, object]:
+    return {"position_config": config.position}
+
+
+def _recurrent_backend(
+    name: str,
+    extra_kwargs: AttentionKwargsFactory = _position_kwargs,
+    *,
+    wrapped: bool = False,
+) -> LayerAttentionBackendSpec:
+    # Wrapped layers keep their existing impl.* state-dict prefix.
+    path = (
+        "foreblocks.nn.attention.algorithms.linear.wrapper.ModernLinearAttention"
+        if wrapped
+        else linear_backend(name).path
+    )
+    return LayerAttentionBackendSpec(
+        name,
+        path,
+        extra_kwargs,
+        supports_implicit_causal=True,
+        uses_recurrent_state=True,
+    )
 
 
 LAYER_ATTENTION_BACKENDS: dict[str, LayerAttentionBackendSpec] = {
@@ -91,63 +122,15 @@ LAYER_ATTENTION_BACKENDS: dict[str, LayerAttentionBackendSpec] = {
         "standard", _MULTI_ATTENTION_PATH, supports_implicit_causal=True
     ),
     "sype": LayerAttentionBackendSpec("sype", _MULTI_ATTENTION_PATH),
-    "linear": LayerAttentionBackendSpec(
-        "linear",
-        "foreblocks.nn.attention.algorithms.linear.wrapper.ModernLinearAttention",
-        _linear_kwargs,
-        supports_implicit_causal=True,
-        uses_recurrent_state=True,
-    ),
-    "gla": LayerAttentionBackendSpec(
-        "gla",
-        "foreblocks.nn.attention.algorithms.linear.wrapper.ModernLinearAttention",
-        _gla_kwargs,
-        supports_implicit_causal=True,
-        uses_recurrent_state=True,
-    ),
-    "deltanet": LayerAttentionBackendSpec(
-        "deltanet",
-        "foreblocks.nn.attention.algorithms.linear.wrapper.ModernLinearAttention",
-        _deltanet_kwargs,
-        supports_implicit_causal=True,
-        uses_recurrent_state=True,
-    ),
-    **{
-        name: LayerAttentionBackendSpec(
-            name,
-            "foreblocks.nn.attention.algorithms.linear.gated_deltanet2.GatedDeltaNet2Backend",
-            lambda config: {"position_config": config.position},
-            supports_implicit_causal=True,
-            uses_recurrent_state=True,
-        )
-        for name in ("gdn2", "gated_deltanet2")
-    },
-    "pgdn": LayerAttentionBackendSpec(
-        "pgdn",
-        "foreblocks.nn.attention.algorithms.linear.pgdn.PreconditionedGatedDeltaNetBackend",
-        lambda config: {"position_config": config.position},
-        supports_implicit_causal=True,
-        uses_recurrent_state=True,
-    ),
-    "gated_deltanet": LayerAttentionBackendSpec(
-        "gated_deltanet",
-        "foreblocks.nn.attention.algorithms.linear.gated_delta.GatedDeltaNetBackend",
-        _gdn_modern_kwargs,
-        supports_implicit_causal=True,
-        uses_recurrent_state=True,
-    ),
-    "kimi": LayerAttentionBackendSpec(
-        "kimi",
-        "foreblocks.nn.attention.algorithms.linear.kimi.KimiAttentionBackend",
-        supports_implicit_causal=True,
-        uses_recurrent_state=True,
-    ),
-    "gated_delta": LayerAttentionBackendSpec(
-        "gated_delta",
-        "foreblocks.nn.attention.algorithms.linear.gated_delta.GatedDeltaNetBackend",
-        supports_implicit_causal=True,
-        uses_recurrent_state=True,
-    ),
+    "linear": _recurrent_backend("linear", _linear_kwargs, wrapped=True),
+    "gla": _recurrent_backend("gla", _gla_kwargs, wrapped=True),
+    "deltanet": _recurrent_backend("deltanet", _deltanet_kwargs, wrapped=True),
+    "gdn2": _recurrent_backend("gdn2", _position_kwargs),
+    "gated_deltanet2": _recurrent_backend("gated_deltanet2", _position_kwargs),
+    "pgdn": _recurrent_backend("pgdn", _position_kwargs),
+    "gated_deltanet": _recurrent_backend("gated_deltanet", _gdn_modern_kwargs),
+    "kimi": _recurrent_backend("kimi"),
+    "gated_delta": _recurrent_backend("gated_delta"),
 }
 
 
@@ -178,9 +161,7 @@ class LazyAttentionBackendMixin:
                 module = build_layer_attention_backend(
                     name, owner.config.attention_config()
                 )
-            module = module.to(
-                device=parameter.device, dtype=parameter.dtype
-            )
+            module = module.to(device=parameter.device, dtype=parameter.dtype)
             module.train(owner.training)
             cache[name] = module
             owner.add_module(f"_attn_backend_{name}", module)
@@ -195,13 +176,12 @@ class LazyAttentionBackendMixin:
     def materialize_attention_type(
         self, layer_attention_type: str | None = None
     ) -> nn.Module:
-        previous = self.layer_attention_type
-        if layer_attention_type is not None:
-            self.layer_attention_type = str(layer_attention_type)
-        try:
-            return self._self_attn()
-        finally:
-            self.layer_attention_type = previous
+        name = (
+            self.layer_attention_type
+            if layer_attention_type is None
+            else str(layer_attention_type)
+        )
+        return self._ensure_attn_backend(name)
 
 
 __all__ = [

@@ -89,6 +89,23 @@ class ModelLayerInvokeStrategy:
     owner: LayerInvokeOwner
     use_checkpoint: bool
 
+    def _checkpoint(self, layer, x: torch.Tensor, *args, **kwargs) -> torch.Tensor:
+        attention_type = layer.layer_attention_type
+        replay_moe = _moe_checkpoint_replay(layer)
+
+        def checkpointed(value):
+            with _selected_attention(layer, attention_type), replay_moe():
+                # Both layer types return hidden states first. Caches and
+                # residual streams stay with the caller during checkpointing.
+                hidden = layer(value, *args, **kwargs)[0]
+                return hidden, layer.aux_loss
+
+        hidden, aux_loss = self.owner._run_with_checkpoint(
+            checkpointed, x, use_checkpoint=True
+        )
+        self.owner._record_layer_aux_loss(aux_loss)
+        return hidden
+
     def run_encoder_layer(
         self,
         layer: Any,
@@ -103,18 +120,9 @@ class ModelLayerInvokeStrategy:
     ) -> tuple[torch.Tensor, torch.Tensor | None]:
         common = dict(gate_budget=gate_budget, active_mask=active_mask)
         if self.use_checkpoint:
-            attention_type = layer.layer_attention_type
-            replay_moe = _moe_checkpoint_replay(layer)
-
-            def checkpointed(value):
-                with _selected_attention(layer, attention_type), replay_moe():
-                    result, _ = layer(value, src_mask, src_key_padding_mask, **common)
-                    return result, layer.aux_loss
-
-            result, aux_loss = self.owner._run_with_checkpoint(
-                checkpointed, x, use_checkpoint=True
+            result = self._checkpoint(
+                layer, x, src_mask, src_key_padding_mask, **common
             )
-            self.owner._record_layer_aux_loss(aux_loss)
             return result, streams
         result = layer(
             x,
@@ -160,18 +168,7 @@ class ModelLayerInvokeStrategy:
             active_mask=active_mask,
         )
         if self.use_checkpoint:
-            attention_type = layer.layer_attention_type
-            replay_moe = _moe_checkpoint_replay(layer)
-
-            def checkpointed(value):
-                with _selected_attention(layer, attention_type), replay_moe():
-                    result, _, _ = layer(value, *args, **common)
-                    return result, layer.aux_loss
-
-            result, aux_loss = self.owner._run_with_checkpoint(
-                checkpointed, x, use_checkpoint=True
-            )
-            self.owner._record_layer_aux_loss(aux_loss)
+            result = self._checkpoint(layer, x, *args, **common)
             return result, layer_state, streams
         result = layer(
             x,

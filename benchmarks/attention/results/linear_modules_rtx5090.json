@@ -1,0 +1,408 @@
+{
+  "device": "RTX 5090",
+  "torch": "2.14.0+cu130",
+  "dtype": "float32",
+  "fla": false,
+  "batch": 4,
+  "width": 256,
+  "heads": 4,
+  "chunk_size": 64,
+  "warmups": 5,
+  "iterations": 15,
+  "before": [
+    {
+      "backend": "rda",
+      "tokens": 256,
+      "mode": "infer",
+      "median_ms": 0.559,
+      "peak_extra_mib": 8.01
+    },
+    {
+      "backend": "rda",
+      "tokens": 256,
+      "mode": "train",
+      "median_ms": 1.768,
+      "peak_extra_mib": 16.78
+    },
+    {
+      "backend": "rda",
+      "tokens": 1024,
+      "mode": "infer",
+      "median_ms": 1.626,
+      "peak_extra_mib": 32.0
+    },
+    {
+      "backend": "rda",
+      "tokens": 1024,
+      "mode": "train",
+      "median_ms": 6.542,
+      "peak_extra_mib": 70.87
+    },
+    {
+      "backend": "gla",
+      "tokens": 256,
+      "mode": "infer",
+      "median_ms": 0.784,
+      "peak_extra_mib": 8.5
+    },
+    {
+      "backend": "gla",
+      "tokens": 256,
+      "mode": "train",
+      "median_ms": 2.628,
+      "peak_extra_mib": 27.16
+    },
+    {
+      "backend": "gla",
+      "tokens": 1024,
+      "mode": "infer",
+      "median_ms": 2.112,
+      "peak_extra_mib": 32.5
+    },
+    {
+      "backend": "gla",
+      "tokens": 1024,
+      "mode": "train",
+      "median_ms": 7.937,
+      "peak_extra_mib": 111.62
+    },
+    {
+      "backend": "deltanet",
+      "tokens": 256,
+      "mode": "infer",
+      "median_ms": 0.812,
+      "peak_extra_mib": 7.3
+    },
+    {
+      "backend": "deltanet",
+      "tokens": 256,
+      "mode": "train",
+      "median_ms": 2.954,
+      "peak_extra_mib": 27.38
+    },
+    {
+      "backend": "deltanet",
+      "tokens": 1024,
+      "mode": "infer",
+      "median_ms": 2.084,
+      "peak_extra_mib": 24.6
+    },
+    {
+      "backend": "deltanet",
+      "tokens": 1024,
+      "mode": "train",
+      "median_ms": 7.983,
+      "peak_extra_mib": 111.66
+    },
+    {
+      "backend": "gated_delta",
+      "tokens": 256,
+      "mode": "infer",
+      "median_ms": 1.054,
+      "peak_extra_mib": 11.3
+    },
+    {
+      "backend": "gated_delta",
+      "tokens": 256,
+      "mode": "train",
+      "median_ms": 4.888,
+      "peak_extra_mib": 31.55
+    },
+    {
+      "backend": "gated_delta",
+      "tokens": 1024,
+      "mode": "infer",
+      "median_ms": 3.02,
+      "peak_extra_mib": 44.44
+    },
+    {
+      "backend": "gated_delta",
+      "tokens": 1024,
+      "mode": "train",
+      "median_ms": 13.486,
+      "peak_extra_mib": 125.35
+    },
+    {
+      "backend": "gated_deltanet2",
+      "tokens": 256,
+      "mode": "infer",
+      "median_ms": 1.154,
+      "peak_extra_mib": 13.57
+    },
+    {
+      "backend": "gated_deltanet2",
+      "tokens": 256,
+      "mode": "train",
+      "median_ms": 4.377,
+      "peak_extra_mib": 35.54
+    },
+    {
+      "backend": "gated_deltanet2",
+      "tokens": 1024,
+      "mode": "infer",
+      "median_ms": 2.842,
+      "peak_extra_mib": 52.66
+    },
+    {
+      "backend": "gated_deltanet2",
+      "tokens": 1024,
+      "mode": "train",
+      "median_ms": 11.74,
+      "peak_extra_mib": 141.2
+    },
+    {
+      "backend": "pgdn",
+      "tokens": 256,
+      "mode": "infer",
+      "median_ms": 1.445,
+      "peak_extra_mib": 7.85
+    },
+    {
+      "backend": "pgdn",
+      "tokens": 256,
+      "mode": "train",
+      "median_ms": 5.391,
+      "peak_extra_mib": 46.27
+    },
+    {
+      "backend": "pgdn",
+      "tokens": 1024,
+      "mode": "infer",
+      "median_ms": 4.32,
+      "peak_extra_mib": 24.63
+    },
+    {
+      "backend": "pgdn",
+      "tokens": 1024,
+      "mode": "train",
+      "median_ms": 16.492,
+      "peak_extra_mib": 187.98
+    },
+    {
+      "backend": "kimi",
+      "tokens": 256,
+      "mode": "infer",
+      "median_ms": 0.422,
+      "peak_extra_mib": 10.55
+    },
+    {
+      "backend": "kimi",
+      "tokens": 256,
+      "mode": "train",
+      "median_ms": 42.211,
+      "peak_extra_mib": 154.95
+    },
+    {
+      "backend": "kimi",
+      "tokens": 1024,
+      "mode": "infer",
+      "median_ms": 0.856,
+      "peak_extra_mib": 40.6
+    },
+    {
+      "backend": "kimi",
+      "tokens": 1024,
+      "mode": "train",
+      "median_ms": 174.116,
+      "peak_extra_mib": 618.83
+    }
+  ],
+  "after": [
+    {
+      "backend": "rda",
+      "tokens": 256,
+      "mode": "infer",
+      "median_ms": 0.383,
+      "peak_extra_mib": 10.02
+    },
+    {
+      "backend": "rda",
+      "tokens": 256,
+      "mode": "train",
+      "median_ms": 0.877,
+      "peak_extra_mib": 18.28
+    },
+    {
+      "backend": "rda",
+      "tokens": 1024,
+      "mode": "infer",
+      "median_ms": 0.387,
+      "peak_extra_mib": 40.06
+    },
+    {
+      "backend": "rda",
+      "tokens": 1024,
+      "mode": "train",
+      "median_ms": 2.605,
+      "peak_extra_mib": 72.38
+    },
+    {
+      "backend": "gla",
+      "tokens": 256,
+      "mode": "infer",
+      "median_ms": 0.469,
+      "peak_extra_mib": 13.27
+    },
+    {
+      "backend": "gla",
+      "tokens": 256,
+      "mode": "train",
+      "median_ms": 1.375,
+      "peak_extra_mib": 28.41
+    },
+    {
+      "backend": "gla",
+      "tokens": 1024,
+      "mode": "infer",
+      "median_ms": 0.564,
+      "peak_extra_mib": 52.31
+    },
+    {
+      "backend": "gla",
+      "tokens": 1024,
+      "mode": "train",
+      "median_ms": 3.821,
+      "peak_extra_mib": 112.88
+    },
+    {
+      "backend": "deltanet",
+      "tokens": 256,
+      "mode": "infer",
+      "median_ms": 0.585,
+      "peak_extra_mib": 18.82
+    },
+    {
+      "backend": "deltanet",
+      "tokens": 256,
+      "mode": "train",
+      "median_ms": 1.887,
+      "peak_extra_mib": 29.41
+    },
+    {
+      "backend": "deltanet",
+      "tokens": 1024,
+      "mode": "infer",
+      "median_ms": 1.28,
+      "peak_extra_mib": 72.91
+    },
+    {
+      "backend": "deltanet",
+      "tokens": 1024,
+      "mode": "train",
+      "median_ms": 3.371,
+      "peak_extra_mib": 116.7
+    },
+    {
+      "backend": "gated_delta",
+      "tokens": 256,
+      "mode": "infer",
+      "median_ms": 0.661,
+      "peak_extra_mib": 21.83
+    },
+    {
+      "backend": "gated_delta",
+      "tokens": 256,
+      "mode": "train",
+      "median_ms": 2.526,
+      "peak_extra_mib": 35.54
+    },
+    {
+      "backend": "gated_delta",
+      "tokens": 1024,
+      "mode": "infer",
+      "median_ms": 1.016,
+      "peak_extra_mib": 85.06
+    },
+    {
+      "backend": "gated_delta",
+      "tokens": 1024,
+      "mode": "train",
+      "median_ms": 4.532,
+      "peak_extra_mib": 141.29
+    },
+    {
+      "backend": "gated_deltanet2",
+      "tokens": 256,
+      "mode": "infer",
+      "median_ms": 0.846,
+      "peak_extra_mib": 23.85
+    },
+    {
+      "backend": "gated_deltanet2",
+      "tokens": 256,
+      "mode": "train",
+      "median_ms": 3.129,
+      "peak_extra_mib": 39.54
+    },
+    {
+      "backend": "gated_deltanet2",
+      "tokens": 1024,
+      "mode": "infer",
+      "median_ms": 1.212,
+      "peak_extra_mib": 93.04
+    },
+    {
+      "backend": "gated_deltanet2",
+      "tokens": 1024,
+      "mode": "train",
+      "median_ms": 4.865,
+      "peak_extra_mib": 157.2
+    },
+    {
+      "backend": "pgdn",
+      "tokens": 256,
+      "mode": "infer",
+      "median_ms": 0.891,
+      "peak_extra_mib": 22.91
+    },
+    {
+      "backend": "pgdn",
+      "tokens": 256,
+      "mode": "train",
+      "median_ms": 3.492,
+      "peak_extra_mib": 44.59
+    },
+    {
+      "backend": "pgdn",
+      "tokens": 1024,
+      "mode": "infer",
+      "median_ms": 1.312,
+      "peak_extra_mib": 89.44
+    },
+    {
+      "backend": "pgdn",
+      "tokens": 1024,
+      "mode": "train",
+      "median_ms": 5.628,
+      "peak_extra_mib": 177.48
+    },
+    {
+      "backend": "kimi",
+      "tokens": 256,
+      "mode": "infer",
+      "median_ms": 0.387,
+      "peak_extra_mib": 10.55
+    },
+    {
+      "backend": "kimi",
+      "tokens": 256,
+      "mode": "train",
+      "median_ms": 4.641,
+      "peak_extra_mib": 138.75
+    },
+    {
+      "backend": "kimi",
+      "tokens": 1024,
+      "mode": "infer",
+      "median_ms": 0.683,
+      "peak_extra_mib": 40.6
+    },
+    {
+      "backend": "kimi",
+      "tokens": 1024,
+      "mode": "train",
+      "median_ms": 11.883,
+      "peak_extra_mib": 549.91
+    }
+  ]
+}

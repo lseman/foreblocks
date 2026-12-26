@@ -378,3 +378,27 @@ def test_pgdn_chunk_retains_only_final_statistic(device):
     _, statistic = state["pgdn_state"]
     assert statistic.is_contiguous()
     assert statistic.untyped_storage().nbytes() == statistic.numel() * statistic.element_size()
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
+def test_pgdn_kernel_handles_strided_state_and_center():
+    pytest.importorskip("triton")
+    from foreblocks.kernels.attention.pgdn import pgdn_step
+
+    torch.manual_seed(93)
+
+    def rand(*shape):
+        return torch.rand(*shape, device="cuda")
+
+    q, k = (torch.nn.functional.normalize(rand(2, 3, 7, 5), dim=-1) for _ in range(2))
+    v = rand(2, 3, 7, 19)
+    g, b, gp, bp = (rand(2, 3, 7) for _ in range(4))
+    memory = rand(2, 3, 19, 5).transpose(-1, -2)
+    statistic = rand(2, 3, 10)[..., ::2]
+    center = rand(6)[::2]
+    args = q, k, v, -g, b, -gp, bp, memory, statistic, center
+    expected = reference(*args, 2.0)
+    output, state = pgdn_step(*args, 1e-6, 2.0)
+    torch.testing.assert_close((output, *state), expected, atol=2e-6, rtol=2e-6)
+    with pytest.raises(RuntimeError, match="inference-only"):
+        pgdn_step(q.requires_grad_(), *args[1:], 1e-6, 2.0)

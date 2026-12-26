@@ -12,6 +12,7 @@ from foreblocks.kernels.attention.causal_decode import (
     causal_decode,
 )
 from foreblocks.kernels.attention.softmax import attention_softmax
+from foreblocks.nn.attention._grouped import grouped_matmul
 from foreblocks.nn.attention.execution.backends import ATTENTION_BACKENDS
 from foreblocks.nn.attention.preparation.masking import (
     build_attention_mask,
@@ -47,8 +48,6 @@ class KernelDispatchOwner(Protocol):
     def _create_multiscale_mask(self, *args: Any, **kwargs: Any) -> Any: ...
 
     def _dropout_weights(self, value: torch.Tensor) -> torch.Tensor: ...
-
-    def _repeat_kv(self, value: torch.Tensor) -> torch.Tensor: ...
 
 
 class AttentionKernelDispatcher:
@@ -254,9 +253,6 @@ class AttentionKernelDispatcher:
             else:
                 return self._finalize(out), None
 
-        # GQA: repeat KV heads to match query heads
-        k, v = context._repeat_kv(k), context._repeat_kv(v)
-
         # FP16 dot products can overflow before scaling or soft capping.
         autocast_half = (
             q.dtype == torch.float32
@@ -265,9 +261,9 @@ class AttentionKernelDispatcher:
         )
         if q.dtype == torch.float16 or autocast_half:
             with torch.autocast(q.device.type, enabled=False):
-                scores = torch.matmul(q.float(), k.float().transpose(-2, -1))
+                scores = grouped_matmul(q.float(), k.float().transpose(-2, -1))
         else:
-            scores = torch.matmul(q, k.transpose(-2, -1))
+            scores = grouped_matmul(q, k.transpose(-2, -1))
         scores = scores * context.scale
         scores = context._apply_learned_temperature(scores)
         scores = context._apply_logit_softcap(scores)
@@ -315,7 +311,7 @@ class AttentionKernelDispatcher:
 
         weight_dtype = torch.float16 if autocast_half else v.dtype
         weights = context._dropout_weights(attention_softmax(scores, weight_dtype))
-        out = torch.matmul(weights, v)
+        out = grouped_matmul(weights, v)
         return self._finalize(out), weights if need_weights else None
 
     def _finalize(self, out: torch.Tensor) -> torch.Tensor:

@@ -42,7 +42,9 @@ def chunked_causal_linear_attn(
             raise ValueError("initial state shapes must be [B,H,F] and [B,H,F,D]")
         if z.device != q.device or S.device != q.device:
             raise ValueError("initial state must share the input device")
-        acc_dtype = torch.promote_types(acc_dtype, torch.promote_types(z.dtype, S.dtype))
+        acc_dtype = torch.promote_types(
+            acc_dtype, torch.promote_types(z.dtype, S.dtype)
+        )
         z, S = z.to(acc_dtype), S.to(acc_dtype)
     # Only dispatch single-token work automatically. The sequential Triton
     # scan can lose even at T=32-64; longer scans remain explicitly available
@@ -65,39 +67,69 @@ def chunked_causal_linear_attn(
 
     # Autocast otherwise downcasts the FP32 state-update matrix products.
     with torch.autocast(q.device.type, enabled=False):
-        # An empty block still connects Q/K/V and any warm state to autograd.
-        C = max(1, min(chunk_size, T))
-
-        outs = []
-        for s in range(0, max(1, T), C):
-            e = min(s + C, T)
-            c = e - s
-            qi = q[:, :, s:e].to(acc_dtype)
-            ki = k[:, :, s:e].to(acc_dtype)
-            vi = v[:, :, s:e].to(acc_dtype)
-
-            A = qi @ ki.transpose(-1, -2)
-            if c > 1:
-                A = A.tril()
-            numer = A @ vi
-            denom = A.sum(-1, keepdim=True)
-            has_history = initial_state is not None or s > 0
-            if has_history:
-                numer = qi @ S + numer
-                denom = qi @ z.unsqueeze(-1) + denom
-
+        C = min(chunk_size, T)
+        history = (z, S) if initial_state is not None else None
+        # Bound the number of simultaneous F-by-D summaries for small chunks.
+        blocks = max(1, 2**22 // max(1, B * H * F * Dh))
+        span = max(1, blocks * C)
+        outputs = []
+        for start in range(0, max(1, T), span):
+            end = min(T, start + span)
+            inputs = (x[:, :, start:end].to(acc_dtype) for x in (q, k, v))
+            numer, denom, history = _block_sums(
+                *inputs, C, history, end < T or output_final_state
+            )
             denom = denom.clamp_min(eps) if clamp_denominator else denom + eps
-            out_i = numer / denom
-            outs.append(out_i.to(q.dtype))
+            outputs.append((numer / denom).to(q.dtype))
+        out = outputs[0] if len(outputs) == 1 else torch.cat(outputs, dim=2)
+        return (out, history) if output_final_state else out
 
-            if e < T or (output_final_state and (c or not has_history)):
-                kv_sum = ki.transpose(-1, -2) @ vi
-                k_sum = ki.sum(2)
-                S = S + kv_sum if has_history else kv_sum
-                z = z + k_sum if has_history else k_sum
 
-        out = outs[0] if len(outs) == 1 else torch.cat(outs, dim=2)
-        return (out, (z, S)) if output_final_state else out
+def _block_sums(q, k, v, width, history, save_state):
+    length = q.size(2)
+    if length <= width:
+        scores = q @ k.mT
+        if length > 1:
+            scores = scores.tril()
+        numer, denom = scores @ v, scores.sum(-1, keepdim=True)
+        if history is not None:
+            z, memory = history
+            numer = numer + q @ memory
+            denom = denom + q @ z.unsqueeze(-1)
+        if save_state and (length or history is None):
+            keys, kv = k.sum(2), k.mT @ v
+            history = (keys, kv) if history is None else (z + keys, memory + kv)
+        return numer, denom, history
+
+    pad = -length % width
+
+    def chunks(x):
+        if pad:
+            x = torch.nn.functional.pad(x, (0, 0, 0, pad))
+        return x.unflatten(2, (-1, width))
+
+    def scan(updates, initial):
+        # Exclusive prefix sums give the incoming state for each block.
+        cumulative = updates.cumsum(2)
+        if initial is None:
+            initial = torch.zeros_like(cumulative[:, :, 0])
+        else:
+            cumulative = cumulative + initial.unsqueeze(2)
+        prior = torch.cat((initial.unsqueeze(2), cumulative[:, :, :-1]), 2)
+        return prior, cumulative[:, :, -1].clone() if save_state else None
+
+    q, k, v = map(chunks, (q, k, v))
+    z, memory = history if history is not None else (None, None)
+    keys, z = scan(k.sum(-2), z)
+    kv, memory = scan(k.mT @ v, memory)
+    scores = (q @ k.mT).tril()
+    numer = scores @ v + q @ kv
+    denom = scores.sum(-1, keepdim=True) + q @ keys.unsqueeze(-1)
+    return (
+        numer.flatten(2, 3)[:, :, :length],
+        denom.flatten(2, 3)[:, :, :length],
+        (z, memory),
+    )
 
 
 __all__ = [
