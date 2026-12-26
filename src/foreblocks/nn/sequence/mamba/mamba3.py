@@ -4,8 +4,8 @@ Mamba3-style SSM block without causal conv1d, with blockwise rotary on B/C.
 
 Implements Mamba3 architecture: no causal convolution — B and C come directly
 from in_proj. Input-dependent dt, A (softplus parametrized), trap, and rotary
-angles all projected from input. B and C receive RMSNormGated then blockwise
-rotary embedding before the chunked SSD scan. Includes autoregressive step.
+angles all projected from input. B and C receive blockwise rotary
+embedding then RMSNormGated before the chunked SSD scan. Includes autoregressive step.
 
 Core API:
 - Mamba3Block: Mamba3-style SSM block with blockwise rotary on B/C
@@ -22,7 +22,11 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from foreblocks.nn.sequence.mamba.norms import RMSNormWeightOnly
-from foreblocks.nn.sequence.mamba.utils import fused_out_2d
+from foreblocks.nn.sequence.mamba.utils import (
+    expand_groups,
+    fused_out_2d,
+    resolve_heads,
+)
 from foreblocks.ops.mamba import chunked_ssd_forward, dt_prep, fused_out, rms_norm
 
 # ── helpers ──────────────────────────────────────────────────────────────
@@ -40,20 +44,19 @@ def blockwise_rotary(
     sin_a = torch.sin(angles)
     cos_a = torch.cos(angles)
 
-    q_rot = q.clone()
-    k_rot = k.clone()
+    def rotate(x: torch.Tensor) -> torch.Tensor:
+        first = x[..., :num_angles]
+        second = x[..., num_angles : 2 * num_angles]
+        return torch.cat(
+            (
+                first * cos_a - second * sin_a,
+                first * sin_a + second * cos_a,
+                x[..., 2 * num_angles :],
+            ),
+            dim=-1,
+        )
 
-    first_q = q[..., :num_angles]
-    second_q = q[..., num_angles : 2 * num_angles]
-    q_rot[..., :num_angles] = first_q * cos_a - second_q * sin_a
-    q_rot[..., num_angles : 2 * num_angles] = first_q * sin_a + second_q * cos_a
-
-    first_k = k[..., :num_angles]
-    second_k = k[..., num_angles : 2 * num_angles]
-    k_rot[..., :num_angles] = first_k * cos_a - second_k * sin_a
-    k_rot[..., num_angles : 2 * num_angles] = first_k * sin_a + second_k * cos_a
-
-    return q_rot, k_rot
+    return rotate(q), rotate(k)
 
 
 # ── Mamba3Block ──────────────────────────────────────────────────────────
@@ -94,7 +97,7 @@ class Mamba3Block(nn.Module):
     ):
         super().__init__()
         self.d_model = d_model
-        self.d_inner = d_inner or 2 * d_model
+        self.d_inner = 2 * d_model if d_inner is None else d_inner
         self.d_state = d_state
         self.n_groups = n_groups
         self.chunk_size = chunk_size
@@ -105,18 +108,9 @@ class Mamba3Block(nn.Module):
         self.norm_eps = norm_eps
         self.use_triton_ssd = use_triton_ssd
 
-        # ── Validate num_heads ─────────────────────────────────────────
-        if num_heads is not None:
-            if num_heads <= 0 or self.d_inner % num_heads != 0:
-                raise ValueError("d_inner must be divisible by num_heads")
-            self.num_heads = num_heads
-        else:
-            if head_dim <= 0 or self.d_inner % head_dim != 0:
-                raise ValueError("d_inner must be divisible by head_dim")
-            self.num_heads = self.d_inner // head_dim
-        self.head_dim = self.d_inner // self.num_heads
-        if n_groups <= 0 or self.num_heads % n_groups:
-            raise ValueError("num_heads must be divisible by n_groups")
+        self.num_heads, self.head_dim = resolve_heads(
+            self.d_inner, num_heads, head_dim, n_groups
+        )
 
         # ── Rotary angle dimensions ────────────────────────────────────
         split_tensor_size = int(d_state * rope_fraction)
@@ -195,6 +189,7 @@ class Mamba3Block(nn.Module):
         self.norm = RMSNormWeightOnly(self.d_inner)
         self.out_proj = nn.Linear(self.d_inner, d_model, bias=use_bias)
 
+        # Keep legacy parameters loadable. Neither contributes to the scan.
         self.residual_proj = (
             nn.Identity()
             if d_model == self.d_inner
@@ -219,10 +214,8 @@ class Mamba3Block(nn.Module):
         x: torch.Tensor,
         attention_mask: torch.Tensor | None = None,
     ) -> torch.Tensor:
-        residual = x
-        residual_inner = self.residual_proj(self.pre_norm(x))
 
-        z, u, B, C, dd_dt_raw, dd_A_raw, trap_raw, angles_raw = self._project_inputs(x)
+        z, u, B, C, dd_dt_raw, dd_A_raw, trap_raw = self._project_inputs(x)
 
         # ── dt / A / trap ──────────────────────────────────────────────
         dt = dt_prep(
@@ -241,28 +234,16 @@ class Mamba3Block(nn.Module):
         # ADT = A * dt (element-wise, both [B, L, H])
         adt = dd_A * dt  # [B, L, H]
 
-        # ── Blockwise rotary on B/C ────────────────────────────────────
-        # angles_raw: [B, L, num_angles] → [B, L, H, num_angles] (broadcast)
-        angles = angles_raw.unsqueeze(2).expand(
-            -1, -1, self.num_heads, -1
-        )  # [B, L, H, num_angles]
-        B_rot, C_rot = blockwise_rotary(B, C, angles)
-
-        # ── RMSNormGated on B_rot / C_rot ──────────────────────────────
-        # RMSNormGated(x, gate=x) = rms_norm(x, weight) * silu(x)
-        B_rot = rms_norm(B_rot, self.B_norm_weight, eps=self.norm_eps) * F.silu(B_rot)
-        C_rot = rms_norm(C_rot, self.C_norm_weight, eps=self.norm_eps) * F.silu(C_rot)
-
         # ── Chunked SSD scan ───────────────────────────────────────────
-        # Q=C_rot, K=B_rot, V=u, with dt, A(=dd_A), trap, D
+        # Q=C, K=B, V=u, with dt, A(=dd_A), trap, D
         # Pass adt = A * dt for inter-chunk decay (Mamba3: A is time-dependent)
         chunk_size = self.chunk_size or u.shape[1]
         y = chunked_ssd_forward(
             u=u,
             dt=dt,
             A=self.D,  # dummy; unused when adt is provided
-            B=B_rot,
-            C=C_rot,
+            B=B,
+            C=C,
             D=self.D,
             chunk_size=chunk_size,
             use_triton=self.use_triton_ssd,
@@ -283,22 +264,28 @@ class Mamba3Block(nn.Module):
         z, u, B, C, dt, A, trap, angles = self.in_proj(x).split(
             self._projection_sizes, dim=-1
         )
+        # Rotation and normalization share weights across heads. Transform
+        # each group once, then expand only the finished scan inputs.
+        B, C = blockwise_rotary(
+            B.unflatten(-1, (self.n_groups, self.d_state)),
+            C.unflatten(-1, (self.n_groups, self.d_state)),
+            angles.unsqueeze(2),
+        )
+        B = rms_norm(B, self.B_norm_weight, eps=self.norm_eps) * F.silu(B)
+        C = rms_norm(C, self.C_norm_weight, eps=self.norm_eps) * F.silu(C)
         heads = (self.num_heads, self.head_dim)
         return (
             z.unflatten(-1, heads),
             u.unflatten(-1, heads),
-            self._expand_groups(B),
-            self._expand_groups(C),
+            self._expand_groups(B.flatten(-2)),
+            self._expand_groups(C.flatten(-2)),
             dt,
             A,
             trap,
-            angles,
         )
 
     def _expand_groups(self, flat: torch.Tensor) -> torch.Tensor:
-        return flat.view(
-            flat.shape[0], flat.shape[1], self.n_groups, self.d_state
-        ).repeat_interleave(self.num_heads // self.n_groups, dim=2)
+        return expand_groups(flat, self.n_groups, self.d_state, self.num_heads)
 
     # ── state management (for autoregressive decoding) ────────────────
 
@@ -328,9 +315,8 @@ class Mamba3Block(nn.Module):
         Bsz = x.shape[0]
         if x.ndim == 2:
             x = x.unsqueeze(1)  # [B, 1, D]
-        residual_inner = self.residual_proj(self.pre_norm(x))
 
-        z, u, B, C, dd_dt_raw, dd_A_raw, trap_raw, angles_raw = self._project_inputs(x)
+        z, u, B, C, dd_dt_raw, dd_A_raw, trap_raw = self._project_inputs(x)
 
         # ── dt / A / trap ──────────────────────────────────────────────
         dt = dt_prep(dd_dt_raw, self.dt_bias, dt_min=self.dt_min, dt_max=self.dt_max)
@@ -339,20 +325,6 @@ class Mamba3Block(nn.Module):
             max=-self.A_floor_val
         )
         trap = torch.sigmoid(trap_raw)  # [B, 1, H]
-
-        # ── Blockwise rotary on B/C ────────────────────────────────────
-        angles = (
-            angles_raw.squeeze(1)
-            .view(Bsz, self.num_rope_angles)
-            .unsqueeze(1)
-            .unsqueeze(2)
-            .expand(-1, 1, self.num_heads, self.num_rope_angles)
-        )
-        B, C = blockwise_rotary(B, C, angles)
-
-        # ── RMSNormGated on B/C ────────────────────────────────────────
-        B = rms_norm(B, self.B_norm_weight, eps=self.norm_eps) * F.silu(B)
-        C = rms_norm(C, self.C_norm_weight, eps=self.norm_eps) * F.silu(C)
 
         # ── SSM step ───────────────────────────────────────────────────
         h = state["ssm"].to(dtype=torch.float32)  # [B, H, P, N]
