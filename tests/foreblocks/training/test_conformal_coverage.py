@@ -394,3 +394,23 @@ def test_plot_intervals_accepts_custom_time_index():
     np.testing.assert_array_equal(ax.lines[2].get_xdata(), np.array([40, 40]))
     assert ax.get_xlabel() == "Time"
     fig.clf()
+
+
+def test_single_observation_matches_batch_update_for_adaptive_methods():
+    from copy import deepcopy
+
+    model = ZeroForecastModel(horizon=2)
+    x = np.zeros((20, 3), dtype=np.float32)
+    y = np.arange(40, dtype=np.float32).reshape(20, 2)
+    for method in ("rolling", "agaci"):
+        sequential = ConformalPredictionEngine(method=method, quantile=0.8)
+        sequential.calibrate(model, x, y)
+        batch = deepcopy(sequential)
+        for target in (y[-1:], y[:1]):
+            sequential.update(model, x[:1], target, sequential=True)
+            batch.update(model, x[:1], target, sequential=False)
+            np.testing.assert_array_equal(batch.radii, sequential.radii)
+            assert batch.get_current_alpha() == sequential.get_current_alpha()
+            np.testing.assert_equal(
+                batch.get_expert_alphas(), sequential.get_expert_alphas()
+            )
