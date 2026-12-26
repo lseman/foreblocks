@@ -1,5 +1,7 @@
 # Time-Series-Library comparison
 
+For the new reference implementations, see [paper architectures and verified results](paper.md). The comparisons below describe the original Foreblocks variants.
+
 The comparison uses [THUML revision 4e938a1](https://github.com/thuml/Time-Series-Library/tree/4e938a1767106324dd753b2a44832bf870a0252e/models).
 The benchmark can run the original Python modules directly. The Foreblocks
 package has no dependency on that checkout.

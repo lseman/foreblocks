@@ -202,6 +202,13 @@ X, y, processed, time_feats = pre.fit_transform(raw_data, time_stamps=timestamps
 
 See [Preprocessor Guide](docs/preprocessor.md) for more details.
 
+## Paper forecasting baselines
+
+Use `from foreblocks.models.baselines import paper` for 13 fixed-window
+forecasters, including TimeXer, Informer, ETSformer and CrossFormer.
+The [baseline guide](benchmarks/baselines/paper.md) covers input shapes,
+reference checkpoints and reproducible forecast comparisons.
+
 ## Architecture search with `darts`
 
 DARTS-style differentiable architecture search lives in its own top-level package, `darts`. It searches a cell-based space of time-series operations, then trains the discovered architecture. Install the extra and import from `darts`:

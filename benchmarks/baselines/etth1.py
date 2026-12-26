@@ -25,6 +25,7 @@ from foreblocks.models.baselines import (
     TimeMixer,
     TimeXer,
     TSMixer,
+    paper,
 )
 
 WINDOW = 96
@@ -105,12 +106,34 @@ def main():
         action="store_true",
         help="Compare normalized variants and SegRNN with the extended runs",
     )
+    paper_models = {
+        cls.__name__: cls
+        for cls in (
+            paper.Autoformer,
+            paper.FEDformer,
+            paper.TemporalFusionTransformer,
+            paper.NonStationaryTransformer,
+            paper.TimeXer,
+            paper.CrossFormer,
+            paper.Informer,
+            paper.ETSformer,
+            paper.PatchTST,
+            paper.ITransformer,
+            paper.TiDE,
+            paper.TimeMixer,
+            paper.TimesNet,
+        )
+    }
+    parser.add_argument(
+        "--paper",
+        nargs="+",
+        choices=paper_models,
+        help="Run built-in paper architectures with THUML dimensions",
+    )
     args = parser.parse_args()
-    if args.audit and args.tslib:
-        parser.error("Run --audit separately from --tslib")
-    if args.audit:
-        args.extended = True
-    if args.tslib:
+    if sum(map(bool, (args.audit, args.tslib, args.paper))) > 1:
+        parser.error("Choose one of --paper, --audit and --tslib")
+    if args.audit or args.paper or args.tslib:
         args.extended = True
     if min(args.steps, args.seeds) < 1:
         parser.error("steps and seeds must be positive")
@@ -176,6 +199,22 @@ def main():
             ),
             "TimeXerNorm": lambda: TimeXer(**attention, instance_norm_time=True),
             "SegRNN": lambda: SegRNN(WINDOW, horizon, 7, hidden=32, dropout=0.0),
+        }
+    if args.paper:
+        cfg = paper.ForecastConfig(
+            WINDOW,
+            horizon,
+            7,
+            d_model=32,
+            d_ff=64,
+            e_layers=1,
+            d_layers=1,
+            dropout=0.0,
+            distil=False,
+        )
+        models = {
+            f"Paper-{name}": lambda name=name: paper_models[name](cfg)
+            for name in args.paper
         }
     if args.tslib:
         from tslib import Reference
