@@ -35,6 +35,7 @@ from .fedformer import FEDformer
 from .informer import Informer
 from .itransformer import ITransformer
 from .moderntcn import ModernTCN
+from .multipatchformer import MultiPatchFormer
 from .nbeats import NBEATS, NBEATSInterpretable, NBEATSx
 from .nhits import NHiTS
 from .nonstationary import (
@@ -43,6 +44,7 @@ from .nonstationary import (
 )
 from .oryx import OryxMixerBlock, OryxTransformer
 from .patch import PatchTST, PAttn
+from .periodic import GTR, CycleNet, SparseTSF, TQNet
 from .segrnn import SegRNN
 from .softs import SOFTS
 from .statistical import ETS, SeasonalNaive
@@ -61,6 +63,11 @@ __all__ = [
     "ETS",
     "SOFTS",
     "ModernTCN",
+    "MultiPatchFormer",
+    "CycleNet",
+    "GTR",
+    "TQNet",
+    "SparseTSF",
     "TSMixer",
     "TiDE",
     "Autoformer",

@@ -19,6 +19,7 @@ OVERLAP = (
     "Nonstationary_Transformer",
     "PatchTST",
     "PAttn",
+    "MultiPatchFormer",
     "TimeFilter",
     "TemporalFusionTransformer",
     "TiDE",
@@ -28,7 +29,7 @@ OVERLAP = (
     "TSMixer",
     "SegRNN",
 )
-EXTRA = ("FreTS", "LightTS", "Transformer", "MultiPatchFormer")
+EXTRA = ("FreTS", "LightTS", "Transformer")
 
 
 def config(horizon):

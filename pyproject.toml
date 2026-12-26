@@ -140,6 +140,9 @@ include-package-data = false
 # from a source checkout). They are no longer bundled as foreblocks package-data, so
 # `foreblocks-studio` requires the repo (not a bare wheel install).
 
+[tool.setuptools.package-data]
+"foreblocks.models.baselines" = ["LICENSE-periodic"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 include = [

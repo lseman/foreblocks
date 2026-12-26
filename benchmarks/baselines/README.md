@@ -66,7 +66,7 @@ and [GIFT-Eval](https://arxiv.org/abs/2410.10393) for evaluation designs.
 
 ## Architecture audit
 
-The [shared configuration guide](paper.md) covers 15 models. The [THUML
+The [shared configuration guide](paper.md) covers 20 models. The [THUML
 checks](tslib.md) also cover DLinear and SegRNN. The following checks use
 the authors' code. Run each command in a separate process from the repository
 root with the trusted checkout in the indicated location.

@@ -1,6 +1,6 @@
 # Forecasting with the paper architectures
 
-The 15 fixed-window models below use a shared ForecastConfig. Import them
+The 20 fixed-window models below use a shared ForecastConfig. Import them
 directly from baselines. The earlier simplified constructors and the paper
 namespace have been removed. Retrain old variants or load matching weights.
 
@@ -27,6 +27,11 @@ TimeXer and ITransformer can consume arbitrary additional history tokens.
 
 | Class | Core computation | Optional time features |
 | --- | --- | --- |
+| SparseTSF | Local aggregation and cross-period projection | None |
+| CycleNet | Learned cycle subtraction, residual forecasting and cycle restoration | Required cycle index |
+| TQNet | Learned temporal queries and cross-channel attention | Required cycle index |
+| GTR | Global temporal retrieval with convolutional fusion | Required cycle index |
+| MultiPatchFormer | Four patch scales, temporal and channel attention, eight successive predictions | None |
 | TimeXer | Per-variable patches, global tokens and exogenous cross-attention | Past |
 | Informer | ProbSparse attention, encoder distillation and parallel decoder | Past and future |
 | ETSformer | Causal embedding, spectral extrapolation, exponential smoothing and growth damping | None |
@@ -42,6 +47,9 @@ TimeXer and ITransformer can consume arbitrary additional history tokens.
 | TiDE | Dense residual encoder, temporal covariate decoder and linear skip | Past and future |
 | TimeMixer | Scale-wise normalization, bottom-up seasonal and top-down trend mixing | Past |
 | TimesNet | Frequency selection, periodic folding and 2D inception blocks | Past |
+
+See the [periodic model guide](periodic.md) for phase indexing, supported
+window lengths, reference checks and ETTh1/ETTh2 results.
 
 TFT accepts `static_indices` in the configuration and uses the first observation
 of those channels for static context. The optional constructor argument

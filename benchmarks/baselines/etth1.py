@@ -63,9 +63,21 @@ def windows(path, horizon=WINDOW):
     )
 
 
+def predict_window(model, x, origin):
+    if isinstance(model, (baselines.CycleNet, baselines.GTR, baselines.TQNet)):
+        return model(x, origin)
+    return model(x)
+
+
 @torch.no_grad()
 def score(predict, x, y):
-    pred = torch.cat([predict(batch) for batch in x.split(64)])
+    origins = TEST_START + torch.arange(len(x))
+    pred = torch.cat(
+        [
+            predict_window(predict, batch, idx)
+            for batch, idx in zip(x.split(64), origins.split(64), strict=True)
+        ]
+    )
     if pred.shape != y.shape or not pred.isfinite().all():
         raise ValueError(f"Invalid forecast {pred.shape}, expected {y.shape}")
     return torch.stack([mse_loss(pred, y), (pred - y).abs().mean()])
@@ -111,6 +123,11 @@ def main():
             baselines.ETSformer,
             baselines.PatchTST,
             baselines.PAttn,
+            baselines.MultiPatchFormer,
+            baselines.SparseTSF,
+            baselines.CycleNet,
+            baselines.GTR,
+            baselines.TQNet,
             baselines.TimeFilter,
             baselines.ITransformer,
             baselines.TiDE,
@@ -204,14 +221,14 @@ def main():
                 len(x), (args.steps, 32), generator=torch.Generator().manual_seed(seed)
             )
             model = factory()
-            model(x[:2])
+            predict_window(model, x[:2], WINDOW + torch.arange(2))
             optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
             for idx in batches:
                 optimizer.zero_grad(set_to_none=True)
                 if isinstance(model, baselines.TimeFilter):
                     pred, aux = model(x[idx], return_aux=True)
                 else:
-                    pred, aux = model(x[idx]), 0.0
+                    pred, aux = predict_window(model, x[idx], idx + WINDOW), 0.0
                 if pred.shape != y[idx].shape:
                     raise ValueError(f"{name} returned {pred.shape}")
                 (mse_loss(pred, y[idx]) + 0.05 * aux).backward()
