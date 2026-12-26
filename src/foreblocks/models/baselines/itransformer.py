@@ -3,11 +3,13 @@
 Reverses the typical attention direction: compresses each variable's full time
 history into a D-dim token, then applies attention over variables (tokens) instead
 of over timesteps. Supports linear or conv temporal compression, multiple output
-modes (pooled, nonpool linear, nonpool attention), and optional CLS token.
+modes and an optional CLS token. The default pooled mode broadcasts a shared
+forecast. Use output_mode="per_variable" for a separate horizon per variable.
+In this mode, instance_norm_time also restores each variable's original scale.
 
 Based on: iTransformer, a variable-token transformer design for improved
 time series forecasting and long-context modeling.
-Paper: https://arxiv.org/abs/2303.13538
+Paper: https://arxiv.org/abs/2310.06625
 
 Core API:
 - ITransformer: variable-token transformer with temporal compression and multiple output modes
@@ -29,6 +31,7 @@ from foreblocks.nn.attention.config import (
 )
 from foreblocks.nn.attention.multihead import MultiAttention
 from foreblocks.nn.embeddings import PositionalEncoding
+
 from ._token_forecast import TokenEncoder, TokenForecastHead
 
 
@@ -119,7 +122,9 @@ class ITransformer(TokenForecastHead):
         pooling: Literal["mean", "last", "cls"] = "mean",
         use_cls_token: bool = False,
         head_hidden: int = 0,
-        output_mode: Literal["pooled", "nonpool_linear", "nonpool_attn"] = "pooled",
+        output_mode: Literal[
+            "pooled", "per_variable", "nonpool_linear", "nonpool_attn"
+        ] = "pooled",
         in_channels: int | None = None,
         out_channels: int | None = None,
         max_vars: int = 2048,
@@ -188,7 +193,7 @@ class ITransformer(TokenForecastHead):
         )
 
         # 4) Output mixers
-        if output_mode == "pooled":
+        if output_mode in ("pooled", "per_variable"):
             self.horizon_proj = self._make_horizon_mlp(
                 d_model, pred_len, head_hidden, dropout
             )
@@ -273,9 +278,7 @@ class ITransformer(TokenForecastHead):
         device, dtype = x.device, x.dtype
 
         # (Optional) per-variable instance norm over time
-        x, _, _ = self._maybe_instance_norm_time(
-            x
-        )  # we can expose mu/sigma if you want reversible norm
+        x, mu, sigma = self._maybe_instance_norm_time(x)
 
         # 1) Compress each variable's history -> tokens per variable
         # x: [B,T,C] -> tok: [B,C,D]
@@ -295,7 +298,12 @@ class ITransformer(TokenForecastHead):
         h = self.encoder(tok)  # [B, N_eff, D]
 
         # 4) Output mixing -> [B, pred_len, C]
-        if self.output_mode == "pooled":
+        if self.output_mode == "per_variable":
+            # Project each variable token independently, excluding any CLS token.
+            y = self.horizon_proj(self.dropout(h[:, -C:])).transpose(1, 2)
+            if mu is not None and sigma is not None:
+                y = y * sigma + mu
+        elif self.output_mode == "pooled":
             if self.use_cls or self.pooling == "cls":
                 pooled = h[:, 0, :]  # [B, D]
                 # Global pooled token -> same horizon for all variables, then broadcast and optionally mix channels

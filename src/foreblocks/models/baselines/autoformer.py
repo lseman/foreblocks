@@ -2,9 +2,9 @@
 
 Autoformer-style series decomposition with auto-correlation attention for long-term forecasting.
 
-Based on: Zhou et al., "Autoformer: Decomposition Transformers with Auto-Correlation
-for Long-Term Series Forecasting", ICLR 2022.
-Paper: https://arxiv.org/abs/2206.05440
+Based on: Wu et al., "Autoformer: Decomposition Transformers with Auto-Correlation
+for Long-Term Series Forecasting", NeurIPS 2021.
+Paper: https://arxiv.org/abs/2106.13008
 
 Implements moving-average-based seasonal/trend decomposition, auto-correlation
 mechanism for period discovery, and encoder/decoder stacks that process the
@@ -21,11 +21,11 @@ Core API:
 import torch
 import torch.nn as nn
 
-from foreblocks.nn.normalization import create_norm_layer
 from foreblocks.nn.attention.algorithms.spectral.autocorrelation import (
     AutoCorrelation as AutoCorrelationImpl,
     AutoCorrelationLayer,
 )
+from foreblocks.nn.normalization import create_norm_layer
 
 
 # =========================================================

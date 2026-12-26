@@ -4,8 +4,8 @@ Combines exponential smoothing-based decomposition with a transformer encoder to
 model seasonal and trend components separately. Decomposes input into trend and
 seasonal parts, encodes seasonal via transformer, then projects both to forecast.
 
-Based on: Wu et al., "ETSformer: Exponential Smoothing Transformer for Time Series Forecasting",
-Paper: https://arxiv.org/abs/2306.04113
+Based on: Woo et al., "ETSformer: Exponential Smoothing Transformers for Time-series Forecasting".
+Paper: https://arxiv.org/abs/2202.01381
 
 Core API:
 - ETSformer: exponential smoothing transformer with seasonal-trend decomposition
@@ -17,11 +17,11 @@ from __future__ import annotations
 import torch
 import torch.nn as nn
 
-from ._smoothing import moving_average
-
 from foreblocks.nn.embeddings import PositionalEncoding
 from foreblocks.nn.normalization import create_norm_layer
 from foreblocks.nn.transformer.encoder import TransformerEncoderLayer
+
+from ._smoothing import moving_average
 
 
 class ETSformer(nn.Module):

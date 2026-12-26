@@ -4,8 +4,8 @@ Widely-used time series forecasting architectures.
 
 Implements DLinear, Informer, Autoformer, PatchTST, N-BEATS, N-HiTS,
 FEDformer, ETSformer, TimesNet, CrossFormer, TimeMixer, TimeXer, TFT,
-and non-stationary transformer variants. These are production-ready
-implementations of state-of-the-art forecasting models.
+and non-stationary transformer variants. See benchmarks/baselines/ for
+the evaluated configurations and their limitations.
 
 Core API:
 - DLinear: linear baseline with trend-seasonal decomposition
