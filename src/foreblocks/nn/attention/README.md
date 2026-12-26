@@ -15,7 +15,9 @@ attention/
 ├── compat.py               # Legacy configuration conversion
 ├── layer.py                # AttentionLayer composition interface
 ├── multihead.py            # MultiAttention public API and forward orchestration
-├── construction.py         # Projection, position and spectral module initialization
+├── construction/
+│   ├── settings.py         # Dimensions, KV grouping, compaction and variant settings
+│   └── modules.py          # Projection, position and spectral module registration
 ├── _linear_backends.py     # Lazy implementation paths, aliases and state keys
 ├── _grouped.py             # Grouped matrix products shared by eager and decoder paths
 ├── features.py             # Feature initialization, score/output transforms, masks
@@ -26,6 +28,7 @@ attention/
 │   ├── pipeline.py         # Packed layouts and QKV preparation
 │   └── position.py         # Shared rotary construction and position transforms
 ├── variants/               # Dense, sparse, windowed, and spectral strategies
+│   └── registry.py         # Lazy factories, aliases and construction policies
 └── algorithms/
     ├── linear/             # Linear-attention backends and common execution
     └── spectral/           # Autocorrelation, Fourier, and wavelet algorithms
@@ -37,6 +40,13 @@ names and initialization order. To trace a forward pass, start at
 `MultiAttention.forward`, follow the selected algorithm in `variants/`, then
 inspect `preparation/` for tensor layout, `cache/` for KV state, or `execution/`
 for kernel selection.
+For a built-in variant, declare its aliases and lazy import in
+[variants/registry.py](variants/registry.py). The same entry selects whether
+the owner allocates QKV projections and checks optional kernel availability.
+[construction/settings.py](construction/settings.py) resolves dimensions and
+validates options before [construction/modules.py](construction/modules.py)
+allocates weights. Keep registration order stable for seeded initialization.
+
 Optional external adapters belong under `foreblocks.integrations`.
 
 Package exports, built-in variant factories, and linear backend selection import

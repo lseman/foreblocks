@@ -93,9 +93,15 @@ transformer/
 │   └── attention.py             # Flat settings to grouped AttentionConfig
 ├── validation.py                # Compatibility exports for config.validation
 ├── attention_config.py          # Compatibility exports for config.attention
-├── blocks.py                    # Declarative encoder and decoder blocks
+├── blocks/
+│   ├── __init__.py              # EncoderBlock, DecoderBlock and serialization
+│   ├── specs.py                 # Immutable mixer, FFN, norm and residual descriptions
+│   └── options.py               # Built-in registrations and layer settings
 ├── component_registry.py        # Serialization and construction of block components
-├── sequence_mixers.py           # Encoder sequence mixer registration and adapters
+├── sequence_mixers/
+│   ├── __init__.py              # Mixer registration, validation and construction
+│   ├── builtins.py              # Lazy Mamba2, Mamba3 and Raven factories
+│   └── adapter.py               # Padding, bidirectional scans and CUDA batching
 ├── base.py                      # BaseTransformer: stack construction and shared forward steps
 ├── encoder.py                   # TransformerEncoder: encoder stack and forecasting
 ├── decoder.py                   # TransformerDecoder: decoder stack and incremental interface
@@ -121,6 +127,14 @@ transformer/
     ├── residual_state.py        # Attention-residual accumulation state
     └── outputs.py               # Structured outputs and decoder output assembly
 ```
+
+To trace a Mamba3 encoder layer, start with its description in
+[blocks/specs.py](blocks/specs.py). [blocks/options.py](blocks/options.py)
+translates the description into layer settings. The selected
+[factory](sequence_mixers/builtins.py) constructs the
+[Mamba3 block](../sequence/mamba/mamba3.py) and the
+[adapter](sequence_mixers/adapter.py) handles padding and scan direction.
+Custom mixers enter through `register_sequence_mixer`.
 
 The stack modules (`base.py`, `encoder.py`, `decoder.py`) compose individual
 `layers/` and call `runtime/` helpers. Layers depend on the config, attention

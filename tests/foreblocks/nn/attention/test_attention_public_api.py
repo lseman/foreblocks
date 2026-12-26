@@ -145,6 +145,7 @@ def test_position_extension_preserves_parameter_paths_and_uniform_attention() ->
 
 def test_linear_decoder_attention_ignores_masked_encoder_tokens():
     import torch
+
     from foreblocks.nn.attention.layer import AttentionLayer
 
     layer = AttentionLayer(8, method="linear", nhead=4, n_kv_heads=2).eval()
@@ -163,6 +164,7 @@ def test_linear_decoder_attention_ignores_masked_encoder_tokens():
 
 def test_decoder_attention_respects_dilated_and_padding_masks():
     import torch
+
     from foreblocks.nn.attention.layer import AttentionLayer
 
     query = torch.randn(2, 8)
@@ -186,6 +188,7 @@ def test_decoder_attention_respects_dilated_and_padding_masks():
 
 def test_lsh_decoder_routes_grouped_heads_by_hash_sign():
     import torch
+
     from foreblocks.nn.attention.layer import AttentionLayer
 
     layer = AttentionLayer(4, method="lsh", nhead=2, n_kv_heads=1,
@@ -206,6 +209,7 @@ def test_lsh_decoder_routes_grouped_heads_by_hash_sign():
 
 def test_dot_decoder_reports_projected_attention_probabilities():
     import torch
+
     from foreblocks.nn.attention.layer import AttentionLayer
 
     layer = AttentionLayer(12, method="dot", nhead=4, n_kv_heads=2, dropout=0).eval()
@@ -226,6 +230,7 @@ def test_dot_decoder_reports_projected_attention_probabilities():
 def test_cuda_grouped_decoder_attention_preserves_compact_kv(monkeypatch):
     import pytest
     import torch
+
     from foreblocks.nn.attention.layer import AttentionLayer
 
     if not torch.cuda.is_available():
@@ -254,6 +259,7 @@ def test_cuda_grouped_decoder_attention_preserves_compact_kv(monkeypatch):
 
 def test_grouped_decoder_sdpa_preserves_each_query_mask():
     import torch
+
     from foreblocks.nn.attention.layer import AttentionLayer
 
     layer = AttentionLayer(16, nhead=4, n_kv_heads=2, dropout=0, large_batch_limit=2)
@@ -273,6 +279,7 @@ def test_grouped_decoder_sdpa_preserves_each_query_mask():
 
 def test_sliding_decoder_projects_only_visible_encoder_tokens():
     import torch
+
     from foreblocks.nn.attention.layer import AttentionLayer
 
     layer = AttentionLayer(8, encoder_hidden_size=12, method="sliding_window",
@@ -294,6 +301,7 @@ def test_sliding_decoder_projects_only_visible_encoder_tokens():
 
 def test_nan_padding_matches_zero_padding_in_decoder_outputs_and_gradients():
     import torch
+
     from foreblocks.nn.attention.layer import AttentionLayer
 
     query = torch.randn(2, 8)
@@ -314,3 +322,16 @@ def test_nan_padding_matches_zero_padding_in_decoder_outputs_and_gradients():
         actual = evaluate(float("nan"))
         torch.testing.assert_close(actual, evaluate(0))
         assert actual[2][0][padding].count_nonzero() == 0
+
+
+def test_builtin_attention_construction_policies():
+    from foreblocks.nn.attention.construction import PROJECTED_VARIANTS
+    from foreblocks.nn.attention.variants.registry import (
+        ATTENTION_VARIANTS,
+        BACKEND_DISCOVERY_VARIANTS,
+    )
+
+    assert set(ATTENTION_VARIANTS.names()) >= PROJECTED_VARIANTS
+    assert {"standard", "sype", "moba", "dilated_window"} <= PROJECTED_VARIANTS
+    assert PROJECTED_VARIANTS.isdisjoint({"autocor", "frequency", "dwt"})
+    assert PROJECTED_VARIANTS - {"sype", "moba"} == BACKEND_DISCOVERY_VARIANTS

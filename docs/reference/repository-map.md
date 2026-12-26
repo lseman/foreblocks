@@ -53,6 +53,7 @@ This page gives a quick path through the repository for contributors and power u
 | Task | Implementation | Tests |
 | --- | --- | --- |
 | Change options or validation | `nn/transformer/config/` | `tests/foreblocks/nn/transformer/test_transformer_configuration.py` |
+| Describe a block or adapt a sequence mixer | `nn/transformer/blocks/` and `nn/transformer/sequence_mixers/` | `tests/foreblocks/nn/transformer/test_transformer_hybrid_mixers.py` |
 | Compose encoder or decoder layers | `nn/transformer/layers/` and `nn/transformer/runtime/` | `tests/foreblocks/nn/transformer/` |
 | Add an attention implementation | `nn/attention/variants/` and `nn/attention/algorithms/` | `tests/foreblocks/nn/attention/` |
 | Change a Mamba or Raven block | `nn/sequence/` | `tests/foreblocks/nn/sequence/` |
@@ -117,7 +118,7 @@ distribution (no entry in `pyproject.toml`, not importable as `foreblocks.*`):
 | Building dataloaders | [`src/foreblocks/data/dataset.py`](https://github.com/lseman/foreblocks/blob/main/src/foreblocks/data/dataset.py) |
 | Adding preprocessing logic | [`src/foreblocks/processing/`](https://github.com/lseman/foreblocks/tree/main/src/foreblocks/processing) |
 | Exploring transformer internals | [Stack and layer map](../../src/foreblocks/nn/transformer/README.md), [component validation](../../src/foreblocks/nn/transformer/config/validation.py), [attention configuration](../../src/foreblocks/nn/transformer/config/attention.py) |
-| Changing multi-head attention | [Attention map](../../src/foreblocks/nn/attention/README.md), [module construction](../../src/foreblocks/nn/attention/construction.py), [QKV pipeline](../../src/foreblocks/nn/attention/preparation/pipeline.py) |
+| Changing multi-head attention | [Attention map](../../src/foreblocks/nn/attention/README.md), [module construction](../../src/foreblocks/nn/attention/construction/modules.py), [QKV pipeline](../../src/foreblocks/nn/attention/preparation/pipeline.py) |
 | Adding a linear attention backend | [Aliases and state keys](../../src/foreblocks/nn/attention/_linear_backends.py), [wrapper options](../../src/foreblocks/nn/attention/algorithms/linear/wrapper.py), [transformer registration](../../src/foreblocks/nn/transformer/attention_backends.py) |
 | Working on architecture search | [`src/darts/`](https://github.com/lseman/foreblocks/tree/main/src/darts) |
 | Using SSM / Mamba-style blocks | [`src/foreblocks/nn/sequence/mamba/`](https://github.com/lseman/foreblocks/tree/main/src/foreblocks/nn/sequence/mamba) |
