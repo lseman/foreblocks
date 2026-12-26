@@ -1,6 +1,10 @@
 """foreblocks.models.baselines.
 
-Widely-used time series forecasting architectures.
+Forecasting architectures and backward-compatible local variants.
+
+For implementations verified against external reference weights, use
+foreblocks.models.baselines.paper. Existing imports retain their original
+architectures and checkpoint formats.
 
 Implements DLinear, Informer, Autoformer, PatchTST, N-BEATS, N-HiTS,
 FEDformer, ETSformer, TimesNet, CrossFormer, TimeMixer, TimeXer, TFT,
