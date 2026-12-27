@@ -117,12 +117,21 @@ public:
         // there is enough of it to amortize the dispatch.
         constexpr int kFeaturesPerTask = 4;
         if (ctx.executor && ctx.executor->thread_count() > 1 && n_features >= 2 * kFeaturesPerTask) {
-            std::vector<Candidate> candidates(static_cast<size_t>(n_features));
-            ctx.executor->parallel_for(0, n_features, kFeaturesPerTask, [&](int begin, int end) {
-                for (int i = begin; i < end; ++i)
-                    candidates[static_cast<size_t>(i)] = scan_feature(features[static_cast<size_t>(i)]);
+            // Keep one result per contiguous task, preserving feature order on ties.
+            const int tasks = 1 + (n_features - 1) / kFeaturesPerTask;
+            std::vector<Candidate> candidates(static_cast<size_t>(tasks));
+            ctx.executor->parallel_for(0, tasks, 1, [&](int begin, int end) {
+                for (int task = begin; task < end; ++task) {
+                    auto& winner = candidates[task];
+                    const int first = task * kFeaturesPerTask;
+                    const int last = first + std::min(kFeaturesPerTask, n_features - first);
+                    for (int i = first; i < last; ++i) {
+                        auto cand = scan_feature(features[i]);
+                        if (cand.thr >= 0 && cand.gain > winner.gain)
+                            winner = std::move(cand);
+                    }
+                }
             });
-            // Reduce in feature order: same winner (and tie-break) as the serial loop.
             for (const Candidate& cand : candidates)
                 if (cand.thr >= 0 && cand.gain > best.gain)
                     best = cand;

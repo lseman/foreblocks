@@ -530,6 +530,12 @@ NB_MODULE(foretree, m) {
                 if ((int)gv.size() != N || (int)hv.size() != N)
                     throw std::invalid_argument("g and h must have length N = Xb.shape[0]");
 
+                auto owner = nb::cast(&self, nb::rv_policy::reference);
+                if (nb::hasattr(owner, "_Xraw_ref")) {
+                    auto raw = nb::cast<nb::ndarray<nb::numpy, double, nb::c_contig>>(owner.attr("_Xraw_ref"));
+                    if (raw.ndim() != 2 || raw.shape(0) != xb.shape[0] || raw.shape(1) != xb.shape[1])
+                        throw std::invalid_argument("Xraw shape must match Xb shape");
+                }
                 self.fit(Xv, N, P, gv, hv);
             },
             nb::arg("Xb"), nb::arg("g"), nb::arg("h"),

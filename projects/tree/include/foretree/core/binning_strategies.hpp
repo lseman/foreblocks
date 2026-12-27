@@ -1,6 +1,9 @@
 #pragma once
 
 #include <algorithm>
+#include <bit>
+#include <cstdint>
+#include <iterator>
 #include <cmath>
 #include <cstddef>
 #include <limits>
@@ -12,6 +15,42 @@
 #include "foretree/core/histogram_primitives.hpp"
 
 namespace foretree {
+
+// Quantile inputs have already been filtered to finite values. Radix sorting
+// preserves exact order statistics without sampling large continuous columns.
+inline void sort_finite_quantiles(std::vector<double>& values) {
+    if (values.size() < 16384 || values.size() > std::numeric_limits<uint32_t>::max()) {
+        std::sort(values.begin(), values.end());
+        return;
+    }
+    if (std::is_sorted(values.begin(), values.end())) return;
+
+    // Flip the sign bit for positive numbers and reverse all bits for negatives.
+    auto key = [](double x) {
+        const uint64_t bits = std::bit_cast<uint64_t>(x);
+        constexpr uint64_t sign = uint64_t{1} << 63;
+        return bits ^ ((bits & sign) ? ~uint64_t{0} : sign);
+    };
+    uint32_t counts[8][256]{};
+    for (double x : values) {
+        const auto bits = key(x);
+        for (int pass = 0; pass < 8; ++pass)
+            ++counts[pass][(bits >> (pass * 8)) & 255];
+    }
+    std::vector<double> scratch(values.size());
+    for (int pass = 0; pass < 8; ++pass) {
+        auto& offsets = counts[pass];
+        uint32_t offset = 0;
+        for (auto& count : offsets) {
+            const auto size = count;
+            count = offset;
+            offset += size;
+        }
+        for (double x : values)
+            scratch[offsets[(key(x) >> (pass * 8)) & 255]++] = x;
+        values.swap(scratch);
+    }
+}
 
 struct IBinningStrategy {
     virtual ~IBinningStrategy() = default;
@@ -198,16 +237,21 @@ struct QuantileBinner final : IBinningStrategy {
             for (double x : values)
                 if (std::isfinite(x)) v.push_back(x);
             if (!v.empty()) {
-                std::sort(v.begin(), v.end());
+                sort_finite_quantiles(v);
+                // Only low-cardinality features need a copy of the unique values.
+                size_t unique_count = 1;
+                for (size_t i = 1; i < v.size(); ++i)
+                    unique_count += v[i] != v[i - 1];
                 std::vector<double> u;
-                u.reserve(std::min<size_t>(v.size(), 4096));
-                for (double x : v)
-                    if (u.empty() || x != u.back()) u.push_back(x);
+                if (unique_count <= static_cast<size_t>(std::max(max_bins_for_feature, categorical_unique_limit(cfg)))) {
+                    u.reserve(unique_count);
+                    std::unique_copy(v.begin(), v.end(), std::back_inserter(u));
+                }
                 if (apply_categorical_precheck_sorted_unique(fb, u, cfg, max_bins_for_feature))
                     return fb;
-                if (static_cast<int>(u.size()) <= max_bins_for_feature) {
+                if (unique_count <= static_cast<size_t>(max_bins_for_feature)) {
                     fb.edges = _midpoint_edges_of_unique(u);
-                    fb.stats.unique_count = static_cast<int>(u.size());
+                    fb.stats.unique_count = static_cast<int>(unique_count);
                     fb.stats.suggested_bins = fb.n_bins();
                     fb.stats.allocation_reason = "all_unique_midpoints";
                     finalize_feature_bins(fb, cfg, max_bins_for_feature, true);
@@ -228,7 +272,7 @@ struct QuantileBinner final : IBinningStrategy {
                     if (fb.edges[static_cast<size_t>(i)] <= fb.edges[static_cast<size_t>(i) - 1])
                         fb.edges[static_cast<size_t>(i)] = fb.edges[static_cast<size_t>(i) - 1] + 1e-12;
                 fb.stats.suggested_bins = nb;
-                fb.stats.unique_count = static_cast<int>(u.size());
+                fb.stats.unique_count = static_cast<int>(unique_count);
                 fb.stats.allocation_reason = "quantile";
                 finalize_feature_bins(fb, cfg, max_bins_for_feature, true);
                 return fb;

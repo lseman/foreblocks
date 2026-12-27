@@ -17,6 +17,39 @@ ForeTree provides:
 - **Unified Tree Representation**: Packed tree for memory-efficient inference
 - **Python Bindings**: nanobind integration for Python usage
 
+## Multiclass bagging and out-of-bag evaluation
+
+```python
+import foreforest as ff
+
+cfg = ff.ForeForestConfig()
+cfg.mode = ff.Mode.Bagging
+cfg.num_classes = 3
+cfg.n_estimators = 50
+cfg.rf_oob = True
+forest = ff.ForeForest(cfg)
+forest.fit_complete(X, y)
+probabilities = forest.predict(X)
+accuracy = forest.oob_score()
+votes = forest.oob_counts()
+held_out = forest.oob_predictions()
+```
+
+For three or more classes, use integer labels from 0 through `num_classes - 1`.
+Each round trains one scalar tree per class on a shared row sample.
+The forest normalizes the averaged one-vs-rest leaf proportions across classes.
+The example builds 150 trees. `predict_margin` returns log probability ratios
+relative to the last class. Multiclass bagging requires constant leaves and
+does not support TreeSHAP.
+
+Set `rf_oob` to enable a deterministic second pass over the samples.
+Only rounds that omitted a row contribute to its prediction. Rows with no
+votes receive NaN and are excluded from the score. The score is accuracy for
+multiclass and R² for scalar regression. It is NaN when there are too few
+covered rows. Full sampling without replacement leaves no held-out rows.
+Binning uses the full training set, so use separate validation data when
+evaluating supervised binning. Ordered target encoding is disabled with OOB.
+
 ## Directory Structure
 
 ```

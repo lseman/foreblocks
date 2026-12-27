@@ -251,6 +251,8 @@ NB_MODULE(foreforest, m) {
         .def_rw("tree_cfg", &ForeForestConfig::tree_cfg)
         .def_rw("rf_row_subsample", &ForeForestConfig::rf_row_subsample)
         .def_rw("rf_bootstrap", &ForeForestConfig::rf_bootstrap)
+        .def_rw("rf_oob", &ForeForestConfig::rf_oob)
+        .def_rw("rf_bootstrap_dedup", &ForeForestConfig::rf_bootstrap_dedup)
         .def_rw("rf_parallel", &ForeForestConfig::rf_parallel)
         .def_rw("efb_enabled", &ForeForestConfig::efb_enabled)
         .def_rw("efb_sparse_threshold", &ForeForestConfig::efb_sparse_threshold)
@@ -458,6 +460,16 @@ NB_MODULE(foreforest, m) {
         .def("gpu_fallback_reason", &ForeForest::gpu_fallback_reason,
              "Why device=CUDA trained on the CPU in the last fit ('' if it did not).")
         .def("best_iteration", &ForeForest::best_iteration)
+        .def("oob_score", &ForeForest::oob_score)
+        .def("oob_counts", [](const ForeForest& self) {
+            return ndarray_from_storage(self.oob_counts(), self.oob_counts().size());
+        })
+        .def("oob_predictions", [](const ForeForest& self) {
+            const size_t n = self.oob_counts().size();
+            if (self.num_classes() > 2)
+                return ndarray_from_storage(self.oob_predictions(), n, self.num_classes());
+            return ndarray_from_storage(self.oob_predictions(), n);
+        })
         .def("best_score", &ForeForest::best_score)
         .def("early_stopped", &ForeForest::early_stopped)
         .def("eval_metric_name", &ForeForest::eval_metric_name)

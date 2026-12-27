@@ -61,14 +61,20 @@ class UnifiedTree {
         use_quantized_ = quantized.packed != nullptr;
     }
 
+    UnifiedTree(const UnifiedTree&) = delete;
+    UnifiedTree& operator=(const UnifiedTree&) = delete;
+    UnifiedTree(UnifiedTree&&) = default;
+    UnifiedTree& operator=(UnifiedTree&&) = default;
+
     explicit UnifiedTree(TreeConfig cfg = {},
                          const GradientHistogramSystem* ghs = nullptr,
-                         std::shared_ptr<ParallelExecutor> executor = {})
+                         std::shared_ptr<ParallelExecutor> executor = {},
+                         std::shared_ptr<HistogramPool> pool = {})
         : cfg_(std::move(cfg)),
           ghs_(ghs),
           executor_(executor ? std::move(executor)
                              : default_parallel_executor()),
-          rng_(cfg_.rng_seed) {
+          rng_(cfg_.rng_seed), hist_pool_(std::move(pool)) {
         validate_config_();
     }
 
@@ -228,9 +234,8 @@ class UnifiedTree {
         apply_tree_level_row_subsample_(seed);
         index_pool_ = std::move(seed);
 
-        initialize_caching_();
-
         K_ = std::max(cfg_.num_classes - 1, 1);
+        initialize_caching_();
         Node r;
         r.id = next_id_++;
         r.K = K_;
@@ -885,9 +890,7 @@ class UnifiedTree {
         if (leaf_id < 0) return 0.0;
 
         const Node* leaf_node = by_id_(leaf_id);
-        if (!leaf_node) return 0.0;
-
-        if (!leaf_node->has_neural_leaf()) {
+        if (!leaf_node || !leaf_node->has_neural_leaf()) {
             if (K_ <= 1) {
                 if (leaf_id >=
                     static_cast<int>(packed_tree_.leaf_values.size()))
@@ -926,21 +929,21 @@ class UnifiedTree {
                     "UnifiedTree::predict_contrib: TreeSHAP does not support "
                     "neural leaves");
             }
-            if (!n.is_leaf && n.split_kind != splitx::SplitKind::Axis) {
+        }
+        for (size_t i = 0; i < packed_tree_.node_count(); ++i) {
+            if (!packed_tree_.leaf_flags[i] &&
+                packed_tree_.split_kinds[i] != static_cast<uint8_t>(splitx::SplitKind::Axis))
                 throw std::runtime_error(
                     "UnifiedTree::predict_contrib: TreeSHAP currently supports "
                     "axis-aligned splits only");
-            }
         }
     }
 
     std::vector<int> tree_shap_split_features_() const {
         std::set<int> seen;
-        for (const auto& n : nodes_) {
-            if (!n.is_leaf && n.split_kind == splitx::SplitKind::Axis &&
-                n.feature >= 0) {
-                seen.insert(n.feature);
-            }
+        for (size_t i = 0; i < packed_tree_.node_count(); ++i) {
+            if (!packed_tree_.leaf_flags[i] && packed_tree_.features[i] >= 0)
+                seen.insert(packed_tree_.features[i]);
         }
         return std::vector<int>(seen.begin(), seen.end());
     }
@@ -1637,10 +1640,10 @@ class UnifiedTree {
     cuda::CudaHistogramEngine* cuda_histogram_engine_ = nullptr;
 #endif
 
-    std::vector<int> finite_bins_per_feat_;
-    std::vector<int> missing_ids_per_feat_;
-    std::vector<size_t> feature_offsets_;
-    std::vector<double> bin_centers_flat_;
+    std::shared_ptr<const TreeBinLayout> bin_layout_;
+    std::span<const int> finite_bins_per_feat_, missing_ids_per_feat_;
+    std::span<const size_t> feature_offsets_;
+    std::span<const double> bin_centers_flat_;
     size_t total_hist_size_ = 0;
     int miss_id_ = -1;
 
@@ -1666,7 +1669,7 @@ class UnifiedTree {
     const double* Xraw_eval_ = nullptr;
     const uint8_t* Xmiss_eval_ = nullptr;
 
-    std::unique_ptr<HistogramPool> hist_pool_;
+    std::shared_ptr<HistogramPool> hist_pool_;
     std::shared_ptr<HistPair> tree_histogram_;
     std::vector<int> tree_features_;
     bool tree_subsample_applied_ = false;
@@ -1800,63 +1803,67 @@ class UnifiedTree {
         }
     }
 
+   private:
+    friend class ForeForest;
+
+    // Forest trees are immutable after their training predictions are consumed.
+    // Standalone trees keep their nodes for pruning and inspection.
+    void finalize_forest_tree_() {
+        release_training_rows();
+        if (!cfg_.neural_leaf.enabled) {
+            std::vector<Node>().swap(nodes_);
+            std::vector<int>().swap(id2pos_);
+        }
+        std::vector<int>().swap(feat_pool_);
+        std::vector<int>().swap(tree_features_);
+        training_context_.arena.reset();
+        Xb_ = nullptr;
+        Xb8_ = nullptr;
+        Xb16_ = nullptr;
+        g_ = h_ = nullptr;
+        quantized_ = {};
+#ifdef FORETREE_HAS_CUDA
+        cuda_histogram_engine_ = nullptr;
+#endif
+    }
+
+   public:
     void initialize_bin_info_() {
-        if (ghs_ && P_ > 0) {
-            finite_bins_per_feat_ = ghs_->all_finite_bins();
-            missing_ids_per_feat_.resize(P_);
-            feature_offsets_.assign(P_ + 1, 0);
-
-            for (int j = 0; j < P_; ++j) {
-                missing_ids_per_feat_[j] = ghs_->total_bins(j) - 1;
-                feature_offsets_[j + 1] =
-                    feature_offsets_[j] + ghs_->total_bins(j);
-            }
-            total_hist_size_ = feature_offsets_[P_];
-            bin_centers_flat_.assign(total_hist_size_,
-                                     std::numeric_limits<double>::quiet_NaN());
-            for (int j = 0; j < P_; ++j) {
-                const auto& fb = ghs_->feature_bins(j);
-                const int finite = finite_bins_per_feat_[j];
-                for (int b = 0; b < finite; ++b) {
-                    const size_t off =
-                        feature_offsets_[j] + static_cast<size_t>(b);
-                    if (static_cast<size_t>(b + 1) < fb.edges.size()) {
-                        bin_centers_flat_[off] =
-                            0.5 *
-                            (fb.edges[(size_t)b] + fb.edges[(size_t)b + 1]);
-                    } else {
-                        bin_centers_flat_[off] = static_cast<double>(b) + 0.5;
-                    }
-                }
-            }
-
+        if (ghs_) {
+            if (ghs_->P() != P_ || !ghs_->tree_bins())
+                throw std::invalid_argument("UnifiedTree: fitted bin layout must match feature count");
+            bin_layout_ = ghs_->tree_bins();
             cfg_.n_bins = ghs_->finite_bins();
             miss_id_ = ghs_->missing_bin_id();
         } else {
-            finite_bins_per_feat_.assign(P_, cfg_.n_bins);
-            missing_ids_per_feat_.assign(P_, cfg_.n_bins);
-            miss_id_ = cfg_.n_bins;
-
-            feature_offsets_.resize(P_ + 1);
+            // Standalone trees trained on pre-binned input use uniform bins.
+            auto bins = std::make_shared<TreeBinLayout>();
+            bins->finite.assign(P_, cfg_.n_bins);
+            bins->missing.assign(P_, cfg_.n_bins);
+            bins->offsets.resize(P_ + 1);
             for (int j = 0; j <= P_; ++j)
-                feature_offsets_[j] = j * (cfg_.n_bins + 1);
-            total_hist_size_ =
-                static_cast<size_t>(P_) * static_cast<size_t>(cfg_.n_bins + 1);
-            bin_centers_flat_.assign(total_hist_size_,
-                                     std::numeric_limits<double>::quiet_NaN());
-            for (int j = 0; j < P_; ++j) {
-                for (int b = 0; b < cfg_.n_bins; ++b) {
-                    const size_t off =
-                        feature_offsets_[j] + static_cast<size_t>(b);
-                    bin_centers_flat_[off] = static_cast<double>(b) + 0.5;
-                }
-            }
+                bins->offsets[j] = static_cast<size_t>(j) * (cfg_.n_bins + 1);
+            bins->centers.assign(bins->offsets.back(), std::numeric_limits<double>::quiet_NaN());
+            for (int j = 0; j < P_; ++j)
+                for (int b = 0; b < cfg_.n_bins; ++b)
+                    bins->centers[bins->offsets[j] + b] = b + 0.5;
+            bin_layout_ = std::move(bins);
+            miss_id_ = cfg_.n_bins;
         }
+        finite_bins_per_feat_ = bin_layout_->finite;
+        missing_ids_per_feat_ = bin_layout_->missing;
+        feature_offsets_ = bin_layout_->offsets;
+        bin_centers_flat_ = bin_layout_->centers;
+        total_hist_size_ = feature_offsets_.back();
     }
 
     void initialize_caching_() {
-        if (cfg_.cache_histograms) {
-            hist_pool_ = std::make_unique<HistogramPool>(
+        if (!cfg_.cache_histograms) {
+            hist_pool_.reset();
+            return;
+        }
+        if (!hist_pool_ || !hist_pool_->matches(total_hist_size_, K_)) {
+            hist_pool_ = std::make_shared<HistogramPool>(
                 total_hist_size_, K_, cfg_.max_histogram_pool_size);
         }
         if (cfg_.cache_histograms && !cfg_.goss.enabled &&
@@ -1873,10 +1880,7 @@ class UnifiedTree {
             node.hist_valid = false;
         }
         tree_histogram_.reset();
-        if (hist_pool_) {
-            hist_pool_->clear();
-            hist_pool_.reset();
-        }
+        hist_pool_.reset();
         tree_features_.clear();
     }
 
@@ -1884,31 +1888,13 @@ class UnifiedTree {
         if (!hist_pool_) {
             auto histogram = std::make_shared<HistPair>();
             histogram->resize(total_hist_size_, K_);
-            histogram->clear();
             return histogram;
         }
-        HistPair* histogram = hist_pool_->get(/*clear=*/false).release();
-        clear_histogram_(*histogram);
+        auto histogram = hist_pool_->get();
         return std::shared_ptr<HistPair>(
-            histogram, [pool = hist_pool_.get()](HistPair* value) {
+            histogram.release(), [pool = hist_pool_](HistPair* value) {
                 pool->return_histogram(std::unique_ptr<HistPair>(value));
             });
-    }
-
-    // Zero a histogram on the calling thread: zeroing on other cores leaves
-    // its cache lines there and made the following build slower.
-    void clear_histogram_(HistPair& hist) const {
-        const int n = static_cast<int>(hist.G.size());
-        auto zero = [&](int begin, int end) {
-            std::fill(hist.G.begin() + begin, hist.G.begin() + end, 0.0);
-            std::fill(hist.H.begin() + begin, hist.H.begin() + end, 0.0);
-            if (static_cast<int>(hist.C.size()) >= end)
-                std::fill(hist.C.begin() + begin, hist.C.begin() + end, 0);
-        };
-        zero(0, n);
-        if (hist.C.size() != hist.G.size())
-            std::ranges::fill(hist.C, 0);
-        hist.goss_weighted = false;
     }
 
     // hist -= other over the bins of `features` only (scalar histograms),
@@ -1967,9 +1953,7 @@ class UnifiedTree {
             std::iota(tree_features_.begin(), tree_features_.end(), 0);
         }
 
-        tree_histogram_ = std::make_shared<HistPair>();
-        tree_histogram_->resize(total_hist_size_, K_);
-        tree_histogram_->clear();
+        tree_histogram_ = acquire_histogram_();
 
         // Same path as node histograms: the vectorized feature-major kernel
         // (or the CUDA engine for large enough work).
@@ -2692,15 +2676,8 @@ class UnifiedTree {
                 return;
             }
 
-            auto top_hist = T.hist_pool_ ? T.hist_pool_->get()
-                                         : std::make_unique<HistPair>();
-            auto rest_hist = T.hist_pool_ ? T.hist_pool_->get()
-                                          : std::make_unique<HistPair>();
-            int K_ = std::max(T.K_, 1);
-            top_hist->resize(T.total_hist_size_, K_);
-            top_hist->clear();
-            rest_hist->resize(T.total_hist_size_, K_);
-            rest_hist->clear();
+            auto top_hist = T.acquire_histogram_();
+            auto rest_hist = T.acquire_histogram_();
 
             HistogramBuilder builder(T, index_pool);
             builder.build_for_rows(nd.goss_top_indices_, feats, *top_hist);
@@ -2716,10 +2693,6 @@ class UnifiedTree {
                                    nd.goss_rest_scale * rest_hist->H[i])
                                 : (top_hist->H[i] + rest_hist->H[i]);
                 hist.C[i] = top_hist->C[i] + rest_hist->C[i];
-            }
-            if (T.hist_pool_) {
-                T.hist_pool_->return_histogram(std::move(top_hist));
-                T.hist_pool_->return_histogram(std::move(rest_hist));
             }
         }
 
@@ -2761,6 +2734,7 @@ class UnifiedTree {
             ctx.Gp = Gtot;
             ctx.Hp = Htot;
             ctx.Cp = nd.C;
+            ctx.unit_hessian = T.unit_hessian_ && !T.use_quantized_ && !nd.uses_goss && K_ == 1;
             ctx.monotone = mono;
             ctx.active_features = &feats;
             ctx.feature_types = T.Xb_->feature_types().data();

@@ -2,10 +2,73 @@
 #include <cmath>
 #include <cstddef>
 #include <vector>
+#include <random>
 
 #include "foretree/split/split_finder.hpp"
 
+void check_unit_hessian_scan() {
+    using namespace foretree::splitx;
+    std::mt19937 rng(47);
+    std::normal_distribution<double> normal;
+    SplitContext ctx;
+    constexpr int bins = 63;
+    std::vector<double> g(bins), h(bins);
+    std::vector<int> counts(bins);
+    for (int trial = 0; trial < 300; ++trial) {
+        const int missing = trial % 9;
+        const double gm = missing ? normal(rng) : 0.0;
+        ctx.Gp = gm;
+        ctx.Cp = missing;
+        for (int b = 0; b < bins; ++b) {
+            counts[b] = rng() % 4;
+            h[b] = counts[b];
+            g[b] = counts[b] ? normal(rng) : 0.0;
+            ctx.Gp += g[b];
+            ctx.Cp += counts[b];
+        }
+        ctx.Hp = ctx.Cp;
+        ctx.hyp.min_samples_leaf_ = 1 + trial % 20;
+        ctx.hyp.lambda_ = trial % 3;
+        ctx.hyp.min_child_weight_ = trial % 4;
+        auto scan = [&](bool unit) {
+            ctx.unit_hessian = unit;
+            return scan_axis_hist_scalar(ctx, 0, g.data(), h.data(), counts.data(), bins, 0,
+                                         trial % 2, 0.25, ctx.Cp, gm, missing, missing, missing != 0);
+        };
+        const auto reference = scan(false);
+        const auto fast = scan(true);
+        assert(reference.gain == fast.gain && reference.thr == fast.thr);
+    }
+}
+
+void check_parallel_ties() {
+    constexpr int n = 11;
+    std::vector<int> features(n), counts(3 * n);
+    std::vector<double> g(3 * n), h(3 * n);
+    for (int f = 0; f < n; ++f) {
+        features[f] = n - 1 - f;
+        counts[3 * f] = counts[3 * f + 1] = 10;
+        h[3 * f] = h[3 * f + 1] = 10;
+        g[3 * f] = -2;
+        g[3 * f + 1] = 2;
+    }
+    foretree::splitx::SplitContext ctx;
+    ctx.P = n;
+    ctx.B = 3;
+    ctx.G = &g;
+    ctx.H = &h;
+    ctx.C = &counts;
+    ctx.Hp = ctx.Cp = 20;
+    ctx.active_features = &features;
+    foretree::ParallelExecutor executor(3);
+    ctx.executor = &executor;
+    const auto winner = foretree::AxisSplitFinder{}.best_axis(ctx);
+    assert(winner.feat == features.front() && winner.thr == 0);
+}
+
 int main() {
+    check_unit_hessian_scan();
+    check_parallel_ties();
     // Two features, two finite bins plus one missing bin each. Feature 0 has
     // the strongest split, but feature bagging selects feature 1 only.
     const std::vector<double> gradients = {-10.0, 10.0, 0.0, -2.0, 2.0, 0.0};

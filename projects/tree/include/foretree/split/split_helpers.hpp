@@ -327,6 +327,7 @@ struct SplitContext {
     double Gp = 0.0, Hp = 0.0; // parent aggregate
 
     int Cp = 0;
+    bool unit_hessian = false;
 
     // Monotone constraints
     const std::vector<int8_t>* monotone = nullptr;
@@ -703,6 +704,30 @@ inline Candidate scan_axis_hist_scalar(const SplitContext& ctx, int f, const dou
     int CL = add_missing ? Cm : 0;
     const double Gextra = add_missing ? Gm : 0.0;
     const double Hextra = add_missing ? Hm : 0.0;
+    // With unit row weights the count prefix is also the Hessian prefix.
+    // The sample limit then guarantees both child-weight and denominator guards.
+    if (ctx.unit_hessian && mono == 0 && hyp.alpha_ == 0.0 && hyp.lambda_ >= 0.0 &&
+        hyp.min_samples_leaf_ > 0 && hyp.min_child_weight_ <= hyp.min_samples_leaf_ &&
+        ctx.Hp == totalC) {
+        const int last_left = totalC - hyp.min_samples_leaf_;
+        for (int t = 0; t < steps; ++t) {
+            GL += Gf[t];
+            const int count = Cf[t];
+            CL += count;
+            if (CL > last_left) break;
+            if (count == 0 || CL < hyp.min_samples_leaf_) continue;
+            const double left = GL + Gextra;
+            const double right = ctx.Gp - left;
+            const double gain = 0.5 * (left * left) / (CL + hyp.lambda_) +
+                                0.5 * (right * right) / (totalC - CL + hyp.lambda_) -
+                                parent_gain - hyp.gamma_;
+            if (gain > cand.gain) {
+                cand.gain = gain;
+                cand.thr = t;
+            }
+        }
+        return cand;
+    }
     for (int t = 0; t < steps; ++t) {
         GL += Gf[t];
         HL += Hf[t];

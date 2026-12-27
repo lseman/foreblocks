@@ -185,10 +185,70 @@ void test_sibling_histogram_subtraction_matches_rebuild() {
 void test_histogram_scratch_is_reused() {
     foretree::HistogramPool pool(64, 1, 2);
     auto first = pool.get();
+    first->G[0] = 3;
+    first->H[1] = 2;
+    first->C[2] = 1;
+    first->goss_weighted = true;
     auto* address = first.get();
     pool.return_histogram(std::move(first));
     auto second = pool.get();
     assert(second.get() == address);
+    assert(second->G[0] == 0 && second->H[1] == 0 && second->C[2] == 0);
+    assert(!second->goss_weighted);
+    // Same G length, different class and count layout.
+    auto incompatible = std::make_unique<foretree::HistPair>();
+    incompatible->resize(32, 2);
+    pool.return_histogram(std::move(incompatible));
+    assert(pool.get()->C.size() == 64);
+}
+
+void test_bin_layout_is_shared_and_survives_refit() {
+    constexpr int rows = 128;
+    std::vector<double> values(rows), g(rows), h(rows, 1.0);
+    for (int i = 0; i < rows; ++i) {
+        values[i] = i;
+        g[i] = i < rows / 2 ? 1.0 : -1.0;
+    }
+    foretree::GradientHistogramSystem system(foretree::HistogramConfig{});
+    system.fit_bins(values.data(), rows, 1, g.data(), h.data());
+    auto codes = system.prebin_matrix_compact(values.data(), rows, 1);
+    foretree::UnifiedTree first({}, &system), second({}, &system);
+    first.fit(*codes, g, h);
+    second.fit(*codes, g, h);
+    assert(first.bin_centers_flat_.data() == second.bin_centers_flat_.data());
+    assert(first.feature_offsets_.data() == second.feature_offsets_.data());
+    const auto prediction = first.predict(*codes);
+    const double center = first.bin_centers_flat_.front();
+    for (double& value : values) value += 1000;
+    system.fit_bins(values.data(), rows, 1, g.data(), h.data());
+    assert(system.tree_bins()->centers.front() != center);
+    assert(first.bin_centers_flat_.front() == center);
+    assert(first.predict(*codes) == prediction);
+}
+
+void test_pool_lifetime_across_trees() {
+    foretree::TreeConfig cfg;
+    cfg.n_bins = 8;
+    cfg.cache_threshold = 1;
+    auto pool = std::make_shared<foretree::HistogramPool>(9, 1, 1);
+    std::weak_ptr<foretree::HistogramPool> lifetime = pool;
+    std::vector<uint16_t> codes(128);
+    std::vector<double> g(128), h(128, 1.0);
+    for (int i = 0; i < 128; ++i) {
+        codes[i] = i % 8;
+        g[i] = codes[i] < 4 ? 1 : -1;
+    }
+    foretree::UnifiedTree first(cfg, nullptr, {}, pool);
+    first.fit(codes, 128, 1, g, h);
+    auto expected = first.predict(codes, 128, 1);
+    assert(expected.front() != expected.back());
+    for (double& v : g) v = -v;
+    foretree::UnifiedTree second(cfg, nullptr, {}, pool);
+    second.fit(codes, 128, 1, g, h);
+    pool.reset();
+    assert(lifetime.expired());
+    const auto actual = second.predict(codes, 128, 1);
+    for (size_t i = 0; i < actual.size(); ++i) assert(actual[i] == -expected[i]);
 }
 
 void test_nested_parallel_work_runs_without_deadlock() {
@@ -211,6 +271,8 @@ int main() {
     test_compact_code_widths_match();
     test_validation_rows_need_not_match_training_rows();
     test_histogram_scratch_is_reused();
+    test_bin_layout_is_shared_and_survives_refit();
+    test_pool_lifetime_across_trees();
     test_nested_parallel_work_runs_without_deadlock();
     test_parallel_training_and_fused_inference_match_serial();
     test_sibling_histogram_subtraction_matches_rebuild();

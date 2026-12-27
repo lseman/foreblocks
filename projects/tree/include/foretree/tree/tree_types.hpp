@@ -242,17 +242,28 @@ public:
     explicit HistogramPool(size_t size, int K, size_t max_size = 100)
         : hist_size_(size), K_(K), max_pool_size_(max_size) {}
 
+    bool matches(size_t size, int classes) const {
+        return hist_size_ == size && K_ == classes;
+    }
+
     // `clear = false` hands out a recycled histogram with stale contents (the
     // caller zeroes it, e.g. in parallel).
     std::unique_ptr<HistPair> get(bool clear = true) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (pool_.empty()) {
-            auto hp = std::make_unique<HistPair>();
+        std::unique_ptr<HistPair> hp;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (!pool_.empty()) {
+                hp = std::move(pool_.back());
+                pool_.pop_back();
+            }
+        }
+        // Allocation and zeroing touch all bins. Keep them outside the lock
+        // so bagging workers only serialize the free-list operation.
+        if (!hp) {
+            hp = std::make_unique<HistPair>();
             hp->resize(hist_size_, K_);
             return hp;
         }
-        auto hp = std::move(pool_.back());
-        pool_.pop_back();
         if (clear)
             hp->clear();
         return hp;
@@ -260,7 +271,8 @@ public:
 
     void return_histogram(std::unique_ptr<HistPair> hp) {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (!hp || static_cast<int>(hp->G.size()) != static_cast<int>(hist_size_ * K_))
+        if (!hp || !matches(hp->total_hist_size, hp->K) || hp->G.size() != hist_size_ * K_ ||
+            hp->H.size() != hp->G.size() || hp->C.size() != hist_size_)
             return;
         if (pool_.size() >= max_pool_size_)
             return;

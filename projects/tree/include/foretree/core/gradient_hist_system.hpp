@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <future>
 #include <memory>
+#include <limits>
 #include <random>
 #include <stdexcept>
 #include <string>
@@ -29,6 +30,14 @@ namespace foretree {
 
 // ============================ Main Histogram System
 // ===========================
+
+// Immutable once published. A refit creates a new layout so previously
+// fitted trees can continue using their original bin definitions.
+struct TreeBinLayout {
+    std::vector<int> finite, missing;
+    std::vector<size_t> offsets;
+    std::vector<double> centers;
+};
 
 class GradientHistogramSystem {
 public:
@@ -146,7 +155,26 @@ public:
         codes_.reset();
         compact_codes_.reset();
         miss_id_ = binner_->missing_bin_id("hist");
+
+        auto bins = std::make_shared<TreeBinLayout>();
+        bins->finite = all_finite_bins();
+        bins->missing.resize(P_);
+        bins->offsets.resize(P_ + 1);
+        for (int f = 0; f < P_; ++f) {
+            bins->missing[f] = total_bins(f) - 1;
+            bins->offsets[f + 1] = bins->offsets[f] + total_bins(f);
+        }
+        bins->centers.assign(bins->offsets.back(), std::numeric_limits<double>::quiet_NaN());
+        for (int f = 0; f < P_; ++f) {
+            const auto& edges = feature_bins_[f].edges;
+            for (int b = 0; b < bins->finite[f]; ++b)
+                bins->centers[bins->offsets[f] + b] = static_cast<size_t>(b + 1) < edges.size()
+                    ? 0.5 * (edges[b] + edges[b + 1]) : b + 0.5;
+        }
+        tree_bins_ = std::move(bins);
     }
+
+    std::shared_ptr<const TreeBinLayout> tree_bins() const { return tree_bins_; }
 
     // Prebin whole matrix X; caches codes internally
     std::pair<std::shared_ptr<std::vector<uint16_t>>, int> prebin_dataset(const double* X, int N, int P) {
@@ -355,6 +383,7 @@ private:
     int miss_id_ = -1;
 
     VariableBinLayout layout_;
+    std::shared_ptr<const TreeBinLayout> tree_bins_;
     std::vector<FeatureBins> feature_bins_;
     std::unique_ptr<DataBinner> binner_;
     std::shared_ptr<std::vector<uint16_t>> codes_;

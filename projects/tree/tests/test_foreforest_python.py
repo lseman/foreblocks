@@ -405,3 +405,92 @@ def test_manual_class_weights_require_a_valid_weight_per_class(weights):
     cfg.custom_class_weights = weights
     with pytest.raises(ValueError, match="custom_class_weights"):
         ff.ForeForest(cfg)
+
+
+@pytest.mark.parametrize("classes", [1, 3])
+def test_bagging_oob_holdout_and_reset(classes):
+    x, y = _binary_data(n=600, p=4)
+    if classes == 3:
+        y = np.digitize(x[:, 0], [-0.5, 0.5]).astype(float)
+    cfg = ff.ForeForestConfig()
+    cfg.mode = ff.Mode.Bagging
+    cfg.threads = 2
+    cfg.num_classes = classes
+    cfg.n_estimators = 1
+    cfg.rf_bootstrap = False
+    cfg.rf_row_subsample = 0.75
+    cfg.rf_oob = True
+    model = ff.ForeForest(cfg)
+    model.fit_complete(x, y)
+    votes = model.oob_counts()
+    assert votes.sum() == 150
+    held = votes == 1
+    pred = model.oob_predictions()
+    assert np.isnan(pred[~held]).all()
+    np.testing.assert_allclose(pred[held], model.predict(x)[held])
+    if classes == 1:
+        error = ((pred[held] - y[held]) ** 2).mean()
+        score = 1 - error / y[held].var()
+    else:
+        score = (pred[held].argmax(axis=1) == y[held]).mean()
+    assert model.oob_score() == pytest.approx(score)
+    model.clear()
+    assert model.oob_counts().size == model.oob_predictions().size == 0
+    assert np.isnan(model.oob_score())
+
+
+def test_multiclass_bagging_probabilities_and_validation():
+    x, _ = _binary_data(n=1500, p=5)
+    y = np.digitize(x[:, 0], [-0.5, 0.5]).astype(float)
+    cfg = ff.ForeForestConfig()
+    cfg.mode = ff.Mode.Bagging
+    cfg.num_classes = 3
+    cfg.threads = 2
+    cfg.n_estimators = 16
+    cfg.rf_oob = True
+    model = ff.ForeForest(cfg)
+    model.fit_complete(x[:1200], y[:1200], x[1200:], y[1200:])
+    assert model.size() == 48
+    assert model.oob_score() > 0.95
+    p = model.predict(x[1200:])
+    assert (p.argmax(axis=1) == y[1200:]).mean() > 0.95
+    margins = model.predict_margin(x[1200:])
+    logits = np.column_stack((margins, np.zeros(len(p))))
+    exp = np.exp(logits)
+    np.testing.assert_allclose(p, exp / exp.sum(axis=1, keepdims=True))
+    loss = -np.log(p[np.arange(len(p)), y[1200:].astype(int)]).mean()
+    assert model.best_score() == pytest.approx(loss)
+
+
+def test_oob_without_held_out_rows():
+    x, y = _binary_data(n=100)
+    cfg = ff.ForeForestConfig()
+    cfg.mode = ff.Mode.Bagging
+    cfg.rf_oob = True
+    cfg.rf_bootstrap = False
+    cfg.n_estimators = 2
+    model = ff.ForeForest(cfg)
+    model.fit_complete(x, y)
+    assert not model.oob_counts().any()
+    assert np.isnan(model.oob_predictions()).all()
+    assert np.isnan(model.oob_score())
+
+
+@pytest.mark.parametrize("mode", [ff.Mode.Bagging, ff.Mode.GBDT, ff.Mode.FWBoost])
+def test_packed_forest_contributions_after_refit(mode):
+    cfg = ff.ForeForestConfig()
+    cfg.mode = mode
+    cfg.n_estimators = 8
+    cfg.threads = 2
+    cfg.tree_cfg.max_depth = 4
+    model = ff.ForeForest(cfg)
+    for features in (6, 3):
+        x, _ = _binary_data(n=500, p=features)
+        y = x[:, 0] + x[:, 1] * x[:, 2]
+        model.fit_complete(x, y)
+        query = x[:12].copy()
+        del x, y
+        gc.collect()
+        contributions = model.predict_contrib(query)
+        assert contributions.shape == (len(query), features + 1)
+        np.testing.assert_allclose(contributions.sum(axis=1), model.predict_margin(query), atol=1e-10)

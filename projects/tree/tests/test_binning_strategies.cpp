@@ -89,6 +89,29 @@ void expect(bool ok, const std::string& method, const char* what) {
 }  // namespace
 
 int main() {
+    {
+        std::mt19937_64 rng(42);
+        std::normal_distribution<double> normal;
+        for (int n : {16383, 16384, 50001}) {
+            std::vector<double> values(n);
+            for (double& value : values) value = normal(rng);
+            values[0] = -std::numeric_limits<double>::max();
+            values[1] = std::numeric_limits<double>::max();
+            values[2] = -0.0;
+            values[3] = 0.0;
+            values[4] = std::numeric_limits<double>::denorm_min();
+            values[5] = values[6];
+            auto expected = values;
+            std::sort(expected.begin(), expected.end());
+            foretree::sort_finite_quantiles(values);
+            assert(values == expected);
+        }
+        std::vector<double> categories(20000);
+        for (size_t i = 0; i < categories.size(); ++i) categories[i] = i % 3;
+        auto bins = foretree::QuantileBinner{}.create_bins(categories, {}, {}, HistogramConfig{});
+        assert(bins.stats.is_categorical && bins.stats.unique_count == 3);
+    }
+
     check_parallel_binning(255);
     check_parallel_binning(257);
     // Exercise both halves of the search window at exact and adjacent cuts

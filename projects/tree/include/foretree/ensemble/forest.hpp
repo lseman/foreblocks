@@ -138,6 +138,7 @@ struct ForeForestConfig {
     bool rf_bootstrap = true;
     bool rf_bootstrap_dedup = false;
     bool rf_parallel = true;
+    bool rf_oob = false;
 
     // Exclusive Feature Bundling (EFB) for sparse/high-cardinality inputs
     bool efb_enabled = false;
@@ -345,7 +346,7 @@ public:
 
         // Pre-bin once into the narrowest representation and retain that
         // representation throughout tree growth and inference.
-        compact_codes_ = ghs_->prebin_dataset_compact(X_fit, N, P_eff);
+        compact_codes_ = ghs_->prebin_matrix_compact(X_fit, N, P_eff);
         miss_id_ = ghs_->binner()->missing_bin_id("hist");
 #ifdef FORETREE_HAS_CUDA
         const bool request_cuda = cfg_.enable_cuda_backend || cfg_.device == ForeForestConfig::Device::CUDA ||
@@ -381,6 +382,9 @@ public:
         // Gradient buffers
         std::vector<double> g(N), h(N, 1.0);
 
+        oob_counts_.clear();
+        oob_predictions_.clear();
+        oob_score_ = std::numeric_limits<double>::quiet_NaN();
         trees_.clear();
         tree_weights_.clear();
         train_metric_history_.clear();
@@ -395,6 +399,7 @@ public:
 
         if (cfg_.mode == ForeForestConfig::Mode::Bagging) {
             train_bagging_(g, h, y);
+            if (cfg_.rf_oob) compute_oob_(y, X_fit);
             if (has_valid) {
                 auto valid_margin = predict_from_binned_(*valid_codes, N_valid, P_eff, X_valid_fit);
                 valid_metric_history_.push_back(compute_metric_from_margin_(valid_margin, y_valid, N_valid));
@@ -408,6 +413,13 @@ public:
         } else {
             train_fwboost_(g, h, y, valid_codes.get(), N_valid, y_valid, X_valid_fit);
         }
+        // OOB scoring and boosting have finished consuming the training set.
+#ifdef FORETREE_HAS_CUDA
+        cuda_histogram_engine_.reset();
+#endif
+        compact_codes_.reset();
+        std::vector<int32_t>().swap(gradients_quantized_);
+        std::vector<int>().swap(ordered_boosting_order_);
     }
 
     void fit_complete(const std::vector<double>& X, int N, int P, const std::vector<double>& y) {
@@ -437,6 +449,7 @@ public:
     }
 
     std::vector<double> predict(const std::vector<double>& X, int N, int P) const {
+        validate_prediction_size_(X, N, P);
         return predict(X.data(), N, P);
     }
 
@@ -445,12 +458,15 @@ public:
     }
 
     std::vector<double> predict_margin(const std::vector<double>& X, int N, int P) const {
+        validate_prediction_size_(X, N, P);
         return predict_margin(X.data(), N, P);
     }
 
     std::vector<double> predict_contrib(const double* X, int N, int P) const {
         if (!ghs_->binner())
             throw std::runtime_error("ForeForest: model not fitted");
+        if (bagging_outputs_() > 1)
+            throw std::runtime_error("TreeSHAP is unsupported for normalized multiclass bagging");
         if (efb_active_ || ordered_categorical_active_) {
             throw std::runtime_error("ForeForest: TreeSHAP is not supported with transformed categorical/EFB features");
         }
@@ -524,6 +540,7 @@ public:
     }
 
     std::vector<double> predict_contrib(const std::vector<double>& X, int N, int P) const {
+        validate_prediction_size_(X, N, P);
         return predict_contrib(X.data(), N, P);
     }
 
@@ -563,6 +580,10 @@ public:
         }
         return agg;
     }
+
+    const std::vector<int>& oob_counts() const { return oob_counts_; }
+    const std::vector<double>& oob_predictions() const { return oob_predictions_; }
+    double oob_score() const { return oob_score_; }
 
     int size() const {
         return (int)trees_.size();
@@ -617,6 +638,9 @@ public:
     }
 
     void clear() {
+        oob_counts_.clear();
+        oob_predictions_.clear();
+        oob_score_ = std::numeric_limits<double>::quiet_NaN();
         trees_.clear();
         tree_weights_.clear();
         compact_codes_.reset();
@@ -642,7 +666,22 @@ public:
     }
 
 private:
+    static void validate_prediction_size_(const std::vector<double>& X, int N, int P) {
+        if (N < 0 || P <= 0 || static_cast<size_t>(N) > std::numeric_limits<size_t>::max() / P ||
+            X.size() != static_cast<size_t>(N) * P)
+            throw std::invalid_argument("ForeForest: prediction X.size must equal N*P");
+    }
+
     void validate_config_() {
+        if (cfg_.rf_oob && cfg_.mode != ForeForestConfig::Mode::Bagging)
+            throw std::invalid_argument("rf_oob requires bagging");
+        if (cfg_.rf_oob && cfg_.ordered_categorical_enabled)
+            throw std::invalid_argument("OOB scoring cannot use target-encoded categorical features");
+        if (bagging_outputs_() > 1 && cfg_.tree_cfg.neural_leaf.enabled)
+            throw std::invalid_argument("Multiclass bagging requires constant leaves");
+        if (cfg_.mode == ForeForestConfig::Mode::Bagging &&
+            (cfg_.n_estimators <= 0 || cfg_.n_estimators > std::numeric_limits<int>::max() / bagging_outputs_()))
+            throw std::invalid_argument("Invalid number of bagging trees");
 #ifndef FORETREE_HAS_CUDA
         if (cfg_.enable_cuda_backend || cfg_.device == ForeForestConfig::Device::CUDA) {
             throw std::invalid_argument("ForeForest: CUDA requested but TREE_ENABLE_CUDA_BACKEND is "
@@ -1170,8 +1209,18 @@ private:
         return tc;
     }
 
+    // All scalar trees in a fit use the same bin layout. Keep the bounded
+    // free list alive only until the training loop finishes.
+    std::shared_ptr<HistogramPool> make_histogram_pool_() const {
+        if (!cfg_.tree_cfg.cache_histograms || cfg_.tree_cfg.max_histogram_pool_size <= 0)
+            return {};
+        const size_t bins = ghs_->tree_bins()->offsets.back();
+        return std::make_shared<HistogramPool>(bins, 1, cfg_.tree_cfg.max_histogram_pool_size);
+    }
+
     UnifiedTree build_tree_(const std::vector<double>& g, const std::vector<double>& h, const std::vector<int>& rows,
-                            uint64_t tree_seed, const UnifiedTree::LeafEstimator& estimate_leaf = {}) {
+                            uint64_t tree_seed, const std::shared_ptr<HistogramPool>& pool,
+                            const UnifiedTree::LeafEstimator& estimate_leaf = {}) {
 #ifdef FORETREE_HAS_CUDA
         std::unique_lock<std::mutex> cuda_lock(cuda_training_mutex_, std::defer_lock);
         if (cuda_histogram_engine_)
@@ -1180,7 +1229,7 @@ private:
         TreeConfig tc = make_tree_cfg_();
         tc.rng_seed = tree_seed;
 
-        UnifiedTree T(tc, ghs_.get(), executor_);
+        UnifiedTree T(tc, ghs_.get(), executor_, pool);
 
         // Set matrices: exact splits use Xraw_exact_, neural leaves use
         // Xraw_neural_
@@ -1251,66 +1300,126 @@ private:
     }
 
     // ===================== Bagging ===========================
-    void train_bagging_(std::vector<double>& g, std::vector<double>& h, const double* y) {
-        execx::bulk_iota(ctx_, N_, [&](int i) {
-            g[i] = -y[i];
-            h[i] = 1.0;
-        });
+    int bagging_outputs_() const {
+        return cfg_.mode == ForeForestConfig::Mode::Bagging && cfg_.num_classes > 2 ? cfg_.num_classes : 1;
+    }
 
-        const int M = cfg_.n_estimators;
-        std::vector<std::vector<int>> boot_rows(M);
-        std::vector<std::mt19937_64> rngs(M);
+    uint64_t bag_seed_(int round) const {
+        return cfg_.rng_seed + 0x9E3779B97F4A7C15ULL * (static_cast<uint64_t>(round) + 1);
+    }
 
-        for (int t = 0; t < M; ++t) {
-            rngs[t] = std::mt19937_64(cfg_.rng_seed + 0x9E3779B97F4A7C15ULL * (t + 1));
-        }
-
-        auto gen_sample = [&](int t) {
-            auto& rows = boot_rows[t];
-            auto& rng = rngs[t];
-            std::uniform_int_distribution<int> J(0, N_ - 1);
-
-            const int k = std::max(1, (int)std::round(cfg_.rf_row_subsample * N_));
-
-            if (cfg_.rf_bootstrap) {
-                rows.resize(k);
-                for (int i = 0; i < k; ++i)
-                    rows[i] = J(rng);
-                if (cfg_.rf_bootstrap_dedup) {
-                    std::sort(rows.begin(), rows.end());
-                    rows.erase(std::unique(rows.begin(), rows.end()), rows.end());
-                    if (rows.empty())
-                        rows.push_back(J(rng));
-                }
-            } else {
-                std::vector<int> all(N_);
-                std::iota(all.begin(), all.end(), 0);
-                std::shuffle(all.begin(), all.end(), rng);
-                rows.assign(all.begin(), all.begin() + std::min(k, N_));
+    std::vector<int> sample_bag_(int round) const {
+        std::mt19937_64 rng(bag_seed_(round));
+        const int k = std::max(1, static_cast<int>(std::round(cfg_.rf_row_subsample * N_)));
+        std::vector<int> rows(cfg_.rf_bootstrap ? k : N_);
+        if (cfg_.rf_bootstrap) {
+            std::uniform_int_distribution<int> draw(0, N_ - 1);
+            for (int& row : rows) row = draw(rng);
+            if (cfg_.rf_bootstrap_dedup) {
+                std::sort(rows.begin(), rows.end());
+                rows.erase(std::unique(rows.begin(), rows.end()), rows.end());
             }
-        };
-
-        if (cfg_.rf_parallel) {
-            execx::bulk_iota(ctx_, M, gen_sample);
         } else {
-            for (int t = 0; t < M; ++t)
-                gen_sample(t);
+            std::iota(rows.begin(), rows.end(), 0);
+            std::shuffle(rows.begin(), rows.end(), rng);
+            rows.resize(k);
         }
+        return rows;
+    }
 
-        trees_.resize(M);
-        tree_weights_.assign(M, 1.0);
-
-        auto build_one = [&](int t) {
-            uint64_t seed = cfg_.rng_seed + 0x9E3779B97F4A7C15ULL * (t + 1);
-            trees_[t] = build_tree_(g, h, boot_rows[t], seed);
-        };
-
-        if (cfg_.rf_parallel) {
-            execx::bulk_iota(ctx_, M, build_one);
-        } else {
-            for (int t = 0; t < M; ++t)
-                build_one(t);
+    void train_bagging_(std::vector<double>& g, std::vector<double>& h, const double* y) {
+        const int outputs = bagging_outputs_();
+        const int rounds = cfg_.n_estimators;
+        const auto pool = make_histogram_pool_();
+        trees_.resize(rounds * outputs);
+        tree_weights_.assign(trees_.size(), 1.0);
+        // Reuse the same bootstrap sample across one-vs-rest targets. Process
+        // classes sequentially so gradient storage stays linear in row count.
+        if (outputs > 1) {
+            auto weights = compute_sample_weights_(y, N_);
+            if (!weights.empty()) h = std::move(weights);
         }
+        for (int c = 0; c < outputs; ++c) {
+            for (int i = 0; i < N_; ++i)
+                g[i] = outputs == 1 ? -y[i] : (y[i] == c ? -h[i] : 0.0);
+            UnifiedTree::LeafEstimator estimate;
+            if (outputs > 1) {
+                estimate = [&](std::span<const int> rows) {
+                    double positive = 0, total = 0;
+                    for (int i : rows) {
+                        positive -= g[i];
+                        total += h[i];
+                    }
+                    return total > 0 ? positive / total : 0.0;
+                };
+            }
+            auto build_one = [&](int round) {
+                auto& tree = trees_[round * outputs + c];
+                tree = build_tree_(g, h, sample_bag_(round), bag_seed_(round), pool, estimate);
+                tree.finalize_forest_tree_();
+            };
+            if (cfg_.rf_parallel)
+                execx::bulk_iota(ctx_, rounds, build_one);
+            else
+                for (int t = 0; t < rounds; ++t) build_one(t);
+        }
+    }
+
+    // Convert averaged class estimates to the same reference logits as GBDT.
+    static void bag_margins_(std::vector<double>& values, int outputs) {
+        if (outputs == 1) return;
+        size_t dst = 0;
+        for (size_t i = 0; i < values.size(); i += outputs) {
+            const double ref = std::max(values[i + outputs - 1], 1e-12);
+            for (int c = 0; c < outputs - 1; ++c)
+                values[dst++] = std::log(std::max(values[i + c], 1e-12) / ref);
+        }
+        values.resize(dst);
+    }
+
+    void compute_oob_(const double* y, const double* raw) {
+        const int outputs = bagging_outputs_();
+        oob_counts_.assign(N_, 0);
+        std::vector<double> sums(static_cast<size_t>(N_) * outputs, 0.0);
+        // Replay samples in model order for deterministic accumulation without
+        // retaining an estimators-by-rows membership matrix.
+        std::vector<int> last_seen(N_, -1);
+        for (int t = 0; t < cfg_.n_estimators; ++t) {
+            for (int row : sample_bag_(t)) last_seen[row] = t;
+            for (int i = 0; i < N_; ++i) {
+                if (last_seen[i] == t) continue;
+                ++oob_counts_[i];
+                for (int c = 0; c < outputs; ++c)
+                    sums[static_cast<size_t>(i) * outputs + c] +=
+                        trees_[t * outputs + c].predict_one_binned(*compact_codes_, i, raw);
+            }
+        }
+        for (int i = 0; i < N_; ++i)
+            for (int c = 0; c < outputs; ++c)
+                sums[static_cast<size_t>(i) * outputs + c] /= std::max(1, oob_counts_[i]);
+        bag_margins_(sums, outputs);
+        oob_predictions_ = finalize_prediction_(std::move(sums), true);
+        int covered = 0;
+        double mean = 0, variance = 0, error = 0;
+        for (int i = 0; i < N_; ++i) {
+            auto row = std::span(oob_predictions_).subspan(static_cast<size_t>(i) * outputs, outputs);
+            if (!oob_counts_[i]) {
+                std::fill(row.begin(), row.end(), std::numeric_limits<double>::quiet_NaN());
+                continue;
+            }
+            ++covered;
+            if (outputs > 1) {
+                error += (std::max_element(row.begin(), row.end()) - row.begin() != static_cast<int>(y[i]));
+            } else {
+                const double delta = y[i] - mean;
+                mean += delta / covered;
+                variance += delta * (y[i] - mean);
+                error += (row[0] - y[i]) * (row[0] - y[i]);
+            }
+        }
+        if (outputs > 1 && covered) oob_score_ = 1.0 - error / covered;
+        if (outputs == 1 && covered > 1)
+            oob_score_ = variance > 0 ? 1.0 - error / variance : (error == 0 ? 1.0 : 0.0);
     }
 
     // ===================== Boosting with DART ===========================
@@ -1396,6 +1505,7 @@ private:
                     values[i] = T.node_leaf_value(static_cast<int>(i));
                 const double wt_new = cfg_.learning_rate;
                 trainer.update_margins(nodes, values, wt_new, c);
+                T.finalize_forest_tree_();
                 trees_.push_back(std::move(T));
                 tree_weights_.push_back(wt_new);
 
@@ -1517,6 +1627,7 @@ private:
             return;
         }
 #endif
+        const auto pool = make_histogram_pool_();
         const auto weights = compute_sample_weights_(y, N_);
         if (K_ <= 1) {
             // Scalar path
@@ -1551,7 +1662,7 @@ private:
                         return empirical_quantile_(residuals);
                     };
                 }
-                UnifiedTree T = build_tree_(g, h, rows, seed, estimate_leaf);
+                UnifiedTree T = build_tree_(g, h, rows, seed, pool, estimate_leaf);
 
                 double wt_new = cfg_.learning_rate;
                 if (cfg_.dart_enabled && cfg_.dart_normalize && !dropped.empty()) {
@@ -1627,7 +1738,7 @@ private:
                 TreeConfig tc = make_tree_cfg_();
                 tc.num_classes = 1;
                 tc.rng_seed = seed;
-                UnifiedTree T(tc, ghs_.get(), executor_);
+                UnifiedTree T(tc, ghs_.get(), executor_, pool);
                 if (Xraw_exact_) {
                     T.set_raw_matrix(Xraw_exact_, Xmiss_exact_);
                 }
@@ -1820,6 +1931,7 @@ private:
     void train_fwboost_(std::vector<double>& g, std::vector<double>& h, const double* y,
                         const QuantizedDataset* Xb_valid, int N_valid, const double* y_valid,
                         const double* Xraw_valid) {
+        const auto pool = make_histogram_pool_();
         const auto weights = compute_sample_weights_(y, N_);
         const int M = cfg_.n_estimators;
         std::vector<double> F(N_, base_score_);
@@ -1838,7 +1950,7 @@ private:
 
             std::vector<int> rows = sample_rows_for_fw_();
             uint64_t seed = cfg_.rng_seed + 0x9E3779B97F4A7C15ULL * (m + 1);
-            UnifiedTree T = build_tree_(g, h, rows, seed);
+            UnifiedTree T = build_tree_(g, h, rows, seed, pool);
 
             train_tree_predictions_(T, pred_buffer);
 
@@ -2026,13 +2138,14 @@ private:
 
     std::vector<double> predict_from_binned_(const QuantizedDataset& Xb, int N, int /*P*/,
                                              const double* Xraw_for_neural) const {
-        int K_ = std::max(cfg_.num_classes - 1, 1);
+        const int outputs = bagging_outputs_();
+        const int K_ = outputs > 1 ? outputs : std::max(cfg_.num_classes - 1, 1);
         std::vector<double> out(static_cast<size_t>(N) * static_cast<size_t>(K_), 0.0);
         if (trees_.empty() || N == 0)
             return out;
 
         const double bagging_scale =
-            cfg_.mode == ForeForestConfig::Mode::Bagging ? 1.0 / static_cast<double>(trees_.size()) : 1.0;
+            cfg_.mode == ForeForestConfig::Mode::Bagging ? static_cast<double>(outputs) / trees_.size() : 1.0;
         constexpr int rows_per_batch = 256;
         // Batch prediction is embarrassingly parallel and scales with every
         // core; with automatic threads use the full hardware pool rather than
@@ -2042,7 +2155,7 @@ private:
             pool.parallel_for(0, N, rows_per_batch, [&](int row_begin, int row_end) {
                 // Traverse one tree for a small tile before fetching the next
                 // tree. Each row still accumulates tree weights in model order.
-                constexpr int tile_size = 64;
+                const int tile_size = P_ <= 64 ? 256 : 128;
                 for (int first = row_begin; first < row_end;) {
                     const int last = first + std::min(tile_size, row_end - first);
                     for (size_t t = 0; t < trees_.size(); ++t) {
@@ -2056,6 +2169,7 @@ private:
                 }
             });
         });
+        bag_margins_(out, outputs);
         return out;
     }
 
@@ -2110,7 +2224,7 @@ private:
     void train_tree_predictions_(UnifiedTree& T, std::vector<double>& dst) {
         if (!T.training_predictions(dst, N_))
             predict_tree_on_binned_(T, *compact_codes_, N_, P_, Xraw_neural_, dst);
-        T.release_training_rows();
+        T.finalize_forest_tree_();
     }
 
     static void predict_tree_on_binned_(const UnifiedTree& T, const QuantizedDataset& Xb, int N, int P,
@@ -2140,6 +2254,9 @@ private:
     const double* Xraw_neural_ = nullptr; // For neural leaves (typically training data)
     const uint8_t* Xmiss_neural_ = nullptr;
 
+    std::vector<int> oob_counts_;
+    std::vector<double> oob_predictions_;
+    double oob_score_ = std::numeric_limits<double>::quiet_NaN();
     std::vector<UnifiedTree> trees_;
     std::string training_backend_ = "cpu";
     std::string gpu_fallback_reason_;

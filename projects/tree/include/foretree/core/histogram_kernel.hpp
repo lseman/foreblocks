@@ -86,6 +86,24 @@ template <class Code, bool UnitHessian, bool WithCounts = true> struct FeatureMa
                 for (int b = 0; b < bins; ++b)
                     pairs[b] = {out_g[b], out_h[b]};
             }
+            // Issue independent gathers together while preserving update order
+            // for duplicate rows and bins.
+            if constexpr (UnitHessian) {
+                auto add = [&](int i, size_t bin) {
+                    out_g[bin] += ordered_g[i];
+                    if constexpr (WithCounts) ++out_c[bin];
+                };
+                for (; end - begin >= 4; begin += 4) {
+                    const auto a = std::min<uint16_t>(column[rows[begin]], missing);
+                    const auto b = std::min<uint16_t>(column[rows[begin + 1]], missing);
+                    const auto c = std::min<uint16_t>(column[rows[begin + 2]], missing);
+                    const auto d = std::min<uint16_t>(column[rows[begin + 3]], missing);
+                    add(begin, a);
+                    add(begin + 1, b);
+                    add(begin + 2, c);
+                    add(begin + 3, d);
+                }
+            }
             for (int sample = begin; sample < end; ++sample) {
                 const uint16_t code = column[rows[sample]];
                 const size_t bin = std::min(code, missing);

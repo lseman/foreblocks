@@ -41,7 +41,7 @@ int main() {
     }
     const std::vector<int> feature{0}, miss{251};
     const std::vector<size_t> offset{0, 252};
-    for (int size : {5, 5000, n}) {
+    for (int size : {4, 5, 6, 7, 5000, n}) {
         std::vector<double> hg(252, 1.0), hh(252, 2.0);
         std::vector<int> hc(252, 3);
         auto expected_g = hg;
@@ -58,5 +58,12 @@ int main() {
         foretree::dispatch_feature_major_histogram(false, std::span<const uint16_t>(wide), n, size, row_at,
             feature, offset, miss, g, h, {hg, hh, hc}, executor);
         assert(hg == expected_g && hh == expected_h && hc == expected_c);
+
+        std::fill(hg.begin(), hg.end(), 1.0);
+        std::fill(hc.begin(), hc.end(), 3);
+        foretree::dispatch_feature_major_histogram(true, std::span<const uint16_t>(wide), n, size, row_at,
+            feature, offset, miss, g, h, {hg, hh, hc}, executor);
+        assert(hg == expected_g && hc == expected_c);
+        for (size_t b = 0; b < hc.size(); ++b) assert(hh[b] == hc[b]);
     }
 }
