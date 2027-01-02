@@ -1,0 +1,6 @@
+extended quarter ratios {1: 0.8288, 4: 0.8526, 7: 0.844, 10: 0.8864}
+{'panel': 'extended', 'model': 'plain', 'control': 'ridge', 'ratio': np.float64(0.8527820170957313), 'lo': np.float64(0.8345994162182306), 'hi': np.float64(0.871030961758468), 'wins': np.int64(389), 'pairs': 457, 'sites': 132, 'site_wins': np.int64(122), 'rmse': np.float64(3.0649399463900058), 'baseline_rmse': np.float64(3.271914208441128)}
+selected quarter ratios {1: 0.8412, 4: 0.862, 7: 0.8481, 10: 0.895}
+{'panel': 'selected', 'model': 'plain', 'control': 'ridge', 'ratio': np.float64(0.8614447406657934), 'lo': np.float64(0.8427799314547876), 'hi': np.float64(0.8798731028255667), 'wins': np.int64(394), 'pairs': 457, 'sites': 132, 'site_wins': np.int64(122), 'rmse': np.float64(3.0649399463900058), 'baseline_rmse': np.float64(3.2681464281286807)}
+bounded quarter ratios {1: 0.8323, 4: 0.8663, 7: 0.8397, 10: 0.8838}
+{'panel': 'bounded', 'model': 'plain', 'control': 'ridge', 'ratio': np.float64(0.8547601101100155), 'lo': np.float64(0.8316697305461912), 'hi': np.float64(0.8762045929735746), 'wins': np.int64(281), 'pairs': 315, 'sites': 100, 'site_wins': np.int64(96), 'rmse': np.float64(1.320455786549246), 'baseline_rmse': np.float64(1.4217842415395539)}

@@ -1,0 +1,6 @@
+candidate,control,ratio,wins,pairs,sites
+multi_transfer,multi_scratch,0.9806276489156194,13,32,21
+multi_transfer,ridge,1.1837048991889252,10,32,21
+multi_transfer,single_transfer,1.0570932932786261,9,32,21
+single_transfer,single_scratch,1.0000729508873107,19,32,21
+single_transfer,ridge,1.1197733508625403,9,32,21
